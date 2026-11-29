@@ -115,6 +115,7 @@ export interface AppSettings {
   commandHotkey: string
   hotkeyMode: 'toggle' | 'hold'
   restoreClipboard: boolean
+  lockTargetWindow: boolean
   clipboardRestoreDelayMs: number
   theme: 'dark' | 'light'
   /** Internal: app version the Linux basic_text warning was last shown for (no UI control). */

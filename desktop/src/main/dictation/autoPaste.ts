@@ -1,6 +1,7 @@
 import { clipboard, systemPreferences, Notification, app } from 'electron'
 import { execFile } from 'child_process'
 import { loadSettings } from '../settingsManager'
+import { createTargetWindowController, createWindowsNative } from './targetWindow'
 import {
   ClipboardRestoreCoordinator,
   setSharedCoordinator,
@@ -87,12 +88,32 @@ export function ensureAccessibilityPermission(prompt = false): boolean {
   return systemPreferences.isTrustedAccessibilityClient(prompt)
 }
 
+function readLockSetting(): boolean {
+  try {
+    return loadSettings().lockTargetWindow === true
+  } catch {
+    return false
+  }
+}
+
+// Windows-only target-window lock (no-op elsewhere / when the setting is off).
+// Overlay uses showInactive(), so without the lock focus is never stolen.
+const targetWindow = createTargetWindowController(createWindowsNative(), {
+  isEnabled: readLockSetting,
+  onMissing: () => {
+    new Notification({
+      title: 'Whisperio',
+      body: 'The locked window is no longer available — pasting into the current window.'
+    }).show()
+  }
+})
+
 export function captureTargetWindow(): void {
-  // No-op — overlay uses showInactive() so the user's window keeps focus.
+  targetWindow.capture()
 }
 
 export function restoreTargetWindow(): void {
-  // No-op — focus was never stolen, nothing to restore.
+  targetWindow.restore()
 }
 
 function readRestoreSetting(): boolean {

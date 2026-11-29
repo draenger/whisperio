@@ -119,6 +119,7 @@ export interface AppSettings {
   silenceGateThresholdDbfs: number
   trimSilence: boolean
   restoreClipboard: boolean
+  lockTargetWindow: boolean
   clipboardRestoreDelayMs: number
   outputRecordingHotkey: string
   fallbackEnabled: boolean
