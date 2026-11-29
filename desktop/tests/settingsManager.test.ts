@@ -97,6 +97,8 @@ const DEFAULT_SETTINGS = {
   trimSilence: false,
   restoreClipboard: false,
   dictateAlwaysSends: false,
+  liveTranscription: false,
+  liveTranscriptionHotkey: '',
   lockTargetWindow: true,
   pinnedWindow: null,
   pinWindowHotkey: '',

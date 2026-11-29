@@ -1,5 +1,5 @@
 import { isHoldEffective, effectiveHotkeyMode, isMediaKeyAccelerator } from './overlayHint'
-import { globalShortcut, ipcMain, clipboard } from 'electron'
+import { globalShortcut, ipcMain, clipboard, BrowserWindow } from 'electron'
 import {
   showOverlay,
   hideOverlay,
@@ -16,7 +16,7 @@ import {
   pinnedWindow,
   reportPinnedBlocked
 } from './autoPaste'
-import { loadSettings } from '../settingsManager'
+import { loadSettings, saveSettings } from '../settingsManager'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // COMMAND mode (v1.7): rewrite the clipboard per a spoken instruction instead
 // of inserting the spoken words — reuses the same LLM candidate chain as
@@ -48,6 +48,7 @@ let activeCommandHotkey: string | null = null
 /** Keyboard twin of a media-key dictation hotkey (see registerBackupHotkey). */
 let activeBackupHotkey: string | null = null
 let activePinHotkey: string | null = null
+let activeLiveHotkey: string | null = null
 
 let state: DictationState = 'idle'
 
@@ -81,6 +82,43 @@ function clearSessionFlags(): void {
   sendEnterForSession = null
   autoSendForSession = null
   activeSessionIsCommand = false
+  live = null
+}
+
+/** State of a live-transcription session (chunks pasted while recording), or null. */
+let live: {
+  sessionId: number
+  /** deliveries run one after another */
+  chain: Promise<void>
+  pasted: boolean
+  /** text a pinned window could not take; kept together on the clipboard */
+  blocked: string
+} | null = null
+
+async function handleLiveChunk(_event: unknown, text: unknown, sessionId: unknown): Promise<void> {
+  const session = live
+  if (!session || sessionId !== session.sessionId || sessionId !== currentSessionId) return
+  if (state !== 'recording' && state !== 'transcribing') return
+  if (typeof text !== 'string' || !text.trim()) return
+  const chunk = `${text.trim()} `
+  session.chain = session.chain
+    .then(async () => {
+      // cancelled while this chunk was queued
+      if (session.sessionId !== currentSessionId) return
+      await deliverLive(session, chunk, false)
+    })
+    .catch((err) => console.error('[Whisperio] Error pasting live chunk:', err))
+  await session.chain
+}
+
+/** Paste one piece of a live session; once a piece is blocked, nothing more is typed. */
+async function deliverLive(session: NonNullable<typeof live>, text: string, send: boolean): Promise<void> {
+  if (!session.blocked && (await deliverDictation(text, send))) {
+    session.pasted = true
+    return
+  }
+  session.blocked += text
+  reportPinnedBlocked(session.blocked)
 }
 
 /**
@@ -209,7 +247,7 @@ function publishOverlayInfo(update: Record<string, unknown>): void {
 
 function resetOverlayInfo(info: Record<string, unknown>): void {
   overlayInfo = {}
-  publishOverlayInfo({ sourceName: '', live: false, autoSend: false, ...info })
+  publishOverlayInfo({ sourceName: '', live: false, autoSend: false, liveTranscription: false, ...info })
 }
 
 /**
@@ -285,17 +323,24 @@ async function activateWith(accel: string | null, sendEnter = false, fromUrl = f
       }
       startSession()
       if (sendEnter) sendEnterForSession = currentSessionId
-      if (!fromUrl && loadSettings().dictateAlwaysSends === true) autoSendForSession = currentSessionId
+      const settings = loadSettings()
+      if (!fromUrl && settings.dictateAlwaysSends === true) autoSendForSession = currentSessionId
+      // Not in hold-to-talk: pasting while the shortcut is held would merge its modifiers into Ctrl+V.
+      const holding = isHoldEffective(effectiveHotkeyMode(settings.hotkeyMode, accel), process.platform)
+      if (settings.liveTranscription === true && !(accel && holding)) {
+        live = { sessionId: currentSessionId, chain: Promise.resolve(), pasted: false, blocked: '' }
+      }
       setState('recording')
       showOverlay()
       // Only the primary overlay records audio; all overlays show visual state
-      sendToPrimaryOverlay('dictation:activate', currentSessionId)
+      sendToPrimaryOverlay('dictation:activate', currentSessionId, ...(live ? [true] : []))
       // Send overlay info (audio source + hotkey) to all overlays
       resetOverlayInfo({
         stopHotkey: stopKeysLabel(activeHotkey),
         hold: isHoldEffective(effectiveHotkeyMode(loadSettings().hotkeyMode, accel ?? activeHotkey), process.platform),
         pinnedTitle: pinnedWindow.status()?.title,
         autoSend: sendEnterForSession !== null || autoSendForSession !== null,
+        liveTranscription: live !== null,
         recordingType: 'input' as const
       })
       // Register Escape as temporary cancel shortcut
@@ -497,9 +542,26 @@ async function handleResult(
     sendEnterForSession === currentSessionId || autoSendForSession === currentSessionId
   sendEnterForSession = null
   autoSendForSession = null
+  const liveSession = live && live.sessionId === currentSessionId ? live : null
   const isCommand = activeSessionIsCommand
   activeSessionIsCommand = false
   unregisterEscape()
+  if (liveSession) {
+    try {
+      setState('pasting')
+      hideOverlay()
+      await finishLive(liveSession, text?.trim() ?? '', shouldSend)
+    } catch (err) {
+      console.error('[Whisperio] Error finishing live transcription:', err)
+    } finally {
+      // a new session may have started if this one was cancelled meanwhile
+      if (liveSession.sessionId === currentSessionId) {
+        live = null
+        setState('idle')
+      }
+    }
+    return
+  }
   if (!text || !text.trim()) {
     if (reason === 'silent') notifyInfo('Whisperio', 'Nothing heard — recording was silent')
     setState('idle')
@@ -527,22 +589,27 @@ async function handleResult(
  * into the locked / current window. A pinned window that cannot take the text
  * never causes a paste (or Enter) somewhere else.
  */
-async function deliverDictation(text: string, send: boolean): Promise<void> {
+async function deliverDictation(text: string, send: boolean): Promise<boolean> {
   const delivery = pinnedWindow.deliver()
   if (delivery === 'missing' || delivery === 'failed') {
     console.warn(`[Whisperio] Pinned window ${delivery} — text left on the clipboard`)
-    reportPinnedBlocked(text)
-    return
+    // live sessions report all their blocked text at once (deliverLive)
+    if (!live) reportPinnedBlocked(text)
+    return false
   }
   const pinned = delivery === 'ready'
   if (!pinned) restoreTargetWindow()
   const canType = pinned ? () => pinnedWindow.isForeground() : undefined
   const pasted = await (canType ? autoPaste(text, { canType }) : autoPaste(text))
   if (pasted === false) {
-    if (pinned && !pinnedWindow.isForeground()) reportPinnedBlocked(text)
-    return
+    if (pinned && !live && !pinnedWindow.isForeground()) reportPinnedBlocked(text)
+    return false
   }
-  if (!send) return
+  if (send) await pressEnter(canType)
+  return true
+}
+
+async function pressEnter(canType?: () => boolean): Promise<void> {
   // Small delay so the paste lands before Enter
   await new Promise((r) => setTimeout(r, 100))
   if (canType && !canType()) {
@@ -551,6 +618,38 @@ async function deliverDictation(text: string, send: boolean): Promise<void> {
   }
   sendEnter()
   console.log('[Whisperio] Sent Enter after paste (dictate-and-send)')
+}
+
+/** The last piece of a live session (possibly empty), then Enter if requested. */
+async function finishLive(session: NonNullable<typeof live>, text: string, send: boolean): Promise<void> {
+  await session.chain
+  if (session.sessionId !== currentSessionId) return
+  if (text) {
+    await deliverLive(session, send ? text : `${text} `, send)
+    return
+  }
+  if (!send || !session.pasted || session.blocked) return
+  const delivery = pinnedWindow.deliver()
+  if (delivery === 'missing' || delivery === 'failed') return
+  if (delivery === 'none') restoreTargetWindow()
+  await pressEnter(delivery === 'ready' ? () => pinnedWindow.isForeground() : undefined)
+}
+
+/** Live-transcription hotkey: flips the setting; applies from the next recording. */
+function toggleLiveTranscription(): void {
+  try {
+    const on = loadSettings().liveTranscription !== true
+    saveSettings({ liveTranscription: on })
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('settings:live-transcription-changed', on)
+    }
+    notifyInfo(
+      'Whisperio',
+      `Live transcription ${on ? 'on' : 'off'}${state === 'idle' ? '' : ' (from the next recording)'}`
+    )
+  } catch (err) {
+    console.warn('[Whisperio] could not toggle live transcription:', (err as Error)?.message)
+  }
 }
 
 /** Pin-window hotkey: pin the focused window, or unpin it if already pinned. */
@@ -689,12 +788,26 @@ export function registerHotkey(): void {
     }
   }
 
+  if (settings.liveTranscriptionHotkey) {
+    try {
+      if (globalShortcut.register(settings.liveTranscriptionHotkey, toggleLiveTranscription)) {
+        activeLiveHotkey = settings.liveTranscriptionHotkey
+        console.log(`[Whisperio] Live-transcription hotkey ${activeLiveHotkey} registered`)
+      } else {
+        console.warn(`[Whisperio] Live-transcription hotkey ${settings.liveTranscriptionHotkey} failed to register`)
+      }
+    } catch (err) {
+      console.error(`[Whisperio] Invalid live-transcription hotkey "${settings.liveTranscriptionHotkey}":`, err)
+    }
+  }
+
   registerBackupHotkey()
 
   ipcMain.on('dictation:stop', stopFromOverlay)
   ipcMain.on('dictation:capture-live', handleCaptureLive)
   ipcMain.on('dictation:cancel', cancelFromOverlay)
   ipcMain.handle('dictation:result', handleResult)
+  ipcMain.handle('dictation:live-chunk', handleLiveChunk)
 }
 
 /**
@@ -764,11 +877,16 @@ export function unregisterHotkey(): void {
     globalShortcut.unregister(activePinHotkey)
     activePinHotkey = null
   }
+  if (activeLiveHotkey) {
+    globalShortcut.unregister(activeLiveHotkey)
+    activeLiveHotkey = null
+  }
   unregisterEscape()
   ipcMain.removeListener('dictation:stop', stopFromOverlay)
   ipcMain.removeListener('dictation:capture-live', handleCaptureLive)
   ipcMain.removeListener('dictation:cancel', cancelFromOverlay)
   ipcMain.removeHandler('dictation:result')
+  ipcMain.removeHandler('dictation:live-chunk')
 }
 
 export function reRegisterHotkeys(): void {
@@ -783,6 +901,7 @@ export function pauseHotkeys(): void {
   if (activeCommandHotkey) globalShortcut.unregister(activeCommandHotkey)
   if (activeBackupHotkey) globalShortcut.unregister(activeBackupHotkey)
   if (activePinHotkey) globalShortcut.unregister(activePinHotkey)
+  if (activeLiveHotkey) globalShortcut.unregister(activeLiveHotkey)
   console.log('[Whisperio] Hotkeys paused for recording')
 }
 
@@ -793,6 +912,7 @@ export function resumeHotkeys(): void {
   if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, activateCommand)
   if (activeBackupHotkey) globalShortcut.register(activeBackupHotkey, activateBackup)
   if (activePinHotkey) globalShortcut.register(activePinHotkey, togglePin)
+  if (activeLiveHotkey) globalShortcut.register(activeLiveHotkey, toggleLiveTranscription)
   console.log('[Whisperio] Hotkeys resumed')
 }
 

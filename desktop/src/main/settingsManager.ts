@@ -150,6 +150,10 @@ export interface AppSettings {
   // Every plain dictation presses Enter after pasting (command mode and system
   // audio recording are unaffected).
   dictateAlwaysSends: boolean
+  // Transcribe and paste chunk by chunk while still speaking (toggle dictation
+  // only, not hold-to-talk). The hotkey flips the setting ('' = off).
+  liveTranscription: boolean
+  liveTranscriptionHotkey: string
   // COMMAND mode (v1.7): a dedicated hotkey that, instead of inserting the
   // spoken words, records a spoken INSTRUCTION and uses it to rewrite the
   // current clipboard text in place (see dictation/hotkeyManager.ts's
@@ -352,6 +356,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   dictationHotkey: '',
   dictateAndSendHotkey: '',
   dictateAlwaysSends: false,
+  liveTranscription: false,
+  liveTranscriptionHotkey: '',
   commandHotkey: 'Ctrl+Shift+C',
   hotkeyMode: 'toggle',
   theme: 'dark',

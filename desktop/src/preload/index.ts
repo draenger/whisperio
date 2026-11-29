@@ -7,6 +7,8 @@ export interface OverlayInfo {
   hold?: boolean
   /** true once the microphone (or system audio) is actually being captured */
   live?: boolean
+  /** true when text is pasted chunk by chunk while recording */
+  liveTranscription?: boolean
   /** true when this recording will press Enter after pasting */
   autoSend?: boolean
   /** Title of the pinned window the text will go to, if any. */
@@ -15,7 +17,7 @@ export interface OverlayInfo {
 }
 
 export interface DictationAPI {
-  onActivate: (callback: (sessionId?: number) => void) => () => void
+  onActivate: (callback: (sessionId?: number, live?: boolean) => void) => () => void
   onActivateOutput: (callback: (sessionId?: number) => void) => () => void
   onDeactivate: (callback: (sessionId: number) => void) => () => void
   onCancel: (callback: () => void) => () => void
@@ -23,6 +25,8 @@ export interface DictationAPI {
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   /** The recording window's capture is live: share the device name with every overlay. */
   reportCapture?: (sessionId: number, sourceName: string) => void
+  /** Live transcription: paste this chunk now, the recording goes on. */
+  sendLiveChunk?: (text: string, sessionId: number) => Promise<void>
   /** Overlay Stop button: end the recording and transcribe it. */
   requestStop?: () => void
   /** Overlay Cancel button: throw the recording away. */
@@ -143,6 +147,8 @@ export interface AppSettings {
   dictationHotkey: string
   dictateAndSendHotkey: string
   dictateAlwaysSends: boolean
+  liveTranscription: boolean
+  liveTranscriptionHotkey: string
   // COMMAND mode (v1.7) — see settingsManager.ts's AppSettings for the full
   // doc comment. Empty string = disabled.
   commandHotkey: string
@@ -184,6 +190,8 @@ export interface SettingsAPI {
   setMediaCapture: (on: boolean) => void
   onHotkeyCaptured: (callback: (accel: string) => void) => () => void
   onSetTab: (callback: (tab: string) => void) => () => void
+  /** The live-transcription shortcut flipped the setting. */
+  onLiveTranscriptionChanged?: (callback: (on: boolean) => void) => () => void
   // Whether OS-backed secure storage (Keychain/libsecret/DPAPI) is available
   // for provider API keys (see src/main/secure/keyStore.ts). Purely
   // informational — used to render an honest hint next to key fields; never
@@ -515,9 +523,9 @@ export interface WhisperioAPI {
 }
 
 const dictationApi: DictationAPI = {
-  onActivate: (callback: (sessionId?: number) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, sessionId?: number): void => {
-      callback(sessionId)
+  onActivate: (callback: (sessionId?: number, live?: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, sessionId?: number, live?: boolean): void => {
+      callback(sessionId, live === true)
     }
     ipcRenderer.on('dictation:activate', handler)
     return () => {
@@ -568,6 +576,7 @@ const dictationApi: DictationAPI = {
   },
   reportCapture: (sessionId, sourceName) =>
     ipcRenderer.send('dictation:capture-live', sessionId, sourceName),
+  sendLiveChunk: (text, sessionId) => ipcRenderer.invoke('dictation:live-chunk', text, sessionId),
   requestStop: () => ipcRenderer.send('dictation:stop'),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
   sendResult: (text: string, sessionId?: number, reason?: 'silent') =>
@@ -597,6 +606,11 @@ const settingsApi: SettingsAPI = {
     const handler = (_e: unknown, message: string): void => callback(message)
     ipcRenderer.on('settings:secure-storage-warning', handler)
     return () => ipcRenderer.removeListener('settings:secure-storage-warning', handler)
+  },
+  onLiveTranscriptionChanged: (callback) => {
+    const handler = (_e: unknown, on: boolean): void => callback(on)
+    ipcRenderer.on('settings:live-transcription-changed', handler)
+    return () => ipcRenderer.removeListener('settings:live-transcription-changed', handler)
   },
   onSetTab: (callback) => {
     const handler = (_e: unknown, tab: string): void => callback(tab)

@@ -624,6 +624,8 @@ export function SettingsForm(): ReactElement {
   const [dictationHotkey, setDictationHotkey] = useState('')
   const [dictateAndSendHotkey, setDictateAndSendHotkey] = useState('')
   const [dictateAlwaysSends, setDictateAlwaysSends] = useState(false)
+  const [liveTranscription, setLiveTranscription] = useState(false)
+  const [liveTranscriptionHotkey, setLiveTranscriptionHotkey] = useState('')
   const [commandHotkey, setCommandHotkey] = useState('')
   const [hotkeyMode, setHotkeyMode] = useState<'toggle' | 'hold'>('toggle')
   const [outputRecordingHotkey, setOutputRecordingHotkey] = useState('')
@@ -661,6 +663,8 @@ export function SettingsForm(): ReactElement {
       setDictationHotkey(settings.dictationHotkey ?? '')
       setDictateAndSendHotkey(settings.dictateAndSendHotkey ?? '')
       setDictateAlwaysSends(settings.dictateAlwaysSends ?? false)
+      setLiveTranscription(settings.liveTranscription ?? false)
+      setLiveTranscriptionHotkey(settings.liveTranscriptionHotkey ?? '')
       setCommandHotkey(settings.commandHotkey ?? '')
       setHotkeyMode(settings.hotkeyMode === 'hold' ? 'hold' : 'toggle')
       setInputDeviceId(settings.inputDeviceId ?? '')
@@ -701,6 +705,20 @@ export function SettingsForm(): ReactElement {
   useEffect(() => {
     loadSettings()
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // The live-transcription switch is saved on its own (never by the auto-save payload),
+  // because its global shortcut can flip it while this window is open.
+  useEffect(
+    () => window.api.settings.onLiveTranscriptionChanged?.((on) => setLiveTranscription(on)),
+    []
+  )
+  const changeLiveTranscription = useCallback((on: boolean) => {
+    setLiveTranscription(on)
+    window.api.settings.save({ liveTranscription: on }).catch(() => {
+      setLiveTranscription(!on)
+      setSaveError(true)
+    })
   }, [])
 
   // --- Enumerate media devices ---
@@ -774,6 +792,7 @@ export function SettingsForm(): ReactElement {
       clipboardRestoreDelayMs,
       outputRecordingHotkey,
       pinWindowHotkey,
+      liveTranscriptionHotkey,
       fallbackEnabled: providerChain.length > 1,
       cleanupEnabled,
       cleanupMode,
@@ -814,7 +833,7 @@ export function SettingsForm(): ReactElement {
     sttApiKey, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
     dictateAndSendHotkey, dictateAlwaysSends, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, clipboardRestoreDelayMs,
-    outputRecordingHotkey, pinWindowHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
+    outputRecordingHotkey, pinWindowHotkey, liveTranscriptionHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
   ])
@@ -1077,6 +1096,10 @@ export function SettingsForm(): ReactElement {
                       setDictateAndSendHotkey={setDictateAndSendHotkey}
                       dictateAlwaysSends={dictateAlwaysSends}
                       setDictateAlwaysSends={setDictateAlwaysSends}
+                      liveTranscription={liveTranscription}
+                      setLiveTranscription={changeLiveTranscription}
+                      liveTranscriptionHotkey={liveTranscriptionHotkey}
+                      setLiveTranscriptionHotkey={setLiveTranscriptionHotkey}
                       commandHotkey={commandHotkey}
                       setCommandHotkey={setCommandHotkey}
                       hotkeyMode={hotkeyMode}
@@ -2412,7 +2435,7 @@ function AudioTab({
 
 /* ─── Tab: Hotkeys ─── */
 
-type HotkeyField = 'dictation' | 'send' | 'command' | 'output' | 'pin'
+type HotkeyField = 'dictation' | 'send' | 'command' | 'output' | 'pin' | 'live'
 
 /** Renders a "Ctrl+Shift+Space" accelerator as individual keycaps, or a muted
  * "Not set" when empty — ported from docs/design/wz-parts.jsx's Keycaps(). */
@@ -2576,6 +2599,8 @@ function HotkeysTab({
   dictationHotkey, setDictationHotkey,
   dictateAndSendHotkey, setDictateAndSendHotkey,
   dictateAlwaysSends, setDictateAlwaysSends,
+  liveTranscription, setLiveTranscription,
+  liveTranscriptionHotkey, setLiveTranscriptionHotkey,
   commandHotkey, setCommandHotkey,
   hotkeyMode, setHotkeyMode,
   outputRecordingHotkey, setOutputRecordingHotkey,
@@ -2588,6 +2613,10 @@ function HotkeysTab({
   setDictateAndSendHotkey: (v: string) => void
   dictateAlwaysSends: boolean
   setDictateAlwaysSends: (v: boolean) => void
+  liveTranscription: boolean
+  setLiveTranscription: (v: boolean) => void
+  liveTranscriptionHotkey: string
+  setLiveTranscriptionHotkey: (v: string) => void
   commandHotkey: string
   setCommandHotkey: (v: string) => void
   hotkeyMode: 'toggle' | 'hold'
@@ -2646,11 +2675,13 @@ function HotkeysTab({
       : field === 'send' ? setDictateAndSendHotkey
       : field === 'command' ? setCommandHotkey
       : field === 'pin' ? setPinWindowHotkey
+      : field === 'live' ? setLiveTranscriptionHotkey
       : setOutputRecordingHotkey
     const key = field === 'dictation' ? 'dictationHotkey'
       : field === 'send' ? 'dictateAndSendHotkey'
       : field === 'command' ? 'commandHotkey'
       : field === 'pin' ? 'pinWindowHotkey'
+      : field === 'live' ? 'liveTranscriptionHotkey'
       : 'outputRecordingHotkey'
     try {
       // Persist immediately (main re-registers the hotkeys on this save) instead of
@@ -2666,7 +2697,7 @@ function HotkeysTab({
       setPending(null)
       window.api.settings.resumeHotkeys()
     }
-  }, [pending, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey, setPinWindowHotkey])
+  }, [pending, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey, setPinWindowHotkey, setLiveTranscriptionHotkey])
 
   // Leaving the tab mid-capture must not leave hotkeys paused / media keys grabbed.
   const activeRef = useRef(false)
@@ -2825,6 +2856,29 @@ function HotkeysTab({
             theme={theme}
           />
         )}
+
+        <ToggleRow
+          label="Live transcription"
+          description="Transcribe and paste in pieces while you are still speaking (cut at pauses). Escape then drops only the part not yet transcribed. Not used with hold-to-talk."
+          checked={liveTranscription}
+          onChange={setLiveTranscription}
+          theme={theme}
+        />
+        <HotkeyInput
+          label="Live Transcription Hotkey"
+          value={liveTranscriptionHotkey}
+          placeholder="Not set"
+          isRecording={recordingField === 'live'}
+          liveKeys={recordingField === 'live' ? liveKeys : ''}
+          pendingCombo={pending?.field === 'live' ? pending.combo : null}
+          savedNote={savedField === 'live'}
+          saveError={errorField === 'live'}
+          onStartRecording={() => startRecording('live')}
+          onCancelRecording={cancelAll}
+          onSave={savePending}
+          onClear={() => setLiveTranscriptionHotkey('')}
+          theme={theme}
+        />
 
         <span style={{ ...s.hint, marginTop: '16px', display: 'block' }}>
           Click Change, then press a key or combination (a headset Play/Pause button also works). Press Save to apply it, or Cancel to abort.

@@ -7,6 +7,23 @@ import { shouldUseTrimmed } from '../../shared/trimDecision'
 import { planAudioFormats } from '../audio/formatPlan'
 import { StartGuard, decideAfterGetUserMediaFailure } from '../audio/startGuard'
 import { resolveMicLabel } from '../audio/micLabel'
+import { startLiveSession, type LiveSession } from '../audio/liveSession'
+
+/** Transcribe one self-contained live chunk with the configured provider chain. */
+async function transcribeClip(clip: ArrayBuffer): Promise<string> {
+  if (clip.byteLength < 1000) return ''
+  const settings = await window.api.settings.load()
+  const plan = planAudioFormats(settings.providerChain, settings.experimentalParakeet === true)
+  let wav: ArrayBuffer | null = null
+  if (plan.needsWav) {
+    try {
+      wav = await webmToWav(clip)
+    } catch (err) {
+      console.error('[Whisperio] webm→wav conversion failed, local model will be skipped:', err)
+    }
+  }
+  return window.api.dictation.transcribe(clip, 'audio.webm', wav)
+}
 
 /** Tell main which microphone is live so every overlay can name it. Best effort. */
 async function reportMic(stream: MediaStream, sessionId: number | undefined): Promise<void> {
@@ -98,7 +115,8 @@ interface UseDictationReturn {
    * data from the actual transcript, used by DictationOverlay to render the
    * post-paste "done" confirmation. Null once no transcript is available. */
   lastWordCount: number | null
-  startRecording: (sessionId?: number) => Promise<void>
+  /** live: also transcribe and paste chunk by chunk while recording */
+  startRecording: (sessionId?: number, live?: boolean) => Promise<void>
   startOutputRecording: (sessionId?: number) => Promise<void>
   stopAndTranscribe: (sessionId?: number) => Promise<void>
   cancelRecording: () => void
@@ -112,6 +130,12 @@ export function useDictation(): UseDictationReturn {
   const streamRef = useRef<MediaStream | null>(null)
   const recordingStartTimeRef = useRef<number>(0)
   const startGuardRef = useRef(new StartGuard())
+  const liveRef = useRef<LiveSession | null>(null)
+
+  const dropLive = useCallback(() => {
+    liveRef.current?.cancel()
+    liveRef.current = null
+  }, [])
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -120,8 +144,9 @@ export function useDictation(): UseDictationReturn {
     setIsRecording(false)
   }, [])
 
-  const startRecording = useCallback(async (sessionId?: number) => {
+  const startRecording = useCallback(async (sessionId?: number, live?: boolean) => {
     console.log('[Whisperio] startRecording called')
+    dropLive()
     // Supersede any earlier in-flight start and release a stream/recorder left
     // from a previous session so a second press never leaks the first mic.
     const token = startGuardRef.current.begin()
@@ -200,6 +225,16 @@ export function useDictation(): UseDictationReturn {
       recorder.start(250)
       setIsRecording(true)
       void reportMic(stream, sessionId)
+      if (live && sessionId !== undefined) {
+        liveRef.current = startLiveSession({
+          stream,
+          mimeType,
+          transcribe: transcribeClip,
+          onChunk: async (text) => {
+            await window.api.dictation.sendLiveChunk?.(text, sessionId)
+          }
+        })
+      }
       console.log('[Whisperio] Recording started')
     } catch (err) {
       console.error('[Whisperio] Failed to start recording:', err)
@@ -208,10 +243,11 @@ export function useDictation(): UseDictationReturn {
         await failStart(err instanceof Error ? err.message : String(err))
       }
     }
-  }, [stopTracks])
+  }, [stopTracks, dropLive])
 
   const startOutputRecording = useCallback(async (sessionId?: number) => {
     console.log('[Whisperio] startOutputRecording called (system audio)')
+    dropLive()
     const token = startGuardRef.current.begin()
     const prevRecorder = mediaRecorderRef.current
     if (prevRecorder && prevRecorder.state !== 'inactive') {
@@ -291,16 +327,22 @@ export function useDictation(): UseDictationReturn {
     // Hoisted so the catch can mark a saved recording as failed instead of
     // leaving it stuck on 'pending' (rendered forever as "Processing...").
     let savedRecordingId: string | null = null
+    // Taken over here: it closes its own chunk before the microphone is released.
+    const liveSession = liveRef.current
+    liveRef.current = null
+    let liveResult: ReturnType<LiveSession['finish']> | null = null
     try {
       const recorder = mediaRecorderRef.current
       if (!recorder || recorder.state === 'inactive') {
         console.warn('[Whisperio] No active recorder — sending empty result to reset state')
+        liveSession?.cancel()
         setLastWordCount(null)
         await window.api.dictation.sendResult('', sessionId)
         return
       }
 
       const durationSec = Math.round((Date.now() - recordingStartTimeRef.current) / 1000)
+      liveResult = liveSession?.finish() ?? null
 
       const audioBlob = await new Promise<Blob>((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -324,7 +366,7 @@ export function useDictation(): UseDictationReturn {
 
       stopTracks()
 
-      if (audioBlob.size < 1000) {
+      if (audioBlob.size < 1000 && !liveResult) {
         console.warn('[Whisperio] Audio too short, sending empty result')
         setLastWordCount(null)
         await window.api.dictation.sendResult('', sessionId)
@@ -377,6 +419,32 @@ export function useDictation(): UseDictationReturn {
           }
         }
         await window.api.dictation.sendResult('', sessionId, 'silent')
+        return
+      }
+
+      if (liveResult) {
+        // Everything up to the last chunk is already pasted; send only that one.
+        const { last, all, error } = await liveResult
+        setLastWordCount(all ? all.split(/\s+/).filter(Boolean).length : null)
+        if (savedRecordingId) {
+          try {
+            await window.api.recordings.update(
+              savedRecordingId,
+              error
+                ? { status: 'failed' as const, transcription: all, error: error.message }
+                : { status: 'completed' as const, transcription: all }
+            )
+          } catch (updateErr) {
+            console.error('[Whisperio] Failed to update recording:', updateErr)
+          }
+        }
+        if (error) {
+          await window.api.dictation.reportError?.(
+            'Part of the dictation was not transcribed',
+            error.message
+          )
+        }
+        await window.api.dictation.sendResult(last, sessionId)
         return
       }
 
@@ -434,6 +502,7 @@ export function useDictation(): UseDictationReturn {
 
       await window.api.dictation.sendResult(text || '', sessionId)
     } catch (err) {
+      liveSession?.cancel()
       console.error('[Whisperio] stopAndTranscribe error:', err)
       setLastWordCount(null)
       // Mark the saved recording as failed so the Recordings UI stops showing
@@ -459,6 +528,7 @@ export function useDictation(): UseDictationReturn {
 
   const cancelRecording = useCallback(() => {
     startGuardRef.current.invalidate()
+    dropLive()
     const recorder = mediaRecorderRef.current
     if (recorder && recorder.state !== 'inactive') {
       recorder.stop()
@@ -466,7 +536,7 @@ export function useDictation(): UseDictationReturn {
     stopTracks()
     chunksRef.current = []
     setLastWordCount(null)
-  }, [stopTracks])
+  }, [stopTracks, dropLive])
 
   return { isRecording, lastWordCount, startRecording, startOutputRecording, stopAndTranscribe, cancelRecording }
 }
