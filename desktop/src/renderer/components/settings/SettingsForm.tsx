@@ -623,6 +623,7 @@ export function SettingsForm(): ReactElement {
   // Hotkeys
   const [dictationHotkey, setDictationHotkey] = useState('')
   const [dictateAndSendHotkey, setDictateAndSendHotkey] = useState('')
+  const [dictateAlwaysSends, setDictateAlwaysSends] = useState(false)
   const [commandHotkey, setCommandHotkey] = useState('')
   const [hotkeyMode, setHotkeyMode] = useState<'toggle' | 'hold'>('toggle')
   const [outputRecordingHotkey, setOutputRecordingHotkey] = useState('')
@@ -659,6 +660,7 @@ export function SettingsForm(): ReactElement {
       setCheckForUpdates(settings.checkForUpdates ?? true)
       setDictationHotkey(settings.dictationHotkey ?? '')
       setDictateAndSendHotkey(settings.dictateAndSendHotkey ?? '')
+      setDictateAlwaysSends(settings.dictateAlwaysSends ?? false)
       setCommandHotkey(settings.commandHotkey ?? '')
       setHotkeyMode(settings.hotkeyMode === 'hold' ? 'hold' : 'toggle')
       setInputDeviceId(settings.inputDeviceId ?? '')
@@ -758,6 +760,7 @@ export function SettingsForm(): ReactElement {
       checkForUpdates,
       dictationHotkey,
       dictateAndSendHotkey,
+      dictateAlwaysSends,
       commandHotkey,
       hotkeyMode,
       inputDeviceId,
@@ -810,7 +813,7 @@ export function SettingsForm(): ReactElement {
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
-    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, clipboardRestoreDelayMs,
+    dictateAndSendHotkey, dictateAlwaysSends, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, clipboardRestoreDelayMs,
     outputRecordingHotkey, pinWindowHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
@@ -1072,6 +1075,8 @@ export function SettingsForm(): ReactElement {
                       setDictationHotkey={setDictationHotkey}
                       dictateAndSendHotkey={dictateAndSendHotkey}
                       setDictateAndSendHotkey={setDictateAndSendHotkey}
+                      dictateAlwaysSends={dictateAlwaysSends}
+                      setDictateAlwaysSends={setDictateAlwaysSends}
                       commandHotkey={commandHotkey}
                       setCommandHotkey={setCommandHotkey}
                       hotkeyMode={hotkeyMode}
@@ -2570,6 +2575,7 @@ function HotkeyInput({
 function HotkeysTab({
   dictationHotkey, setDictationHotkey,
   dictateAndSendHotkey, setDictateAndSendHotkey,
+  dictateAlwaysSends, setDictateAlwaysSends,
   commandHotkey, setCommandHotkey,
   hotkeyMode, setHotkeyMode,
   outputRecordingHotkey, setOutputRecordingHotkey,
@@ -2580,6 +2586,8 @@ function HotkeysTab({
   setDictationHotkey: (v: string) => void
   dictateAndSendHotkey: string
   setDictateAndSendHotkey: (v: string) => void
+  dictateAlwaysSends: boolean
+  setDictateAlwaysSends: (v: boolean) => void
   commandHotkey: string
   setCommandHotkey: (v: string) => void
   hotkeyMode: 'toggle' | 'hold'
@@ -2758,6 +2766,13 @@ function HotkeysTab({
           onCancelRecording={cancelAll}
           onSave={savePending}
           onClear={() => setDictateAndSendHotkey('')}
+          theme={theme}
+        />
+        <ToggleRow
+          label="Always send after dictating"
+          description="Ordinary dictation also presses Enter after pasting. Command mode and system audio recording are not affected."
+          checked={dictateAlwaysSends}
+          onChange={setDictateAlwaysSends}
           theme={theme}
         />
 

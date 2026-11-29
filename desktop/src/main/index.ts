@@ -149,13 +149,20 @@ if (!gotSingleInstanceLock) {
   // Cold start with a control flag: the app starts normally and the command is
   // deliberately ignored (never auto-record on launch).
   const cliApi = { toggle: cliToggle, start: cliStart, stop: cliStop, cancel: cliCancel, send: cliSend }
+  // The same commands arriving as whisperio:// links never trigger auto-send.
+  const urlApi = {
+    ...cliApi,
+    toggle: () => cliToggle(true),
+    start: () => cliStart(true),
+    stop: () => cliStop(true)
+  }
   // Cached URL-control settings (fail closed); refreshed on settings save.
   refreshUrlSettings()
   const dispatchUrl = createUrlDispatcher({
     isAllowed: () => urlSettings.allow === true,
     isStartAllowed: () => urlSettings.start === true,
     isLocked: () => screenLocked,
-    api: cliApi,
+    api: urlApi,
     log: (m) => console.log(`[Whisperio] ${m}`)
   })
   const coldStart = parseControlArgv(process.argv)

@@ -132,6 +132,7 @@ export interface AppSettings {
   encryptHistory: boolean
   dictationHotkey: string
   dictateAndSendHotkey: string
+  dictateAlwaysSends: boolean
   commandHotkey: string
   hotkeyMode: 'toggle' | 'hold'
   theme: 'dark' | 'light'
