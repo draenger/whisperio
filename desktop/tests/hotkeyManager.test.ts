@@ -764,6 +764,54 @@ describe('hotkeyManager', () => {
 
   // --- COMMAND mode (v1.7) ---
 
+  describe('stop is always available', () => {
+    const handlerFor = (accel: string): (() => Promise<void>) =>
+      mockRegister.mock.calls.find((c) => c[0] === accel)![1] as () => Promise<void>
+    const ipcOn = (channel: string): (() => void) =>
+      mockIpcOn.mock.calls.find((c) => c[0] === channel)![1] as () => void
+
+    it('a media-key dictation hotkey gets a keyboard backup that stops the recording', async () => {
+      mockSettings.dictationHotkey = 'MediaPlayPause'
+      mod.registerHotkey()
+      await handlerFor('MediaPlayPause')() // headset starts
+      expect(mod.getState()).toBe('recording')
+      await handlerFor('Ctrl+Shift+Space')() // headset went silent: keyboard stops
+      expect(mod.getState()).toBe('transcribing')
+      expect(mockBroadcastToOverlays).toHaveBeenCalledWith(
+        'dictation:overlay-info',
+        expect.objectContaining({ stopHotkey: 'MediaPlayPause or Ctrl+Shift+Space' })
+      )
+    })
+
+    it('the backup skips shortcuts assigned elsewhere and is unregistered with the rest', () => {
+      mockSettings.dictationHotkey = 'MediaPlayPause'
+      mockSettings.dictateAndSendHotkey = 'Ctrl+Shift+Space'
+      mod.registerHotkey()
+      expect(mockRegister.mock.calls.filter((c) => c[0] === 'Ctrl+Shift+Space')).toHaveLength(1)
+      mod.unregisterHotkey()
+      expect(mockUnregister).toHaveBeenCalledWith('Alt+Shift+Space')
+    })
+
+    it('a keyboard dictation hotkey gets no backup', () => {
+      mockSettings.dictationHotkey = 'F8'
+      mod.registerHotkey()
+      expect(mockRegister.mock.calls.map((c) => c[0])).toEqual(['F8'])
+    })
+
+    it('the overlay Stop button transcribes, Cancel discards, Stop while idle does nothing', async () => {
+      mod.registerHotkey()
+      ipcOn('dictation:stop')()
+      expect(mod.getState()).toBe('idle')
+      const activate = mockRegister.mock.calls[0][1] as () => Promise<void>
+      await activate()
+      ipcOn('dictation:stop')()
+      expect(mod.getState()).toBe('transcribing')
+      expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:deactivate', expect.any(Number))
+      ipcOn('dictation:cancel')()
+      expect(mod.getState()).toBe('idle')
+    })
+  })
+
   it('registers the command hotkey when configured', () => {
     mockSettings.commandHotkey = 'Ctrl+Shift+C'
     mod.registerHotkey()
@@ -794,7 +842,7 @@ describe('hotkeyManager', () => {
     expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:deactivate', expect.any(Number))
   })
 
-  it('force-resets a stuck command session when the plain dictation hotkey is pressed', async () => {
+  it('the plain dictation hotkey stops a command session instead of discarding it', async () => {
     mockSettings.commandHotkey = 'Ctrl+Shift+C'
     mod.registerHotkey()
     const cmdCall = mockRegister.mock.calls.find((c) => c[0] === 'Ctrl+Shift+C') as unknown[]
@@ -805,9 +853,9 @@ describe('hotkeyManager', () => {
     await activateCommand() // -> command
     expect(mod.getState()).toBe('command')
 
-    await activateFn() // plain dictation hotkey force-resets the stuck command session
-    expect(mod.getState()).toBe('idle')
-    expect(mockHideOverlay).toHaveBeenCalled()
+    await activateFn() // second key: stop and transcribe
+    expect(mod.getState()).toBe('transcribing')
+    expect(mockHideOverlay).not.toHaveBeenCalled()
   })
 
   it('command-mode result rewrites the clipboard instead of pasting the spoken words', async () => {

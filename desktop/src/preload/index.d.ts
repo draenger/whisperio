@@ -13,6 +13,10 @@ export interface DictationAPI {
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
+  /** Overlay Stop button: end the recording and transcribe it. */
+  requestStop?: () => void
+  /** Overlay Cancel button: throw the recording away. */
+  requestCancel?: () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent') => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
   reportError?: (title: string, body: string) => Promise<void>

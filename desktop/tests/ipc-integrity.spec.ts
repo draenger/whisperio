@@ -36,15 +36,7 @@ const RENDERER_DIR = path.join(DESKTOP_ROOT, 'src/renderer')
 // ---------------------------------------------------------------------------
 
 // ipcMain.on(...) channels with no matching ipcRenderer.send(...) in preload.
-const ALLOWLIST_MAIN_ON_WITHOUT_PRELOAD_SENDER: Record<string, string> = {
-  'dictation:cancel':
-    "hotkeyManager.ts registers ipcMain.on('dictation:cancel', cancel) as a " +
-    "dormant symmetry hook, but cancel() is currently invoked in-process by " +
-    "the Escape globalShortcut, never via IPC from the renderer (there is no " +
-    "ipcRenderer.send('dictation:cancel') anywhere in preload/renderer). " +
-    'Harmless (an unused listener, not a missing one) — flagged here so a ' +
-    'future removal or a future renderer-side sender is a deliberate choice.'
-}
+const ALLOWLIST_MAIN_ON_WITHOUT_PRELOAD_SENDER: Record<string, string> = {}
 
 // webContents.send(...) push channels with no matching ipcRenderer.on(...) in preload.
 const ALLOWLIST_PUSH_WITHOUT_PRELOAD_LISTENER: Record<string, string> = {

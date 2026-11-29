@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### A recording can always be stopped
+- A media key as dictation hotkey (headset Play/Pause) now also gets a keyboard backup
+  (first free of Ctrl+Shift+Space, Alt+Shift+Space, Ctrl+Alt+D): some Bluetooth headsets
+  stop sending the button once their microphone is open.
+- The recording overlay has Stop and Cancel buttons; clicking them does not move focus
+  away from the window you are dictating into.
+- Pressing any dictation shortcut while recording (including command mode) stops and
+  transcribes; it no longer throws the recording away.
+
 ## v1.6.1 — 2026-11-04
 
 Teal app icon, clear network error messages, and a retry for undeletable plain recordings.

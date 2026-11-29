@@ -1,6 +1,7 @@
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
+import { setNoActivate } from './noActivate'
 
 /** One overlay window per display, keyed by display ID */
 const overlayWindows: Map<number, BrowserWindow> = new Map()
@@ -103,6 +104,8 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
     show: false,
     // focusable must be true on Windows for getUserMedia to work
     focusable: true,
+    // macOS: a non-activating panel, so clicking Stop / Cancel keeps the target app active
+    ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -122,6 +125,9 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
 
   // Position at bottom-center of this display's work area
   positionOverlayOnDisplay(win, display)
+
+  // Windows: clicks on the overlay buttons must not move focus off the target window.
+  setNoActivate(win)
 
   const url = is.dev && process.env['ELECTRON_RENDERER_URL']
     ? `${process.env['ELECTRON_RENDERER_URL']}/dictation/overlay.html`
