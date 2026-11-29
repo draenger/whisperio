@@ -1,3 +1,4 @@
+import { createHotkeyCapture } from './hotkeyCapture'
 import { useState, useEffect, useCallback, useRef, type ReactElement, type ReactNode } from 'react'
 import { chainWithoutParakeet } from '../../../shared/providerFormat'
 import { useTheme } from '../../ThemeContext'
@@ -613,6 +614,7 @@ export function SettingsForm(): ReactElement {
   const [silenceGateThresholdDbfs, setSilenceGateThresholdDbfs] = useState(-50)
   const [trimSilence, setTrimSilence] = useState(false)
   const [restoreClipboard, setRestoreClipboard] = useState(false)
+  const [lockTargetWindow, setLockTargetWindow] = useState(false)
   const [clipboardRestoreDelayMs, setClipboardRestoreDelayMs] = useState(700)
   const [inputDevices, setInputDevices] = useState<MediaDeviceOption[]>([])
   const [outputDevices, setOutputDevices] = useState<MediaDeviceOption[]>([])
@@ -664,6 +666,7 @@ export function SettingsForm(): ReactElement {
       setSilenceGateThresholdDbfs(settings.silenceGateThresholdDbfs ?? -50)
       setTrimSilence(settings.trimSilence ?? false)
       setRestoreClipboard(settings.restoreClipboard ?? false)
+      setLockTargetWindow(settings.lockTargetWindow ?? false)
       setClipboardRestoreDelayMs(settings.clipboardRestoreDelayMs ?? 700)
       setOutputRecordingHotkey(settings.outputRecordingHotkey ?? '')
       setCleanupEnabled(settings.cleanupEnabled ?? false)
@@ -761,6 +764,7 @@ export function SettingsForm(): ReactElement {
       silenceGateThresholdDbfs,
       trimSilence,
       restoreClipboard,
+      lockTargetWindow,
       clipboardRestoreDelayMs,
       outputRecordingHotkey,
       fallbackEnabled: providerChain.length > 1,
@@ -802,7 +806,7 @@ export function SettingsForm(): ReactElement {
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
-    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, clipboardRestoreDelayMs,
+    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
@@ -960,6 +964,8 @@ export function SettingsForm(): ReactElement {
                       checkForUpdates={checkForUpdates}
                       setCheckForUpdates={setCheckForUpdates}
                       restoreClipboard={restoreClipboard}
+                      lockTargetWindow={lockTargetWindow}
+                      setLockTargetWindow={setLockTargetWindow}
                       setRestoreClipboard={setRestoreClipboard}
                       clipboardRestoreDelayMs={clipboardRestoreDelayMs}
                       setClipboardRestoreDelayMs={setClipboardRestoreDelayMs}
@@ -1188,6 +1194,8 @@ function GeneralTab({
   setCheckForUpdates,
   restoreClipboard,
   setRestoreClipboard,
+  lockTargetWindow,
+  setLockTargetWindow,
   clipboardRestoreDelayMs,
   setClipboardRestoreDelayMs,
   allowUrlControl,
@@ -1203,6 +1211,8 @@ function GeneralTab({
   setCheckForUpdates: (v: boolean) => void
   restoreClipboard: boolean
   setRestoreClipboard: (v: boolean) => void
+  lockTargetWindow: boolean
+  setLockTargetWindow: (v: boolean) => void
   clipboardRestoreDelayMs: number
   setClipboardRestoreDelayMs: (v: number) => void
   allowUrlControl: boolean
@@ -1254,6 +1264,13 @@ function GeneralTab({
 
       <div style={s.card}>
         <SectionHeader title="Pasting" s={s} theme={theme} />
+        <ToggleRow
+          label="Lock target window (Windows)"
+          description="Remember the window that was active when you started dictating and bring it back to the front before pasting, even if you clicked elsewhere meanwhile. If it was closed, the text goes to the current window."
+          checked={lockTargetWindow}
+          onChange={setLockTargetWindow}
+          theme={theme}
+        />
         <ToggleRow
           label="Restore my previous clipboard after pasting"
           description="Put back the text, image, HTML or RTF you had copied before dictating, if nothing new was copied in the meantime. Files and app-specific formats are not restored. Best-effort timing; off by default."
@@ -2413,8 +2430,12 @@ function HotkeyInput({
   placeholder,
   isRecording,
   liveKeys,
+  pendingCombo,
+  savedNote,
+  saveError,
   onStartRecording,
   onCancelRecording,
+  onSave,
   onClear,
   theme,
   first
@@ -2424,8 +2445,13 @@ function HotkeyInput({
   placeholder: string
   isRecording: boolean
   liveKeys: string
+  /** Combo captured but not saved yet (shows Save / Cancel). */
+  pendingCombo: string | null
+  savedNote: boolean
+  saveError: boolean
   onStartRecording: () => void
   onCancelRecording: () => void
+  onSave: () => void
   onClear: () => void
   theme: Theme
   first?: boolean
@@ -2440,12 +2466,20 @@ function HotkeyInput({
     }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>{label}</div>
-        {!value && !isRecording && (
+        {!value && !isRecording && pendingCombo === null && (
           <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>{placeholder}</div>
+        )}
+        {savedNote && (
+          <div role="status" style={{ fontSize: '12px', color: theme.accent, marginTop: '2px' }}>Shortcut saved and active</div>
+        )}
+        {saveError && (
+          <div role="alert" style={{ fontSize: '12px', color: '#e5484d', marginTop: '2px' }}>Could not save the shortcut</div>
         )}
       </div>
 
-      {isRecording ? (
+      {pendingCombo !== null ? (
+        <Keycaps combo={pendingCombo} theme={theme} />
+      ) : isRecording ? (
         <span style={{
           fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', fontWeight: 600,
           color: theme.accent, whiteSpace: 'nowrap'
@@ -2456,8 +2490,20 @@ function HotkeyInput({
         <Keycaps combo={value} theme={theme} />
       )}
 
+      {pendingCombo !== null && (
+        <button
+          onClick={onSave}
+          style={{
+            background: theme.accent, border: `1px solid ${theme.accent}`, borderRadius: '8px',
+            padding: '6px 13px', fontSize: '12px', fontWeight: 600, color: theme.accentInk,
+            cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0
+          }}
+        >
+          Save
+        </button>
+      )}
       <button
-        onClick={isRecording ? onCancelRecording : onStartRecording}
+        onClick={isRecording || pendingCombo !== null ? onCancelRecording : onStartRecording}
         style={{
           background: isRecording ? theme.accent : theme.inputBg,
           border: `1px solid ${isRecording ? theme.accent : theme.border}`,
@@ -2472,10 +2518,10 @@ function HotkeyInput({
           transition: 'background 0.15s, color 0.15s, border-color 0.15s'
         }}
       >
-        {isRecording ? 'Cancel' : 'Change'}
+        {isRecording || pendingCombo !== null ? 'Cancel' : 'Change'}
       </button>
 
-      {value && !isRecording && (
+      {value && !isRecording && pendingCombo === null && (
         <button
           onClick={(e) => {
             e.stopPropagation()
@@ -2537,96 +2583,112 @@ function HotkeysTab({
 }): ReactElement {
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null)
   const [liveKeys, setLiveKeys] = useState('')
+  const [pending, setPending] = useState<{ field: HotkeyField; combo: string } | null>(null)
+  const [savedField, setSavedField] = useState<HotkeyField | null>(null)
+  const [errorField, setErrorField] = useState<HotkeyField | null>(null)
+  const recordingRef = useRef<HotkeyField | null>(null)
 
   const startRecording = useCallback((field: HotkeyField) => {
     window.api.settings.pauseHotkeys()
+    window.api.settings.setMediaCapture(true)
+    recordingRef.current = field
     setRecordingField(field)
+    setPending(null)
+    setSavedField(null)
+    setErrorField(null)
     setLiveKeys('')
   }, [])
 
-  const stopRecording = useCallback((combo?: string) => {
-    if (combo !== undefined && recordingField) {
-      const setter = recordingField === 'dictation'
-        ? setDictationHotkey
-        : recordingField === 'send'
-          ? setDictateAndSendHotkey
-          : recordingField === 'command'
-            ? setCommandHotkey
-            : setOutputRecordingHotkey
-      setter(combo)
-    }
+  // A key/combo was captured: stop listening, keep the dictation hotkeys paused
+  // until the user presses Save or Cancel.
+  const finishCapture = useCallback((combo: string) => {
+    const field = recordingRef.current
+    if (!field) return
+    recordingRef.current = null
+    window.api.settings.setMediaCapture(false)
+    setPending({ field, combo })
     setRecordingField(null)
     setLiveKeys('')
+  }, [])
+
+  const cancelAll = useCallback(() => {
+    recordingRef.current = null
+    window.api.settings.setMediaCapture(false)
     window.api.settings.resumeHotkeys()
-  }, [recordingField, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey])
+    setRecordingField(null)
+    setPending(null)
+    setLiveKeys('')
+  }, [])
+
+  const savePending = useCallback(async () => {
+    if (!pending) return
+    const { field, combo } = pending
+    const setter = field === 'dictation'
+      ? setDictationHotkey
+      : field === 'send' ? setDictateAndSendHotkey
+      : field === 'command' ? setCommandHotkey
+      : setOutputRecordingHotkey
+    const key = field === 'dictation' ? 'dictationHotkey'
+      : field === 'send' ? 'dictateAndSendHotkey'
+      : field === 'command' ? 'commandHotkey'
+      : 'outputRecordingHotkey'
+    try {
+      // Persist immediately (main re-registers the hotkeys on this save) instead of
+      // waiting for the debounced auto-save.
+      await window.api.settings.save({ [key]: combo } as Parameters<Window['api']['settings']['save']>[0])
+      setter(combo)
+      setPending(null)
+      setSavedField(field)
+      setErrorField(null)
+      setTimeout(() => setSavedField((f) => (f === field ? null : f)), 3000)
+    } catch {
+      setErrorField(field)
+      setPending(null)
+      window.api.settings.resumeHotkeys()
+    }
+  }, [pending, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey])
+
+  // Leaving the tab mid-capture must not leave hotkeys paused / media keys grabbed.
+  const activeRef = useRef(false)
+  activeRef.current = recordingField !== null || pending !== null
+  useEffect(() => () => {
+    if (activeRef.current) {
+      window.api.settings.setMediaCapture(false)
+      window.api.settings.resumeHotkeys()
+    }
+  }, [])
+
+  // Media keys (headset Play/Pause) never reach DOM keydown; main forwards them.
+  useEffect(() => {
+    if (!recordingField) return
+    return window.api.settings.onHotkeyCaptured((accel) => finishCapture(accel))
+  }, [recordingField, finishCapture])
 
   useEffect(() => {
     if (!recordingField) return
 
-    const modifierKeys = new Set(['Control', 'Alt', 'Shift', 'Meta'])
-    const pressed = new Set<string>()
-    let bestCombo = ''
-
-    function toAccelerator(key: string): string {
-      if (key === ' ') return 'Space'
-      if (key === 'ArrowUp') return 'Up'
-      if (key === 'ArrowDown') return 'Down'
-      if (key === 'ArrowLeft') return 'Left'
-      if (key === 'ArrowRight') return 'Right'
-      if (key.startsWith('F') && key.length >= 2 && !isNaN(Number(key.slice(1)))) return key
-      if (key === 'Enter') return 'Enter'
-      if (key === 'Tab') return 'Tab'
-      if (key === 'Backspace') return 'Backspace'
-      if (key === 'Delete') return 'Delete'
-      if (key === 'Insert') return 'Insert'
-      if (key === 'Home') return 'Home'
-      if (key === 'End') return 'End'
-      if (key === 'PageUp') return 'PageUp'
-      if (key === 'PageDown') return 'PageDown'
-      if (key === 'PrintScreen') return 'PrintScreen'
-      if (key === 'ScrollLock') return 'ScrollLock'
-      if (key === 'Pause') return 'Pause'
-      if (key === 'NumLock') return 'numlk'
-      if (key.length === 1) return key.toUpperCase()
-      return key
-    }
-
-    function buildCombo(): string {
-      const parts: string[] = []
-      if (pressed.has('Control')) parts.push('Ctrl')
-      if (pressed.has('Alt')) parts.push('Alt')
-      if (pressed.has('Shift')) parts.push('Shift')
-      if (pressed.has('Meta')) parts.push('Meta')
-      for (const k of pressed) {
-        if (!modifierKeys.has(k)) parts.push(toAccelerator(k))
-      }
-      return parts.join('+')
-    }
+    const capture = createHotkeyCapture()
 
     function handleKeyDown(e: KeyboardEvent): void {
       e.preventDefault()
       e.stopPropagation()
 
-      if (e.key === 'Escape' && pressed.size === 0) {
-        stopRecording()
+      if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+        cancelAll()
         return
       }
 
-      pressed.add(modifierKeys.has(e.key) ? e.key : e.key)
-      bestCombo = buildCombo()
-      setLiveKeys(bestCombo)
+      setLiveKeys(capture.down(e))
     }
 
     function handleKeyUp(e: KeyboardEvent): void {
       e.preventDefault()
       e.stopPropagation()
 
-      pressed.delete(e.key)
-
-      if (pressed.size === 0 && bestCombo) {
-        // All keys released — finalize
-        stopRecording(bestCombo)
-      }
+      const combo = capture.up(e)
+      // Commit on the first release: releasing Shift/Ctrl before the letter
+      // must not leave the recorder stuck.
+      if (combo) finishCapture(combo)
     }
 
     window.addEventListener('keydown', handleKeyDown, true)
@@ -2635,7 +2697,7 @@ function HotkeysTab({
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
     }
-  }, [recordingField, stopRecording])
+  }, [recordingField, finishCapture, cancelAll])
 
   return (
     <>
@@ -2648,13 +2710,16 @@ function HotkeysTab({
           placeholder="Ctrl+Shift+Space (default)"
           isRecording={recordingField === 'dictation'}
           liveKeys={recordingField === 'dictation' ? liveKeys : ''}
+          pendingCombo={pending?.field === 'dictation' ? pending.combo : null}
+          savedNote={savedField === 'dictation'}
+          saveError={errorField === 'dictation'}
           onStartRecording={() => startRecording('dictation')}
-          onCancelRecording={() => stopRecording()}
+          onCancelRecording={cancelAll}
+          onSave={savePending}
           onClear={() => setDictationHotkey('')}
           theme={theme}
           first
         />
-
         <div style={{ marginTop: '10px', marginBottom: '6px' }}>
           <label style={s.label}>Dictation Hotkey Mode</label>
           <select
@@ -2674,8 +2739,12 @@ function HotkeysTab({
           placeholder="Not set"
           isRecording={recordingField === 'send'}
           liveKeys={recordingField === 'send' ? liveKeys : ''}
+          pendingCombo={pending?.field === 'send' ? pending.combo : null}
+          savedNote={savedField === 'send'}
+          saveError={errorField === 'send'}
           onStartRecording={() => startRecording('send')}
-          onCancelRecording={() => stopRecording()}
+          onCancelRecording={cancelAll}
+          onSave={savePending}
           onClear={() => setDictateAndSendHotkey('')}
           theme={theme}
         />
@@ -2686,8 +2755,12 @@ function HotkeysTab({
           placeholder="Ctrl+Shift+C (default)"
           isRecording={recordingField === 'command'}
           liveKeys={recordingField === 'command' ? liveKeys : ''}
+          pendingCombo={pending?.field === 'command' ? pending.combo : null}
+          savedNote={savedField === 'command'}
+          saveError={errorField === 'command'}
           onStartRecording={() => startRecording('command')}
-          onCancelRecording={() => stopRecording()}
+          onCancelRecording={cancelAll}
+          onSave={savePending}
           onClear={() => setCommandHotkey('')}
           theme={theme}
         />
@@ -2698,14 +2771,18 @@ function HotkeysTab({
           placeholder="Not set"
           isRecording={recordingField === 'output'}
           liveKeys={recordingField === 'output' ? liveKeys : ''}
+          pendingCombo={pending?.field === 'output' ? pending.combo : null}
+          savedNote={savedField === 'output'}
+          saveError={errorField === 'output'}
           onStartRecording={() => startRecording('output')}
-          onCancelRecording={() => stopRecording()}
+          onCancelRecording={cancelAll}
+          onSave={savePending}
           onClear={() => setOutputRecordingHotkey('')}
           theme={theme}
         />
 
         <span style={{ ...s.hint, marginTop: '16px', display: 'block' }}>
-          Click Change to record a hotkey. Press and release keys to set. Escape or Cancel to abort.
+          Click Change, then press a key or combination (a headset Play/Pause button also works). Press Save to apply it, or Cancel to abort.
         </span>
       </div>
     </>

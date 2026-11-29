@@ -1,4 +1,4 @@
-import { isHoldEffective } from './overlayHint'
+import { isHoldEffective, effectiveHotkeyMode } from './overlayHint'
 import { globalShortcut, ipcMain, clipboard } from 'electron'
 import {
   showOverlay,
@@ -144,7 +144,7 @@ async function activate(): Promise<void> {
 
 /** Start the release watcher for hold mode; falls back to toggle if unavailable. */
 function startHoldWatch(accel: string | null, pressedAt: number): void {
-  if (!accel || loadSettings().hotkeyMode !== 'hold') return
+  if (!accel || effectiveHotkeyMode(loadSettings().hotkeyMode, accel) !== 'hold') return
   const sessionId = currentSessionId
   holdDegraded = false
   const cancelFn = watchKeyRelease(
@@ -206,7 +206,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
       broadcastToOverlays('dictation:overlay-info', {
         sourceName: 'System Default',
         stopHotkey: activeHotkey || 'hotkey',
-        hold: isHoldEffective(loadSettings().hotkeyMode, process.platform),
+        hold: isHoldEffective(effectiveHotkeyMode(loadSettings().hotkeyMode, accel ?? activeHotkey), process.platform),
         recordingType: 'input' as const
       })
       // Register Escape as temporary cancel shortcut
@@ -626,6 +626,26 @@ export function resumeHotkeys(): void {
   if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, activateOutput)
   if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, activateCommand)
   console.log('[Whisperio] Hotkeys resumed')
+}
+
+const CAPTURE_MEDIA_KEYS = ['MediaPlayPause', 'MediaNextTrack', 'MediaPreviousTrack', 'MediaStop']
+let mediaCaptureKeys: string[] = []
+
+/** While a settings field records a shortcut: grab media keys and report the pressed one. */
+export function startMediaCapture(onKey: (accel: string) => void): void {
+  stopMediaCapture()
+  for (const k of CAPTURE_MEDIA_KEYS) {
+    try {
+      if (globalShortcut.register(k, () => onKey(k))) mediaCaptureKeys.push(k)
+    } catch (err) {
+      console.warn(`[Whisperio] media capture: cannot register ${k}:`, (err as Error)?.message)
+    }
+  }
+}
+
+export function stopMediaCapture(): void {
+  for (const k of mediaCaptureKeys) globalShortcut.unregister(k)
+  mediaCaptureKeys = []
 }
 
 export function getActiveHotkey(): string | null {

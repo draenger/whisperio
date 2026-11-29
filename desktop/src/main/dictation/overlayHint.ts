@@ -2,6 +2,19 @@
 
 export type HotkeyMode = 'toggle' | 'hold'
 
+/** Electron accelerator for the media Play/Pause key (e.g. a Bluetooth headset button). */
+export const MEDIA_PLAY_PAUSE = 'MediaPlayPause'
+
+/** Media keys have no key-up we can watch, so they only ever work as a toggle. */
+export function isMediaKeyAccelerator(accel: string | null | undefined): boolean {
+  return !!accel && /^Media(PlayPause|NextTrack|PreviousTrack|Stop)$/.test(accel.trim())
+}
+
+/** Mode actually used for a given hotkey: a media key forces toggle. */
+export function effectiveHotkeyMode(mode: HotkeyMode, accel: string | null | undefined): HotkeyMode {
+  return isMediaKeyAccelerator(accel) ? 'toggle' : mode
+}
+
 /** Hold-to-talk needs a native key-state backend: Windows and macOS only. */
 export function isHoldSupported(platform: NodeJS.Platform): boolean {
   return platform === 'win32' || platform === 'darwin'
