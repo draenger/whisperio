@@ -628,6 +628,26 @@ export function resumeHotkeys(): void {
   console.log('[Whisperio] Hotkeys resumed')
 }
 
+const CAPTURE_MEDIA_KEYS = ['MediaPlayPause', 'MediaNextTrack', 'MediaPreviousTrack', 'MediaStop']
+let mediaCaptureKeys: string[] = []
+
+/** While a settings field records a shortcut: grab media keys and report the pressed one. */
+export function startMediaCapture(onKey: (accel: string) => void): void {
+  stopMediaCapture()
+  for (const k of CAPTURE_MEDIA_KEYS) {
+    try {
+      if (globalShortcut.register(k, () => onKey(k))) mediaCaptureKeys.push(k)
+    } catch (err) {
+      console.warn(`[Whisperio] media capture: cannot register ${k}:`, (err as Error)?.message)
+    }
+  }
+}
+
+export function stopMediaCapture(): void {
+  for (const k of mediaCaptureKeys) globalShortcut.unregister(k)
+  mediaCaptureKeys = []
+}
+
 export function getActiveHotkey(): string | null {
   return activeHotkey
 }

@@ -140,6 +140,8 @@ export interface SettingsAPI {
   save: (settings: Partial<AppSettings>) => Promise<AppSettings>
   pauseHotkeys: () => void
   resumeHotkeys: () => void
+  setMediaCapture: (on: boolean) => void
+  onHotkeyCaptured: (callback: (accel: string) => void) => () => void
   onSetTab: (callback: (tab: string) => void) => () => void
   // Whether OS-backed secure storage is available for provider API keys (see
   // src/main/secure/keyStore.ts). Informational only — used to render an

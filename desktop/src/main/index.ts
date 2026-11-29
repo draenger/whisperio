@@ -1,7 +1,7 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell, type IpcMainInvokeEvent, type IpcMainEvent } from 'electron'
 import path from 'path'
 import { assertTrustedSender, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startMediaCapture, stopMediaCapture } from './dictation'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -433,6 +433,16 @@ app.whenReady().then(() => {
   // Pause/resume hotkeys during shortcut recording in settings
   ipcMain.on('hotkeys:pause', guardOn(() => pauseHotkeys()))
   ipcMain.on('hotkeys:resume', guardOn(() => resumeHotkeys()))
+  // While a shortcut field is in capture mode, grab media keys (headset buttons never reach DOM keydown)
+  // and forward the pressed one to the settings window.
+  ipcMain.on('hotkeys:capture-media', guardOn((event, on) => {
+    if (on === true) {
+      const sender = event.sender
+      startMediaCapture((accel) => { if (!sender.isDestroyed()) sender.send('hotkeys:captured', accel) })
+    } else {
+      stopMediaCapture()
+    }
+  }))
 
   // Context-aware tone (v1.5 Work Item B): explicit opt-in for window-title
   // matching. Only ever invoked by the "Enable window-title matching" button

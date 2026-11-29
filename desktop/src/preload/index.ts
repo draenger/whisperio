@@ -146,6 +146,8 @@ export interface SettingsAPI {
   save: (settings: Partial<AppSettings>) => Promise<AppSettings>
   pauseHotkeys: () => void
   resumeHotkeys: () => void
+  setMediaCapture: (on: boolean) => void
+  onHotkeyCaptured: (callback: (accel: string) => void) => () => void
   onSetTab: (callback: (tab: string) => void) => () => void
   // Whether OS-backed secure storage (Keychain/libsecret/DPAPI) is available
   // for provider API keys (see src/main/secure/keyStore.ts). Purely
@@ -543,6 +545,12 @@ const settingsApi: SettingsAPI = {
   save: (settings) => ipcRenderer.invoke('settings:save', settings),
   pauseHotkeys: () => ipcRenderer.send('hotkeys:pause'),
   resumeHotkeys: () => ipcRenderer.send('hotkeys:resume'),
+  setMediaCapture: (on) => ipcRenderer.send('hotkeys:capture-media', on === true),
+  onHotkeyCaptured: (callback) => {
+    const handler = (_e: Electron.IpcRendererEvent, accel: string): void => callback(accel)
+    ipcRenderer.on('hotkeys:captured', handler)
+    return () => ipcRenderer.removeListener('hotkeys:captured', handler)
+  },
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),
   linuxKeyringWarning: () => ipcRenderer.invoke('settings:linuxKeyringWarning'),
   onSecureStorageWarning: (callback) => {
