@@ -125,6 +125,9 @@ export function DictationOverlay(): JSX.Element {
   useEffect(() => {
     const prev = prevMainStateRef.current
     prevMainStateRef.current = mainState
+    // A new session started while "Pasted" was still showing: show the recording (and its
+    // Stop button) at once; the confirmation timer was just cleared and would never end it.
+    if (mainState !== 'idle') setDoneWordCount(null)
     if (prev === 'pasting' && mainState === 'idle' && lastWordCount !== null) {
       setDoneWordCount(lastWordCount)
       const t = setTimeout(() => setDoneWordCount(null), 1200)

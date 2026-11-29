@@ -69,11 +69,13 @@ const mockAutoPaste = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
+const mockFocusKeeper = { remember: vi.fn(), giveBack: vi.fn() }
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
+  focusKeeper: mockFocusKeeper,
   sendEnter: (...args: unknown[]) => mockSendEnter(...args)
 }))
 

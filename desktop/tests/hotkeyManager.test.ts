@@ -69,11 +69,13 @@ const mockAutoPaste = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
+const mockFocusKeeper = { remember: vi.fn(), giveBack: vi.fn() }
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
+  focusKeeper: mockFocusKeeper,
   sendEnter: (...args: unknown[]) => mockSendEnter(...args)
 }))
 
@@ -807,6 +809,7 @@ describe('hotkeyManager', () => {
       ipcOn('dictation:stop')()
       expect(mod.getState()).toBe('transcribing')
       expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:deactivate', expect.any(Number))
+      expect(mockFocusKeeper.giveBack).toHaveBeenCalled()
       ipcOn('dictation:cancel')()
       expect(mod.getState()).toBe('idle')
     })

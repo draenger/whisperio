@@ -1,7 +1,7 @@
 import { clipboard, systemPreferences, Notification, app } from 'electron'
 import { execFile } from 'child_process'
 import { loadSettings } from '../settingsManager'
-import { createTargetWindowController, createWindowsNative } from './targetWindow'
+import { createTargetWindowController, createWindowsNative, createFocusKeeper } from './targetWindow'
 import {
   ClipboardRestoreCoordinator,
   setSharedCoordinator,
@@ -98,7 +98,12 @@ function readLockSetting(): boolean {
 
 // Windows-only target-window lock (no-op elsewhere / when the setting is off).
 // Overlay uses showInactive(), so without the lock focus is never stolen.
-const targetWindow = createTargetWindowController(createWindowsNative(), {
+const nativeWindows = createWindowsNative()
+
+/** Windows: hands focus back after a click on the overlay buttons. */
+export const focusKeeper = createFocusKeeper(nativeWindows)
+
+const targetWindow = createTargetWindowController(nativeWindows, {
   isEnabled: readLockSetting,
   onMissing: () => {
     new Notification({

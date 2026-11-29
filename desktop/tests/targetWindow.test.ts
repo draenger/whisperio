@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createTargetWindowController, type NativeWindows } from '../src/main/dictation/targetWindow'
+import { createTargetWindowController, createFocusKeeper, type NativeWindows } from '../src/main/dictation/targetWindow'
 
 function mk(over: Partial<NativeWindows> = {}, enabled = true) {
   const native: NativeWindows = {
@@ -51,5 +51,38 @@ describe('target window lock', () => {
     d.c.capture()
     expect(d.c.restore()).toBe('disabled')
     expect(createTargetWindowController(null, { isEnabled: () => true }).restore()).toBe('disabled')
+  })
+})
+
+describe('focus keeper', () => {
+  function keeper() {
+    let fg = 100
+    const native: NativeWindows = {
+      getForeground: () => fg,
+      isWindow: () => true,
+      isOwnWindow: (h) => h >= 900,
+      focus: vi.fn(() => true)
+    }
+    return { k: createFocusKeeper(native), native, set: (h: number) => { fg = h } }
+  }
+  it('returns focus to the last foreign window after an own window took it', () => {
+    const { k, native, set } = keeper()
+    k.remember()
+    set(901)
+    k.remember()
+    k.giveBack()
+    expect(native.focus).toHaveBeenCalledWith(100)
+  })
+  it('leaves focus alone when the user is in another app', () => {
+    const { k, native, set } = keeper()
+    k.remember()
+    set(200)
+    k.giveBack()
+    expect(native.focus).not.toHaveBeenCalled()
+  })
+  it('is a no-op without a native backend', () => {
+    const k = createFocusKeeper(null)
+    k.remember()
+    expect(() => k.giveBack()).not.toThrow()
   })
 })

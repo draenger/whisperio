@@ -1,7 +1,6 @@
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
-import { setNoActivate } from './noActivate'
 
 /** One overlay window per display, keyed by display ID */
 const overlayWindows: Map<number, BrowserWindow> = new Map()
@@ -125,9 +124,6 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
 
   // Position at bottom-center of this display's work area
   positionOverlayOnDisplay(win, display)
-
-  // Windows: clicks on the overlay buttons must not move focus off the target window.
-  setNoActivate(win)
 
   const url = is.dev && process.env['ELECTRON_RENDERER_URL']
     ? `${process.env['ELECTRON_RENDERER_URL']}/dictation/overlay.html`

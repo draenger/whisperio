@@ -7,7 +7,7 @@ app.setPath('userData', process.env.TARGET_USER_DATA_DIR)
 
 const title = process.env.TARGET_TITLE || 'Whisperio E2E Target'
 const html = `<!doctype html><title>${title}</title>
-<textarea id="t" style="width:95%;height:80%" autofocus></textarea>
+<textarea id="t" style="width:95vw;height:85vh" autofocus></textarea>
 <script>
   window.enters = 0
   t.addEventListener('keydown', (e) => { if (e.key === 'Enter') window.enters++ })

@@ -7,7 +7,13 @@ import {
   broadcastToOverlays,
   sendToPrimaryOverlay
 } from './overlayWindow'
-import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
+import {
+  autoPaste,
+  captureTargetWindow,
+  restoreTargetWindow,
+  sendEnter,
+  focusKeeper
+} from './autoPaste'
 import { loadSettings } from '../settingsManager'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // COMMAND mode (v1.7): rewrite the clipboard per a spoken instruction instead
@@ -130,9 +136,34 @@ export function getState(): DictationState {
   return state
 }
 
+/** Runs while recording: where to return focus after an overlay button click. */
+let focusPoll: ReturnType<typeof setInterval> | null = null
+const FOCUS_POLL_MS = 150
+
+function trackFocus(recording: boolean): void {
+  if (focusPoll) clearInterval(focusPoll)
+  focusPoll = null
+  if (!recording) return
+  focusKeeper.remember()
+  focusPoll = setInterval(() => focusKeeper.remember(), FOCUS_POLL_MS)
+}
+
+/** Overlay Stop button. */
+function stopFromOverlay(): void {
+  focusKeeper.giveBack()
+  stopRecording()
+}
+
+/** Overlay Cancel button. */
+function cancelFromOverlay(): void {
+  focusKeeper.giveBack()
+  cancel()
+}
+
 function setState(newState: DictationState): void {
   console.log(`[Whisperio] State: ${state} → ${newState}`)
   state = newState
+  trackFocus(newState === 'recording' || newState === 'command')
   broadcastToOverlays('dictation:state-changed', newState)
 
   // Start/clear watchdog for transcribing state
@@ -580,8 +611,8 @@ export function registerHotkey(): void {
 
   registerBackupHotkey()
 
-  ipcMain.on('dictation:stop', stopRecording)
-  ipcMain.on('dictation:cancel', cancel)
+  ipcMain.on('dictation:stop', stopFromOverlay)
+  ipcMain.on('dictation:cancel', cancelFromOverlay)
   ipcMain.handle('dictation:result', handleResult)
 }
 
@@ -649,8 +680,8 @@ export function unregisterHotkey(): void {
     activeBackupHotkey = null
   }
   unregisterEscape()
-  ipcMain.removeListener('dictation:stop', stopRecording)
-  ipcMain.removeListener('dictation:cancel', cancel)
+  ipcMain.removeListener('dictation:stop', stopFromOverlay)
+  ipcMain.removeListener('dictation:cancel', cancelFromOverlay)
   ipcMain.removeHandler('dictation:result')
 }
 

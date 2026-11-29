@@ -78,8 +78,8 @@ test.describe('real desktop input', () => {
       await expect(stop).toBeVisible()
       await overlay.waitForTimeout(1500)
       await realClick(launched.app, overlay, 'button[aria-label="Stop and transcribe"]')
-      await overlay.waitForTimeout(150)
-      expect(foreground()).toBe(target.hwnd)
+      await expect.poll(() => stt.requests()).toBe(2)
+      await expect.poll(() => foreground()).toBe(target.hwnd)
       await expect.poll(() => target.value()).toBe('stopped with the mouse')
 
       // 3. Escape cancels
@@ -87,6 +87,7 @@ test.describe('real desktop input', () => {
       pressKeys(VK.MEDIA_STOP)
       await expect(stop).toBeVisible()
       await overlay.waitForTimeout(1200)
+      expect(await launched.app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Escape'))).toBe(true)
       pressKeys(VK.ESCAPE)
       await expect(stop).toHaveCount(0)
       await overlay.waitForTimeout(800)
