@@ -1,4 +1,5 @@
 import { createHotkeyCapture } from './hotkeyCapture'
+import { PinnedWindowPanel } from './PinnedWindowPanel'
 import { useState, useEffect, useCallback, useRef, type ReactElement, type ReactNode } from 'react'
 import { chainWithoutParakeet } from '../../../shared/providerFormat'
 import { useTheme } from '../../ThemeContext'
@@ -614,7 +615,7 @@ export function SettingsForm(): ReactElement {
   const [silenceGateThresholdDbfs, setSilenceGateThresholdDbfs] = useState(-50)
   const [trimSilence, setTrimSilence] = useState(false)
   const [restoreClipboard, setRestoreClipboard] = useState(false)
-  const [lockTargetWindow, setLockTargetWindow] = useState(false)
+  const [lockTargetWindow, setLockTargetWindow] = useState(true)
   const [clipboardRestoreDelayMs, setClipboardRestoreDelayMs] = useState(700)
   const [inputDevices, setInputDevices] = useState<MediaDeviceOption[]>([])
   const [outputDevices, setOutputDevices] = useState<MediaDeviceOption[]>([])
@@ -625,6 +626,7 @@ export function SettingsForm(): ReactElement {
   const [commandHotkey, setCommandHotkey] = useState('')
   const [hotkeyMode, setHotkeyMode] = useState<'toggle' | 'hold'>('toggle')
   const [outputRecordingHotkey, setOutputRecordingHotkey] = useState('')
+  const [pinWindowHotkey, setPinWindowHotkey] = useState('')
 
   // --- Load settings ---
   // Pulled out to a stable callback (rather than inline in the effect) so the
@@ -666,9 +668,10 @@ export function SettingsForm(): ReactElement {
       setSilenceGateThresholdDbfs(settings.silenceGateThresholdDbfs ?? -50)
       setTrimSilence(settings.trimSilence ?? false)
       setRestoreClipboard(settings.restoreClipboard ?? false)
-      setLockTargetWindow(settings.lockTargetWindow ?? false)
+      setLockTargetWindow(settings.lockTargetWindow ?? true)
       setClipboardRestoreDelayMs(settings.clipboardRestoreDelayMs ?? 700)
       setOutputRecordingHotkey(settings.outputRecordingHotkey ?? '')
+      setPinWindowHotkey(settings.pinWindowHotkey ?? '')
       setCleanupEnabled(settings.cleanupEnabled ?? false)
       setCleanupMode(settings.cleanupMode ?? 'light')
       setCleanupAuto(settings.cleanupAuto ?? false)
@@ -767,6 +770,7 @@ export function SettingsForm(): ReactElement {
       lockTargetWindow,
       clipboardRestoreDelayMs,
       outputRecordingHotkey,
+      pinWindowHotkey,
       fallbackEnabled: providerChain.length > 1,
       cleanupEnabled,
       cleanupMode,
@@ -807,7 +811,7 @@ export function SettingsForm(): ReactElement {
     sttApiKey, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
     dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, clipboardRestoreDelayMs,
-    outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
+    outputRecordingHotkey, pinWindowHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
   ])
@@ -1074,6 +1078,8 @@ export function SettingsForm(): ReactElement {
                       setHotkeyMode={setHotkeyMode}
                       outputRecordingHotkey={outputRecordingHotkey}
                       setOutputRecordingHotkey={setOutputRecordingHotkey}
+                      pinWindowHotkey={pinWindowHotkey}
+                      setPinWindowHotkey={setPinWindowHotkey}
                       s={s}
                       theme={theme}
                     />
@@ -1271,6 +1277,7 @@ function GeneralTab({
           onChange={setLockTargetWindow}
           theme={theme}
         />
+        <PinnedWindowPanel theme={theme} />
         <ToggleRow
           label="Restore my previous clipboard after pasting"
           description="Put back the text, image, HTML or RTF you had copied before dictating, if nothing new was copied in the meantime. Files and app-specific formats are not restored. Best-effort timing; off by default."
@@ -2400,7 +2407,7 @@ function AudioTab({
 
 /* ─── Tab: Hotkeys ─── */
 
-type HotkeyField = 'dictation' | 'send' | 'command' | 'output'
+type HotkeyField = 'dictation' | 'send' | 'command' | 'output' | 'pin'
 
 /** Renders a "Ctrl+Shift+Space" accelerator as individual keycaps, or a muted
  * "Not set" when empty — ported from docs/design/wz-parts.jsx's Keycaps(). */
@@ -2566,6 +2573,7 @@ function HotkeysTab({
   commandHotkey, setCommandHotkey,
   hotkeyMode, setHotkeyMode,
   outputRecordingHotkey, setOutputRecordingHotkey,
+  pinWindowHotkey, setPinWindowHotkey,
   s, theme
 }: {
   dictationHotkey: string
@@ -2578,6 +2586,8 @@ function HotkeysTab({
   setHotkeyMode: (v: 'toggle' | 'hold') => void
   outputRecordingHotkey: string
   setOutputRecordingHotkey: (v: string) => void
+  pinWindowHotkey: string
+  setPinWindowHotkey: (v: string) => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
@@ -2627,10 +2637,12 @@ function HotkeysTab({
       ? setDictationHotkey
       : field === 'send' ? setDictateAndSendHotkey
       : field === 'command' ? setCommandHotkey
+      : field === 'pin' ? setPinWindowHotkey
       : setOutputRecordingHotkey
     const key = field === 'dictation' ? 'dictationHotkey'
       : field === 'send' ? 'dictateAndSendHotkey'
       : field === 'command' ? 'commandHotkey'
+      : field === 'pin' ? 'pinWindowHotkey'
       : 'outputRecordingHotkey'
     try {
       // Persist immediately (main re-registers the hotkeys on this save) instead of
@@ -2646,7 +2658,7 @@ function HotkeysTab({
       setPending(null)
       window.api.settings.resumeHotkeys()
     }
-  }, [pending, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey])
+  }, [pending, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey, setPinWindowHotkey])
 
   // Leaving the tab mid-capture must not leave hotkeys paused / media keys grabbed.
   const activeRef = useRef(false)
@@ -2780,6 +2792,24 @@ function HotkeysTab({
           onClear={() => setOutputRecordingHotkey('')}
           theme={theme}
         />
+
+        {navigator.platform.toLowerCase().startsWith('win') && (
+          <HotkeyInput
+            label="Pin Window Hotkey"
+            value={pinWindowHotkey}
+            placeholder="Not set"
+            isRecording={recordingField === 'pin'}
+            liveKeys={recordingField === 'pin' ? liveKeys : ''}
+            pendingCombo={pending?.field === 'pin' ? pending.combo : null}
+            savedNote={savedField === 'pin'}
+            saveError={errorField === 'pin'}
+            onStartRecording={() => startRecording('pin')}
+            onCancelRecording={cancelAll}
+            onSave={savePending}
+            onClear={() => setPinWindowHotkey('')}
+            theme={theme}
+          />
+        )}
 
         <span style={{ ...s.hint, marginTop: '16px', display: 'block' }}>
           Click Change, then press a key or combination (a headset Play/Pause button also works). Press Save to apply it, or Cancel to abort.

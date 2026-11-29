@@ -66,6 +66,14 @@ vi.mock('../src/main/dictation/overlayWindow', () => ({
 
 // --- AutoPaste mocks ---
 const mockAutoPaste = vi.fn()
+const mockPinned = {
+  supported: true,
+  deliver: vi.fn((): string => 'none'),
+  isForeground: vi.fn(() => true),
+  status: vi.fn((): { title: string } | null => null),
+  toggleForeground: vi.fn((): string => 'ignored')
+}
+const mockReportPinnedBlocked = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
@@ -73,6 +81,8 @@ const mockFocusKeeper = { remember: vi.fn(), giveBack: vi.fn() }
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
+  pinnedWindow: mockPinned,
+  reportPinnedBlocked: (...args: unknown[]) => mockReportPinnedBlocked(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
   focusKeeper: mockFocusKeeper,
@@ -86,6 +96,7 @@ interface MockSettings {
   outputRecordingHotkey: string
   commandHotkey: string
   hotkeyMode?: 'toggle' | 'hold'
+  pinWindowHotkey?: string
 }
 let mockSettings: MockSettings
 const mockLoadSettings = vi.fn(() => mockSettings)
@@ -141,6 +152,7 @@ describe('hotkeyManager', () => {
     mockIsRegistered.mockReturnValue(false)
     mockGetOverlayWindow.mockReturnValue(mockOverlayWin)
     mockEnsureOverlayReady.mockResolvedValue(mockOverlayWin)
+    mockPinned.deliver.mockReturnValue('none')
     mockAutoPaste.mockResolvedValue(undefined)
     mockOverlayWin.isDestroyed.mockReturnValue(false)
 
@@ -765,6 +777,72 @@ describe('hotkeyManager', () => {
   })
 
   // --- COMMAND mode (v1.7) ---
+
+  describe('pinned window delivery', () => {
+    async function dictate(accel: string, text: string): Promise<void> {
+      const press = mockRegister.mock.calls.find((c) => c[0] === accel)![1] as () => Promise<void>
+      await press()
+      await press()
+      const handle = mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result')![1] as (
+        e: unknown,
+        t: string
+      ) => Promise<void>
+      await handle({}, text)
+    }
+    beforeEach(() => {
+      mockSettings.dictateAndSendHotkey = 'F7'
+      mockPinned.deliver.mockReturnValue('ready')
+      mockPinned.isForeground.mockReturnValue(true)
+      mockAutoPaste.mockResolvedValue(true)
+    })
+
+    it('pastes into the pinned window instead of restoring the locked one', async () => {
+      mod.registerHotkey()
+      await dictate('F7', 'to the pin')
+      expect(mockRestoreTargetWindow).not.toHaveBeenCalled()
+      expect(mockAutoPaste).toHaveBeenCalledWith('to the pin', { canType: expect.any(Function) })
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['missing', 'failed'])('never pastes elsewhere when the pinned window is %s', async (result) => {
+      mockPinned.deliver.mockReturnValue(result)
+      mod.registerHotkey()
+      await dictate('F7', 'secret')
+      expect(mockAutoPaste).not.toHaveBeenCalled()
+      expect(mockSendEnter).not.toHaveBeenCalled()
+      expect(mockReportPinnedBlocked).toHaveBeenCalledWith('secret')
+      expect(mod.getState()).toBe('idle')
+    })
+
+    it('presses no Enter when the pinned window lost focus after the paste', async () => {
+      mockPinned.isForeground.mockReturnValue(false)
+      mod.registerHotkey()
+      await dictate('F7', 'hello')
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('reports a blocked paste when focus moved before the keystroke', async () => {
+      mockPinned.isForeground.mockReturnValue(false)
+      mockAutoPaste.mockResolvedValue(false)
+      mod.registerHotkey()
+      await dictate('F7', 'hello')
+      expect(mockReportPinnedBlocked).toHaveBeenCalledWith('hello')
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('registers the pin hotkey and toggles the pin with it', () => {
+      mockSettings.pinWindowHotkey = 'F6'
+      mockPinned.toggleForeground.mockReturnValue('pinned')
+      mockPinned.status.mockReturnValue({ title: 'Chat' })
+      mod.registerHotkey()
+      ;(mockRegister.mock.calls.find((c) => c[0] === 'F6')![1] as () => void)()
+      expect(mockNotifyInfo).toHaveBeenCalledWith('Whisperio', 'Pinned: Chat')
+      mod.pauseHotkeys()
+      mod.resumeHotkeys()
+      mod.unregisterHotkey()
+      expect(mockUnregister).toHaveBeenCalledWith('F6')
+    })
+  })
 
   describe('stop is always available', () => {
     const handlerFor = (accel: string): (() => Promise<void>) =>

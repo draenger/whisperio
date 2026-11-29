@@ -96,7 +96,9 @@ const DEFAULT_SETTINGS = {
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
   restoreClipboard: false,
-  lockTargetWindow: false,
+  lockTargetWindow: true,
+  pinnedWindow: null,
+  pinWindowHotkey: '',
   clipboardRestoreDelayMs: 700,
   outputRecordingHotkey: '',
   fallbackEnabled: false,
@@ -744,5 +746,22 @@ describe('silenceGate defaults and threshold clamp', () => {
     expect(loadWith({ silenceGateThresholdDbfs: 0 }).silenceGateThresholdDbfs).toBe(-30)
     expect(loadWith({ silenceGateThresholdDbfs: 'loud' }).silenceGateThresholdDbfs).toBe(-50)
     expect(loadWith({ silenceGateThresholdDbfs: null }).silenceGateThresholdDbfs).toBe(-50)
+  })
+})
+
+describe('window lock default migration', () => {
+  const load = (file: object): AppSettings => {
+    mockExistsSync.mockReturnValue(true)
+    mockReadFileSync.mockReturnValue(JSON.stringify(file))
+    return loadSettings()
+  }
+  it('switches the old auto-saved default on once', () => {
+    expect(load({ lockTargetWindow: false }).lockTargetWindow).toBe(true)
+  })
+  it('respects an explicit off saved after the migration', () => {
+    expect(load({ lockTargetWindow: false, pinnedWindow: null }).lockTargetWindow).toBe(false)
+  })
+  it('is on when the key was never saved', () => {
+    expect(load({}).lockTargetWindow).toBe(true)
   })
 })

@@ -22,6 +22,8 @@ interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** Title of the pinned window the text will go to, if any. */
+  pinnedTitle?: string
   recordingType: 'input' | 'output'
 }
 
@@ -298,6 +300,11 @@ export function DictationOverlay(): JSX.Element {
               }}
             />
             <span style={styles.text}>{sourceName}</span>
+            {overlayInfo?.pinnedTitle && (
+              <span style={styles.pinned} title={overlayInfo.pinnedTitle}>
+                📌 {truncate(overlayInfo.pinnedTitle, 18)}
+              </span>
+            )}
             <WaveformBars accentColor={accentColor} />
             <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
             {isLocalProvider && <OnDeviceBadge />}
@@ -470,6 +477,12 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'rgba(255, 255, 255, 0.08)',
     color: 'rgba(255, 255, 255, 0.75)',
     cursor: 'pointer'
+  },
+  pinned: {
+    fontSize: '11px',
+    color: 'rgba(255, 255, 255, 0.75)',
+    fontFamily: "'IBM Plex Sans', sans-serif",
+    whiteSpace: 'nowrap'
   },
   armedHotkey: {
     fontSize: '12px',

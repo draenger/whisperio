@@ -3,6 +3,8 @@ export interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** Title of the pinned window the text will go to, if any. */
+  pinnedTitle?: string
   recordingType: 'input' | 'output'
 }
 
@@ -64,6 +66,26 @@ export interface ModelsAPI {
 // electron-vite build target).
 export type ToneProfileId = 'neutral' | 'casual' | 'formal' | 'technical'
 
+export interface PinnedWindow {
+  id: number
+  title: string
+  processName: string
+}
+
+export interface PinnedStatus extends PinnedWindow {
+  available: boolean
+}
+
+/** Pinned target window (Windows only; `supported` is false elsewhere). */
+export interface WindowsAPI {
+  supported: () => Promise<boolean>
+  list: () => Promise<PinnedWindow[]>
+  pinned: () => Promise<PinnedStatus | null>
+  pin: (id: number) => Promise<PinnedStatus | null>
+  unpin: () => Promise<void>
+  onPinnedChanged: (callback: () => void) => () => void
+}
+
 export interface AppSettings {
   sttProvider: string
   providerChain: string[]
@@ -124,6 +146,8 @@ export interface AppSettings {
   trimSilence: boolean
   restoreClipboard: boolean
   lockTargetWindow: boolean
+  pinnedWindow: PinnedWindow | null
+  pinWindowHotkey: string
   clipboardRestoreDelayMs: number
   outputRecordingHotkey: string
   fallbackEnabled: boolean
@@ -457,6 +481,7 @@ export interface WhisperioAPI {
   settings: SettingsAPI
   recordings: RecordingsAPI
   history: HistoryAPI
+  windows: WindowsAPI
   models: ModelsAPI
   server: ServerAPI
   parakeet: ParakeetAPI

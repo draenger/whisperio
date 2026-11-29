@@ -66,6 +66,14 @@ vi.mock('../src/main/dictation/overlayWindow', () => ({
 
 // --- AutoPaste mocks ---
 const mockAutoPaste = vi.fn()
+const mockPinned = {
+  supported: true,
+  deliver: vi.fn((): string => 'none'),
+  isForeground: vi.fn(() => true),
+  status: vi.fn((): { title: string } | null => null),
+  toggleForeground: vi.fn((): string => 'ignored')
+}
+const mockReportPinnedBlocked = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
@@ -73,6 +81,8 @@ const mockFocusKeeper = { remember: vi.fn(), giveBack: vi.fn() }
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
+  pinnedWindow: mockPinned,
+  reportPinnedBlocked: (...args: unknown[]) => mockReportPinnedBlocked(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
   focusKeeper: mockFocusKeeper,
@@ -165,6 +175,7 @@ describe('hotkeyManager edge branches', () => {
     mockIsRegistered.mockReturnValue(false)
     mockGetOverlayWindow.mockReturnValue(mockOverlayWin)
     mockEnsureOverlayReady.mockResolvedValue(mockOverlayWin)
+    mockPinned.deliver.mockReturnValue('none')
     mockAutoPaste.mockResolvedValue(undefined)
     mockSendToPrimaryOverlay.mockReset()
     mockSettings = {

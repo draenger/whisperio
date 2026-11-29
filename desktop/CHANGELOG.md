@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Window lock on by default, pinned window (Windows)
+- "Lock target window" is now on by default.
+- New "Pinned window": choose one open window (Settings > General > Pasting, or the optional
+  Pin Window shortcut) and every dictation is pasted there, whatever has focus. The pinned
+  window is shown in Settings, the tray menu and the recording overlay. If it cannot be
+  reached, nothing is pasted or sent; the text stays on the clipboard. Command mode is unchanged.
+
 ### A recording can always be stopped
 - A media key as dictation hotkey (headset Play/Pause) now also gets a keyboard backup
   (first free of Ctrl+Shift+Space, Alt+Shift+Space, Ctrl+Alt+D): some Bluetooth headsets

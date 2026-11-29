@@ -213,3 +213,8 @@ ${tail}`
 export async function openTab(page: Page, label: string): Promise<void> {
   await page.getByRole('button', { name: label, exact: true }).click()
 }
+
+/** Tail of the app's main-process output, for failure reports. */
+export function mainLogTail(app: ElectronApplication): string {
+  return (mainLogs.get(app) ?? []).join('').slice(-3000)
+}

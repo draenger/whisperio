@@ -29,6 +29,14 @@ describe('buildTrayMenuTemplate', () => {
     expect(item.enabled).toBe(false)
     expect(item.checked).toBe(false)
   })
+  it('shows the pinned window with an unpin action', () => {
+    const o = opts({ pinnedTitle: 'Chat & Co', onUnpin: vi.fn() })
+    const items = buildTrayMenuTemplate(o)
+    expect(find(items, /^Pinned: Chat && Co$/).enabled).toBe(false)
+    find(items, /^Unpin window$/).click()
+    expect(o.onUnpin).toHaveBeenCalled()
+    expect(find(buildTrayMenuTemplate(opts()), /Pinned|Unpin/)).toBeUndefined()
+  })
   it('adds update item first when an update is ready', () => {
     const o = opts({ updateReadyVersion: '1.2.3' })
     const items = buildTrayMenuTemplate(o)

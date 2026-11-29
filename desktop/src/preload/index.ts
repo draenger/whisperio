@@ -5,6 +5,8 @@ export interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** Title of the pinned window the text will go to, if any. */
+  pinnedTitle?: string
   recordingType: 'input' | 'output'
 }
 
@@ -66,6 +68,26 @@ export interface ModelsAPI {
 // electron-vite build target).
 export type ToneProfileId = 'neutral' | 'casual' | 'formal' | 'technical'
 
+export interface PinnedWindow {
+  id: number
+  title: string
+  processName: string
+}
+
+export interface PinnedStatus extends PinnedWindow {
+  available: boolean
+}
+
+/** Pinned target window (Windows only; `supported` is false elsewhere). */
+export interface WindowsAPI {
+  supported: () => Promise<boolean>
+  list: () => Promise<PinnedWindow[]>
+  pinned: () => Promise<PinnedStatus | null>
+  pin: (id: number) => Promise<PinnedStatus | null>
+  unpin: () => Promise<void>
+  onPinnedChanged: (callback: () => void) => () => void
+}
+
 export interface AppSettings {
   sttProvider: string
   providerChain: string[]
@@ -120,6 +142,8 @@ export interface AppSettings {
   hotkeyMode: 'toggle' | 'hold'
   restoreClipboard: boolean
   lockTargetWindow: boolean
+  pinnedWindow: PinnedWindow | null
+  pinWindowHotkey: string
   clipboardRestoreDelayMs: number
   theme: 'dark' | 'light'
   /** Internal: app version the Linux basic_text warning was last shown for (no UI control). */
@@ -470,6 +494,7 @@ export interface WhisperioAPI {
   settings: SettingsAPI
   recordings: RecordingsAPI
   history: HistoryAPI
+  windows: WindowsAPI
   models: ModelsAPI
   server: ServerAPI
   parakeet: ParakeetAPI
@@ -570,6 +595,19 @@ const settingsApi: SettingsAPI = {
     return () => {
       ipcRenderer.removeListener('settings:set-tab', handler)
     }
+  }
+}
+
+const windowsApi: WindowsAPI = {
+  supported: () => ipcRenderer.invoke('windows:supported'),
+  list: () => ipcRenderer.invoke('windows:list'),
+  pinned: () => ipcRenderer.invoke('windows:pinned'),
+  pin: (id) => ipcRenderer.invoke('windows:pin', id),
+  unpin: () => ipcRenderer.invoke('windows:unpin'),
+  onPinnedChanged: (callback) => {
+    const handler = (): void => callback()
+    ipcRenderer.on('windows:pinned-changed', handler)
+    return () => ipcRenderer.removeListener('windows:pinned-changed', handler)
   }
 }
 
@@ -704,6 +742,7 @@ contextBridge.exposeInMainWorld('api', {
   settings: settingsApi,
   recordings: recordingsApi,
   history: historyApi,
+  windows: windowsApi,
   models: modelsApi,
   server: serverApi,
   parakeet: parakeetApi,

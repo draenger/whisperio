@@ -5,6 +5,7 @@ import { openSettingsWindow } from './settingsWindow'
 import { loadSettings, saveSettings } from './settingsManager'
 import { buildTrayMenuTemplate } from './trayMenu'
 import { getActiveHotkey, getActiveSendHotkey } from './dictation/hotkeyManager'
+import { pinnedWindow } from './dictation/autoPaste'
 
 let tray: Tray | null = null
 let updateReadyVersion: string | null = null
@@ -86,9 +87,16 @@ function rebuildMenu(): void {
       saveSettings({ hotkeyMode: mode })
       rebuildMenu()
     },
+    pinnedTitle: pinnedWindow.supported ? (loadSettings().pinnedWindow?.title ?? null) : null,
+    onUnpin: () => pinnedWindow.unpin(),
     onQuit: () => app.quit()
   })
   tray.setContextMenu(Menu.buildFromTemplate(items))
+}
+
+/** Re-reads settings into the menu (e.g. the pinned window changed). */
+export function refreshTray(): void {
+  rebuildMenu()
 }
 
 /** Called by the auto-updater when a downloaded update is ready to install. */
