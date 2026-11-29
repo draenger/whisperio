@@ -172,7 +172,16 @@ export async function focusTarget(target: Target): Promise<void> {
     const b = BrowserWindow.getAllWindows()[0].getContentBounds()
     return screen.dipToScreenPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 3) })
   })
-  clickScreen(point.x, point.y)
-  await expect.poll(() => foreground()).toBe(target.hwnd)
+  // A single click is occasionally lost right after another test window closed, so
+  // click again for as long as the target is not in the foreground.
+  await expect
+    .poll(
+      () => {
+        if (foreground() !== target.hwnd) clickScreen(point.x, point.y)
+        return foreground()
+      },
+      { intervals: [100, 500, 1000] }
+    )
+    .toBe(target.hwnd)
   await target.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setAlwaysOnTop(false))
 }
