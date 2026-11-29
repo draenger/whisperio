@@ -199,6 +199,31 @@ function stopRecording(): void {
   sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
 }
 
+/** What every overlay window currently shows; updated as the recording comes alive. */
+let overlayInfo: Record<string, unknown> = {}
+
+function publishOverlayInfo(update: Record<string, unknown>): void {
+  overlayInfo = { ...overlayInfo, ...update }
+  broadcastToOverlays('dictation:overlay-info', overlayInfo)
+}
+
+function resetOverlayInfo(info: Record<string, unknown>): void {
+  overlayInfo = {}
+  publishOverlayInfo({ sourceName: '', live: false, autoSend: false, ...info })
+}
+
+/**
+ * The recording overlay reports that its microphone is live and what it is
+ * called; only one window records, every window has to show it.
+ */
+function handleCaptureLive(_event: unknown, sessionId: unknown, sourceName: unknown): void {
+  if (sessionId !== currentSessionId || (state !== 'recording' && state !== 'command')) return
+  publishOverlayInfo({
+    live: true,
+    ...(typeof sourceName === 'string' && sourceName ? { sourceName: sourceName.slice(0, 120) } : {})
+  })
+}
+
 /** What the overlay should name as the stop key(s). */
 function stopKeysLabel(primary: string | null): string {
   const label = primary || 'hotkey'
@@ -231,13 +256,7 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
       onFallback: () => {
         if (state !== 'recording' || sessionId !== currentSessionId) return
         holdDegraded = true
-        broadcastToOverlays('dictation:overlay-info', {
-          sourceName: 'System Default',
-          stopHotkey: stopKeysLabel(activeHotkey),
-          pinnedTitle: pinnedWindow.status()?.title,
-          hold: false,
-          recordingType: 'input' as const
-        })
+        publishOverlayInfo({ hold: false })
       }
     }
   )
@@ -272,11 +291,11 @@ async function activateWith(accel: string | null, sendEnter = false, fromUrl = f
       // Only the primary overlay records audio; all overlays show visual state
       sendToPrimaryOverlay('dictation:activate', currentSessionId)
       // Send overlay info (audio source + hotkey) to all overlays
-      broadcastToOverlays('dictation:overlay-info', {
-        sourceName: 'System Default',
+      resetOverlayInfo({
         stopHotkey: stopKeysLabel(activeHotkey),
         hold: isHoldEffective(effectiveHotkeyMode(loadSettings().hotkeyMode, accel ?? activeHotkey), process.platform),
         pinnedTitle: pinnedWindow.status()?.title,
+        autoSend: sendEnterForSession !== null || autoSendForSession !== null,
         recordingType: 'input' as const
       })
       // Register Escape as temporary cancel shortcut
@@ -328,7 +347,7 @@ async function activateOutput(): Promise<void> {
       setState('recording')
       showOverlay()
       sendToPrimaryOverlay('dictation:activate-output', currentSessionId)
-      broadcastToOverlays('dictation:overlay-info', {
+      resetOverlayInfo({
         sourceName: 'System Audio',
         stopHotkey: activeOutputHotkey || 'hotkey',
         hold: false,
@@ -384,8 +403,7 @@ async function activateCommand(): Promise<void> {
       // Command mode records mic input exactly like normal dictation — the
       // spoken words are the rewrite INSTRUCTION, not text to insert.
       sendToPrimaryOverlay('dictation:activate', currentSessionId)
-      broadcastToOverlays('dictation:overlay-info', {
-        sourceName: 'System Default',
+      resetOverlayInfo({
         stopHotkey: activeCommandHotkey || 'hotkey',
         hold: false,
         recordingType: 'input' as const
@@ -674,6 +692,7 @@ export function registerHotkey(): void {
   registerBackupHotkey()
 
   ipcMain.on('dictation:stop', stopFromOverlay)
+  ipcMain.on('dictation:capture-live', handleCaptureLive)
   ipcMain.on('dictation:cancel', cancelFromOverlay)
   ipcMain.handle('dictation:result', handleResult)
 }
@@ -747,6 +766,7 @@ export function unregisterHotkey(): void {
   }
   unregisterEscape()
   ipcMain.removeListener('dictation:stop', stopFromOverlay)
+  ipcMain.removeListener('dictation:capture-live', handleCaptureLive)
   ipcMain.removeListener('dictation:cancel', cancelFromOverlay)
   ipcMain.removeHandler('dictation:result')
 }
