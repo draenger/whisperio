@@ -98,6 +98,13 @@ const CONTROL_VIA_CHANNEL: Record<string, { uiFile: string; preloadCall: string;
     uiFile: 'src/renderer/components/settings/PrivacyPanel.tsx',
     preloadCall: 'history.setEncryption(',
     channel: 'history:encryption:set'
+  },
+  // The pinned window is assigned by picking one from a live list (or by hotkey),
+  // never written as a raw setting by the renderer.
+  pinnedWindow: {
+    uiFile: 'src/renderer/components/settings/PinnedWindowPanel.tsx',
+    preloadCall: 'api.pin(',
+    channel: 'windows:pin'
   }
 }
 

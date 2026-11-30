@@ -1,9 +1,9 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell, type IpcMainInvokeEvent, type IpcMainEvent } from 'electron'
 import path from 'path'
 import { assertTrustedSender, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startMediaCapture, stopMediaCapture } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startMediaCapture, stopMediaCapture, pinnedWindow, onPinnedWindowChanged } from './dictation'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
-import { createTray, destroyTray } from './tray'
+import { createTray, destroyTray, refreshTray } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
 import { applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
@@ -416,7 +416,8 @@ app.whenReady().then(() => {
       'dictationHotkey' in newSettings ||
       'dictateAndSendHotkey' in newSettings ||
       'outputRecordingHotkey' in newSettings ||
-      'commandHotkey' in newSettings
+      'commandHotkey' in newSettings ||
+      'pinWindowHotkey' in newSettings
     ) {
       reRegisterHotkeys()
     }
@@ -443,6 +444,22 @@ app.whenReady().then(() => {
       stopMediaCapture()
     }
   }))
+
+  // Pinned target window. The renderer only ever passes back a handle it got
+  // from windows:list; the controller re-reads it and refuses our own windows.
+  ipcMain.handle('windows:supported', guard(() => pinnedWindow.supported))
+  ipcMain.handle('windows:list', guard(() => pinnedWindow.list()))
+  ipcMain.handle('windows:pinned', guard(() => pinnedWindow.status()))
+  ipcMain.handle('windows:pin', guard((_event, id: unknown) =>
+    typeof id === 'number' && Number.isSafeInteger(id) ? pinnedWindow.pin(id) : null
+  ))
+  ipcMain.handle('windows:unpin', guard(() => pinnedWindow.unpin()))
+  onPinnedWindowChanged(() => {
+    refreshTray()
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send('windows:pinned-changed')
+    }
+  })
 
   // Context-aware tone (v1.5 Work Item B): explicit opt-in for window-title
   // matching. Only ever invoked by the "Enable window-title matching" button

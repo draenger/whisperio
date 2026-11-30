@@ -1,9 +1,9 @@
 import { createOverlayWindow, destroyOverlay } from './overlayWindow'
 import { registerHotkey, unregisterHotkey, getActiveHotkey, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startMediaCapture, stopMediaCapture } from './hotkeyManager'
-import { ensureAccessibilityPermission } from './autoPaste'
+import { ensureAccessibilityPermission, pinnedWindow, onPinnedWindowChanged } from './autoPaste'
 import { flushPendingClipboardRestore } from './clipboardRestore'
 
-export { startMediaCapture, stopMediaCapture, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel }
+export { pinnedWindow, onPinnedWindowChanged, startMediaCapture, stopMediaCapture, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel }
 
 export function initDictation(): void {
   createOverlayWindow()

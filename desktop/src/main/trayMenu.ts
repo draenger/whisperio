@@ -9,6 +9,9 @@ export interface TrayMenuOptions {
   onOpenSettings: () => void
   onOpenRecordings: () => void
   onSetHotkeyMode: (mode: HotkeyMode) => void
+  /** Title of the pinned target window, or null/undefined when nothing is pinned. */
+  pinnedTitle?: string | null
+  onUnpin?: () => void
   onQuit: () => void
 }
 
@@ -18,6 +21,15 @@ export function buildTrayMenuTemplate(o: TrayMenuOptions): MenuItemConstructorOp
   if (o.updateReadyVersion) {
     items.push(
       { label: `Restart to update (v${o.updateReadyVersion})`, click: () => o.onInstallUpdate() },
+      { type: 'separator' }
+    )
+  }
+  if (o.pinnedTitle) {
+    const title = o.pinnedTitle.length > 48 ? `${o.pinnedTitle.slice(0, 45)}...` : o.pinnedTitle
+    items.push(
+      // '&' starts a mnemonic in Windows menus.
+      { label: `Pinned: ${title.replace(/&/g, '&&')}`, enabled: false },
+      { label: 'Unpin window', click: () => o.onUnpin?.() },
       { type: 'separator' }
     )
   }

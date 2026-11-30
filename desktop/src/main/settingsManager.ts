@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import type { PinnedWindow } from './dictation/pinnedWindow'
 import { clampRestoreDelay } from './dictation/clipboardRestore'
 import { readFileSync, writeFileSync, existsSync, renameSync, openSync, fsyncSync, closeSync, unlinkSync } from 'fs'
 import { join } from 'path'
@@ -178,6 +179,11 @@ export interface AppSettings {
   // Windows: remember the foreground window when dictation starts and give it
   // focus again before pasting, so text lands there even if focus moved.
   lockTargetWindow: boolean
+  // Windows: one window the user assigned; dictation is always pasted there
+  // (dictation/pinnedWindow.ts). null = nothing pinned.
+  pinnedWindow: PinnedWindow | null
+  // Optional global shortcut that pins / unpins the focused window ('' = off).
+  pinWindowHotkey: string
   // Minimum wait (ms, clamped 300..3000) after the paste keystroke before the
   // previous clipboard is restored. Restore is a heuristic: there is no OS
   // "paste happened" event. Ignored while restoreClipboard is off (default).
@@ -353,7 +359,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
   restoreClipboard: false,
-  lockTargetWindow: false,
+  lockTargetWindow: true,
+  pinnedWindow: null,
+  pinWindowHotkey: '',
   clipboardRestoreDelayMs: 700,
   outputRecordingHotkey: '',
   fallbackEnabled: false,
@@ -453,6 +461,18 @@ function migrateLegacyTheme(parsed: Partial<AppSettings>): Partial<AppSettings> 
 function migrateToneMap(parsed: Partial<AppSettings>): Partial<AppSettings> {
   if (parsed.toneMap !== undefined) return parsed
   return { ...parsed, toneMap: { ...DEFAULT_TONE_MAP } }
+}
+
+/**
+ * Window lock became ON by default together with the pinned-window keys. A file
+ * without `pinnedWindow` predates that: its `lockTargetWindow: false` was only
+ * ever the old default written by auto-save (the key never shipped in a
+ * release), so it is switched on once. Later saves carry `pinnedWindow`, after
+ * which an explicit "off" is respected.
+ */
+function migrateWindowLockDefault(parsed: Partial<AppSettings>): Partial<AppSettings> {
+  if (parsed.pinnedWindow !== undefined || parsed.lockTargetWindow !== false) return parsed
+  return { ...parsed, lockTargetWindow: true }
 }
 
 // A transient lock (antivirus, backup agent, indexer) on settings.json must
@@ -567,7 +587,7 @@ export function loadSettings(): AppSettings {
   }
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
-  const merged = { ...DEFAULT_SETTINGS, ...migrated }
+  const merged = { ...DEFAULT_SETTINGS, ...migrateWindowLockDefault(migrated) }
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)

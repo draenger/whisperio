@@ -12,7 +12,9 @@ import {
   captureTargetWindow,
   restoreTargetWindow,
   sendEnter,
-  focusKeeper
+  focusKeeper,
+  pinnedWindow,
+  reportPinnedBlocked
 } from './autoPaste'
 import { loadSettings } from '../settingsManager'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
@@ -45,6 +47,7 @@ let activeOutputHotkey: string | null = null
 let activeCommandHotkey: string | null = null
 /** Keyboard twin of a media-key dictation hotkey (see registerBackupHotkey). */
 let activeBackupHotkey: string | null = null
+let activePinHotkey: string | null = null
 
 let state: DictationState = 'idle'
 
@@ -228,6 +231,7 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
         broadcastToOverlays('dictation:overlay-info', {
           sourceName: 'System Default',
           stopHotkey: stopKeysLabel(activeHotkey),
+          pinnedTitle: pinnedWindow.status()?.title,
           hold: false,
           recordingType: 'input' as const
         })
@@ -264,6 +268,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
         sourceName: 'System Default',
         stopHotkey: stopKeysLabel(activeHotkey),
         hold: isHoldEffective(effectiveHotkeyMode(loadSettings().hotkeyMode, accel ?? activeHotkey), process.platform),
+        pinnedTitle: pinnedWindow.status()?.title,
         recordingType: 'input' as const
       })
       // Register Escape as temporary cancel shortcut
@@ -480,19 +485,51 @@ async function handleResult(
   try {
     setState('pasting')
     hideOverlay()
-    restoreTargetWindow()
-    await autoPaste(text.trim())
-    if (shouldSend) {
-      // Small delay so the paste lands before Enter
-      await new Promise((r) => setTimeout(r, 100))
-      sendEnter()
-      console.log('[Whisperio] Sent Enter after paste (dictate-and-send)')
-    }
+    await deliverDictation(text.trim(), shouldSend)
   } catch (err) {
     console.error('[Whisperio] Error during paste:', err)
   } finally {
     setState('idle')
   }
+}
+
+/**
+ * Paste dictated text: into the pinned window when one is assigned, otherwise
+ * into the locked / current window. A pinned window that cannot take the text
+ * never causes a paste (or Enter) somewhere else.
+ */
+async function deliverDictation(text: string, send: boolean): Promise<void> {
+  const delivery = pinnedWindow.deliver()
+  if (delivery === 'missing' || delivery === 'failed') {
+    console.warn(`[Whisperio] Pinned window ${delivery} — text left on the clipboard`)
+    reportPinnedBlocked(text)
+    return
+  }
+  const pinned = delivery === 'ready'
+  if (!pinned) restoreTargetWindow()
+  const canType = pinned ? () => pinnedWindow.isForeground() : undefined
+  const pasted = await (canType ? autoPaste(text, { canType }) : autoPaste(text))
+  if (pasted === false) {
+    if (pinned && !pinnedWindow.isForeground()) reportPinnedBlocked(text)
+    return
+  }
+  if (!send) return
+  // Small delay so the paste lands before Enter
+  await new Promise((r) => setTimeout(r, 100))
+  if (canType && !canType()) {
+    console.warn('[Whisperio] Pinned window lost focus — Enter not sent')
+    return
+  }
+  sendEnter()
+  console.log('[Whisperio] Sent Enter after paste (dictate-and-send)')
+}
+
+/** Pin-window hotkey: pin the focused window, or unpin it if already pinned. */
+function togglePin(): void {
+  const result = pinnedWindow.toggleForeground()
+  if (result === 'ignored') return
+  const status = result === 'pinned' ? pinnedWindow.status() : null
+  notifyInfo('Whisperio', status ? `Pinned: ${status.title}` : 'Window unpinned')
 }
 
 /**
@@ -609,6 +646,20 @@ export function registerHotkey(): void {
     }
   }
 
+  // Register pin-window hotkey (Windows only; empty by default)
+  if (settings.pinWindowHotkey && pinnedWindow.supported) {
+    try {
+      if (globalShortcut.register(settings.pinWindowHotkey, togglePin)) {
+        activePinHotkey = settings.pinWindowHotkey
+        console.log(`[Whisperio] Pin-window hotkey ${activePinHotkey} registered`)
+      } else {
+        console.warn(`[Whisperio] Pin-window hotkey ${settings.pinWindowHotkey} failed to register`)
+      }
+    } catch (err) {
+      console.error(`[Whisperio] Invalid pin-window hotkey "${settings.pinWindowHotkey}":`, err)
+    }
+  }
+
   registerBackupHotkey()
 
   ipcMain.on('dictation:stop', stopFromOverlay)
@@ -679,6 +730,10 @@ export function unregisterHotkey(): void {
     globalShortcut.unregister(activeBackupHotkey)
     activeBackupHotkey = null
   }
+  if (activePinHotkey) {
+    globalShortcut.unregister(activePinHotkey)
+    activePinHotkey = null
+  }
   unregisterEscape()
   ipcMain.removeListener('dictation:stop', stopFromOverlay)
   ipcMain.removeListener('dictation:cancel', cancelFromOverlay)
@@ -696,6 +751,7 @@ export function pauseHotkeys(): void {
   if (activeOutputHotkey) globalShortcut.unregister(activeOutputHotkey)
   if (activeCommandHotkey) globalShortcut.unregister(activeCommandHotkey)
   if (activeBackupHotkey) globalShortcut.unregister(activeBackupHotkey)
+  if (activePinHotkey) globalShortcut.unregister(activePinHotkey)
   console.log('[Whisperio] Hotkeys paused for recording')
 }
 
@@ -705,6 +761,7 @@ export function resumeHotkeys(): void {
   if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, activateOutput)
   if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, activateCommand)
   if (activeBackupHotkey) globalShortcut.register(activeBackupHotkey, activateBackup)
+  if (activePinHotkey) globalShortcut.register(activePinHotkey, togglePin)
   console.log('[Whisperio] Hotkeys resumed')
 }
 

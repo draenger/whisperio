@@ -1,6 +1,7 @@
 import { clipboard, systemPreferences, Notification, app } from 'electron'
 import { execFile } from 'child_process'
-import { loadSettings } from '../settingsManager'
+import { loadSettings, saveSettings } from '../settingsManager'
+import { createPinnedWindowController } from './pinnedWindow'
 import { createTargetWindowController, createWindowsNative, createFocusKeeper } from './targetWindow'
 import {
   ClipboardRestoreCoordinator,
@@ -103,6 +104,34 @@ const nativeWindows = createWindowsNative()
 /** Windows: hands focus back after a click on the overlay buttons. */
 export const focusKeeper = createFocusKeeper(nativeWindows)
 
+const pinnedListeners = new Set<() => void>()
+/** Notifies the tray and the settings window when the pin changes. */
+export function onPinnedWindowChanged(listener: () => void): void {
+  pinnedListeners.add(listener)
+}
+
+/** Pinned window (Windows only): overrides the paste destination of dictation. */
+export const pinnedWindow = createPinnedWindowController(
+  nativeWindows,
+  {
+    get: () => {
+      try {
+        return loadSettings().pinnedWindow ?? null
+      } catch {
+        return null
+      }
+    },
+    set: (pin) => {
+      try {
+        saveSettings({ pinnedWindow: pin })
+      } catch (err) {
+        console.warn('[Whisperio] could not persist the pinned window:', (err as Error)?.message)
+      }
+    }
+  },
+  () => pinnedListeners.forEach((l) => l())
+)
+
 const targetWindow = createTargetWindowController(nativeWindows, {
   isEnabled: readLockSetting,
   onMissing: () => {
@@ -119,6 +148,15 @@ export function captureTargetWindow(): void {
 
 export function restoreTargetWindow(): void {
   targetWindow.restore()
+}
+
+/** The pinned window could not receive the text: keep it on the clipboard and say so. */
+export function reportPinnedBlocked(text: string): void {
+  clipboard.writeText(text)
+  new Notification({
+    title: 'Whisperio — pinned window unavailable',
+    body: 'Nothing was pasted. Your text is on the clipboard; pin the window again or unpin it.'
+  }).show()
 }
 
 function readRestoreSetting(): boolean {
@@ -148,8 +186,13 @@ setSharedCoordinator(coordinator)
 
 export async function autoPaste(
   text: string,
-  opts: { restoreClipboard?: boolean; restoreDelayMs?: number } = {}
-): Promise<void> {
+  opts: {
+    restoreClipboard?: boolean
+    restoreDelayMs?: number
+    /** Checked right before the keystroke; false = leave the text on the clipboard. */
+    canType?: () => boolean
+  } = {}
+): Promise<boolean> {
   // Never log dictated content in production (privacy); log length only.
   if (isDev()) {
     console.log(`[Whisperio] autoPaste: "${text.substring(0, 80)}..."`)
@@ -171,11 +214,16 @@ export async function autoPaste(
       title: 'Whisperio — enable auto-paste',
       body: 'Your text is on the clipboard (press ⌘V). To paste automatically, enable Whisperio in System Settings → Privacy & Security → Accessibility.'
     }).show()
-    return
+    return false
   }
 
   // Wait for modifier keys from hotkey to release
   await new Promise((r) => setTimeout(r, 300))
+
+  if (opts.canType && !opts.canType()) {
+    if (handle) coordinator.cancel(handle)
+    return false
+  }
 
   // await: on macOS this resolves when osascript finished (a no-op on Windows/Linux).
   await sendKeystroke('paste')
@@ -193,6 +241,7 @@ export async function autoPaste(
     }
   }
   console.log('[Whisperio] autoPaste done')
+  return true
 }
 
 export function sendEnter(): void {
