@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Recording overlay
+- Every monitor now shows the live recording (not only the one that records).
+- It names the microphone actually in use instead of "System Default".
+- The finishing key and the cancel key (Esc) are always visible, not only on hover.
+
 ### "Always send after dictating"
 - New toggle (Settings > Hotkeys): ordinary dictation presses Enter after pasting. Command mode
   and system audio recording are unaffected; whisperio:// links never trigger it.

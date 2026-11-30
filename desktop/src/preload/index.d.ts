@@ -3,6 +3,10 @@ export interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** true once the microphone (or system audio) is actually being captured */
+  live?: boolean
+  /** true when this recording will press Enter after pasting */
+  autoSend?: boolean
   /** Title of the pinned window the text will go to, if any. */
   pinnedTitle?: string
   recordingType: 'input' | 'output'
@@ -15,6 +19,8 @@ export interface DictationAPI {
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
+  /** The recording window's capture is live: share the device name with every overlay. */
+  reportCapture?: (sessionId: number, sourceName: string) => void
   /** Overlay Stop button: end the recording and transcribe it. */
   requestStop?: () => void
   /** Overlay Cancel button: throw the recording away. */

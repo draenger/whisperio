@@ -909,6 +909,39 @@ describe('hotkeyManager', () => {
     })
   })
 
+  describe('overlay info', () => {
+    const lastInfo = (): Record<string, unknown> =>
+      mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:overlay-info').at(-1)![1]
+    const live = (...args: unknown[]): void =>
+      (mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:capture-live')![1] as (...a: unknown[]) => void)(
+        {},
+        ...args
+      )
+
+    it('starts without a name and takes the real microphone once capture is live', async () => {
+      mod.registerHotkey()
+      await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
+      expect(lastInfo()).toMatchObject({ sourceName: '', live: false, stopHotkey: 'Ctrl+Shift+Space' })
+      const sessionId = mockSendToPrimaryOverlay.mock.calls.find((c) => c[0] === 'dictation:activate')![1]
+      live(sessionId, 'Blue Yeti')
+      expect(lastInfo()).toMatchObject({ sourceName: 'Blue Yeti', live: true, stopHotkey: 'Ctrl+Shift+Space' })
+    })
+
+    it('ignores a report from an older session', async () => {
+      mod.registerHotkey()
+      await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
+      live(-1, 'stale')
+      expect(lastInfo()).toMatchObject({ sourceName: '', live: false })
+    })
+
+    it('says that the recording will send Enter', async () => {
+      mockSettings.dictateAlwaysSends = true
+      mod.registerHotkey()
+      await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
+      expect(lastInfo()).toMatchObject({ autoSend: true })
+    })
+  })
+
   describe('stop is always available', () => {
     const handlerFor = (accel: string): (() => Promise<void>) =>
       mockRegister.mock.calls.find((c) => c[0] === accel)![1] as () => Promise<void>

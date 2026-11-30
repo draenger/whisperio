@@ -6,6 +6,20 @@ import { shouldUseTrimmed } from '../../shared/trimDecision'
 
 import { planAudioFormats } from '../audio/formatPlan'
 import { StartGuard, decideAfterGetUserMediaFailure } from '../audio/startGuard'
+import { resolveMicLabel } from '../audio/micLabel'
+
+/** Tell main which microphone is live so every overlay can name it. Best effort. */
+async function reportMic(stream: MediaStream, sessionId: number | undefined): Promise<void> {
+  if (sessionId === undefined) return
+  try {
+    const track = stream.getAudioTracks()[0]
+    if (!track) return
+    const devices = (await navigator.mediaDevices.enumerateDevices?.().catch(() => [])) ?? []
+    window.api.dictation.reportCapture?.(sessionId, resolveMicLabel(track, devices))
+  } catch (err) {
+    console.warn('[Whisperio] could not report the microphone name:', err)
+  }
+}
 
 /** Decode a recording and report whether it contains speech. Fails OPEN:
  * any decode problem returns true so the audio is sent as before. */
@@ -185,6 +199,7 @@ export function useDictation(): UseDictationReturn {
 
       recorder.start(250)
       setIsRecording(true)
+      void reportMic(stream, sessionId)
       console.log('[Whisperio] Recording started')
     } catch (err) {
       console.error('[Whisperio] Failed to start recording:', err)
@@ -258,6 +273,7 @@ export function useDictation(): UseDictationReturn {
 
       recorder.start(250)
       setIsRecording(true)
+      if (sessionId !== undefined) window.api.dictation.reportCapture?.(sessionId, 'System Audio')
       console.log('[Whisperio] Output recording started')
     } catch (err) {
       console.error('[Whisperio] Failed to start output recording:', err)

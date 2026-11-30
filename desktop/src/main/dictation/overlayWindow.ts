@@ -2,6 +2,9 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 
+const OVERLAY_WIDTH = 660
+const OVERLAY_HEIGHT = 100
+
 /** One overlay window per display, keyed by display ID */
 const overlayWindows: Map<number, BrowserWindow> = new Map()
 /** Track which windows have finished loading */
@@ -93,8 +96,8 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
   overlayReadyState.set(display.id, false)
 
   const win = new BrowserWindow({
-    width: 420,
-    height: 100,
+    width: OVERLAY_WIDTH,
+    height: OVERLAY_HEIGHT,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -175,10 +178,16 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
  */
 function positionOverlayOnDisplay(win: BrowserWindow, display: Electron.Display): void {
   const { x: wx, y: wy, width, height } = display.workArea
-  const overlayWidth = 420
-  const x = Math.round(wx + (width - overlayWidth) / 2)
-  const y = wy + height - 140
-  win.setPosition(x, y)
+  const bounds = {
+    x: Math.round(wx + (width - OVERLAY_WIDTH) / 2),
+    y: wy + height - 140,
+    width: OVERLAY_WIDTH,
+    height: OVERLAY_HEIGHT
+  }
+  // Twice: when a window crosses to a monitor with a different scale factor,
+  // Windows rescales it on the first move, so the size is only right after the second.
+  win.setBounds(bounds)
+  win.setBounds(bounds)
 }
 
 /**
@@ -194,6 +203,11 @@ export function createOverlayWindow(): void {
   screen.on('display-added', (_event, newDisplay) => {
     console.log(`[Whisperio] Display added: ${newDisplay.id} — creating overlay`)
     createOverlayForDisplay(newDisplay)
+  })
+
+  screen.on('display-metrics-changed', (_event, display) => {
+    const win = overlayWindows.get(display.id)
+    if (win && !win.isDestroyed()) positionOverlayOnDisplay(win, display)
   })
 
   screen.on('display-removed', (_event, oldDisplay) => {

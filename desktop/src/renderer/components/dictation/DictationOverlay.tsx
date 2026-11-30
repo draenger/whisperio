@@ -22,6 +22,10 @@ interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** true once audio is actually being captured (reported by the recording window) */
+  live?: boolean
+  /** true when this recording will press Enter after pasting */
+  autoSend?: boolean
   /** Title of the pinned window the text will go to, if any. */
   pinnedTitle?: string
   recordingType: 'input' | 'output'
@@ -99,7 +103,6 @@ function useTokenColor(varName: string, fallback: string): string {
 export function DictationOverlay(): JSX.Element {
   const [mainState, setMainState] = useState<MainState>('idle')
   const [overlayInfo, setOverlayInfo] = useState<OverlayInfo | null>(null)
-  const [hovered, setHovered] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [isLocalProvider, setIsLocalProvider] = useState(false)
   const [doneWordCount, setDoneWordCount] = useState<number | null>(null)
@@ -115,7 +118,6 @@ export function DictationOverlay(): JSX.Element {
       setMainState(state as MainState)
       if (state === 'idle') {
         setOverlayInfo(null)
-        setHovered(false)
       }
     })
     return unsub
@@ -151,6 +153,22 @@ export function DictationOverlay(): JSX.Element {
     return () => clearInterval(iv)
   }, [mainState])
 
+  // every overlay (not only the recording one) shows the on-device badge
+  const sessionLive = mainState === 'recording' || mainState === 'command'
+  useEffect(() => {
+    if (!sessionLive) return
+    window.api.settings
+      .load()
+      .then((settings) => {
+        const chain =
+          settings.providerChain && settings.providerChain.length > 0
+            ? settings.providerChain
+            : [settings.sttProvider || 'openai']
+        setIsLocalProvider(chain[0] === 'selfhosted')
+      })
+      .catch((err) => console.error('[Whisperio] Failed to resolve primary provider for overlay badge:', err))
+  }, [sessionLive])
+
   // Listen for overlay info from main process
   useEffect(() => {
     const unsub = window.api.dictation.onOverlayInfo((info: OverlayInfo) => {
@@ -159,29 +177,12 @@ export function DictationOverlay(): JSX.Element {
     return unsub
   }, [])
 
-  // Resolve whether the primary provider in the chain is the local/selfhosted
-  // engine — same precedence transcribe.ts uses (providerChain[0], else
-  // sttProvider). Refreshed at the start of every session.
+  // Recording commands: only the primary overlay window receives these.
   useEffect(() => {
-    const resolveLocalProvider = async (): Promise<void> => {
-      try {
-        const settings = await window.api.settings.load()
-        const chain =
-          settings.providerChain && settings.providerChain.length > 0
-            ? settings.providerChain
-            : [settings.sttProvider || 'openai']
-        setIsLocalProvider(chain[0] === 'selfhosted')
-      } catch (err) {
-        console.error('[Whisperio] Failed to resolve primary provider for overlay badge:', err)
-      }
-    }
-
     const unsubActivate = window.api.dictation.onActivate((sessionId) => {
-      resolveLocalProvider()
       startRecording(sessionId)
     })
     const unsubActivateOutput = window.api.dictation.onActivateOutput((sessionId) => {
-      resolveLocalProvider()
       startOutputRecording(sessionId)
     })
     const unsubDeactivate = window.api.dictation.onDeactivate((sessionId) => {
@@ -213,7 +214,8 @@ export function DictationOverlay(): JSX.Element {
       : mainState === 'command'
         ? 'command'
         : mainState === 'recording'
-          ? isRecording
+          ? // only one overlay window records; the others learn it from main
+            isRecording || overlayInfo?.live
             ? 'recording'
             : 'armed'
           : mainState === 'transcribing'
@@ -248,26 +250,31 @@ export function DictationOverlay(): JSX.Element {
       ? 'rgba(59, 130, 246, 0.1)'
       : 'rgba(28, 200, 180, 0.1)'
 
-  const sourceName = overlayInfo ? truncate(overlayInfo.sourceName, 20) : 'System Default'
+  const sourceName = overlayInfo?.sourceName || 'Microphone'
   const stopHotkey = overlayInfo?.stopHotkey || 'hotkey'
 
   const showHint = phase === 'recording' || phase === 'command'
   // Stop / Cancel by mouse: always available, even when the stop key never arrives
   // (e.g. a headset button that goes silent while its microphone is open).
   const showControls = showHint || phase === 'armed'
-  const hintText = isCommand ? (
-    <>Speak a transform — it rewrites, doesn&rsquo;t insert &middot; Esc to cancel</>
-  ) : overlayInfo?.hold ? (
-    <>Release {stopHotkey} to transcribe &middot; Escape to cancel</>
-  ) : (
-    <>Press {stopHotkey} to stop &middot; Escape to cancel</>
+  // Always on screen: which key ends the recording and which one throws it away.
+  const hintText = (
+    <>
+      {overlayInfo?.hold && !isCommand ? (
+        <>Release <b>{stopHotkey}</b> to finish</>
+      ) : (
+        <>Finish: <b>{stopHotkey}</b></>
+      )}
+      {' '}&middot; Cancel: <b>Esc</b>
+      {overlayInfo?.autoSend && <> &middot; sends Enter</>}
+      {isCommand && <> &middot; rewrites the clipboard</>}
+    </>
   )
 
   return (
     <div style={styles.container}>
-      {/* Tooltip shown on hover — positioned above the pill */}
-      {hovered && showHint && (
-        <div style={styles.tooltip}>
+      {showControls && (
+        <div style={styles.tooltip} data-testid="overlay-keys">
           <span style={styles.tooltipText}>{hintText}</span>
         </div>
       )}
@@ -279,13 +286,11 @@ export function DictationOverlay(): JSX.Element {
           boxShadow: `0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px ${shadowColor}`,
           opacity: phase === 'armed' ? 0.85 : 1
         }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
       >
         {phase === 'armed' && (
           <>
             <Icon d={OVL_ICONS.mic} size={14} style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
-            <span style={styles.armedHotkey}>{stopHotkey}</span>
+            <span style={styles.armedHotkey}>Starting microphone…</span>
             {isLocalProvider && <OnDeviceBadge />}
           </>
         )}
@@ -299,7 +304,9 @@ export function DictationOverlay(): JSX.Element {
                 boxShadow: `0 0 8px ${dotGlow}`
               }}
             />
-            <span style={styles.text}>{sourceName}</span>
+            <span style={styles.source} title={sourceName} data-testid="overlay-source">
+              {sourceName}
+            </span>
             {overlayInfo?.pinnedTitle && (
               <span style={styles.pinned} title={overlayInfo.pinnedTitle}>
                 📌 {truncate(overlayInfo.pinnedTitle, 18)}
@@ -323,7 +330,9 @@ export function DictationOverlay(): JSX.Element {
               <Icon d={OVL_ICONS.bolt} size={10} />
               COMMAND
             </span>
-            <span style={styles.text}>Listening for a command</span>
+            <span style={styles.source} title={sourceName} data-testid="overlay-source">
+              {sourceName}
+            </span>
             <WaveformBars accentColor={accentColor} />
             <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
           </>
@@ -484,6 +493,16 @@ const styles: Record<string, React.CSSProperties> = {
     fontFamily: "'IBM Plex Sans', sans-serif",
     whiteSpace: 'nowrap'
   },
+  source: {
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontSize: '13px',
+    fontFamily: "'IBM Plex Sans', sans-serif",
+    fontWeight: 500,
+    maxWidth: '170px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
   armedHotkey: {
     fontSize: '12px',
     fontWeight: 500,
@@ -494,6 +513,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '5px',
+    whiteSpace: 'nowrap',
     fontFamily: "'JetBrains Mono', monospace",
     fontSize: '10px',
     fontWeight: 600,
