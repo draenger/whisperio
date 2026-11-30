@@ -15,6 +15,10 @@ export interface DictationAPI {
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
+  /** Overlay Stop button: end the recording and transcribe it. */
+  requestStop?: () => void
+  /** Overlay Cancel button: throw the recording away. */
+  requestCancel?: () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent') => Promise<void>
   reportError?: (title: string, body: string) => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
@@ -530,6 +534,8 @@ const dictationApi: DictationAPI = {
       ipcRenderer.removeListener('dictation:overlay-info', handler)
     }
   },
+  requestStop: () => ipcRenderer.send('dictation:stop'),
+  requestCancel: () => ipcRenderer.send('dictation:cancel'),
   sendResult: (text: string, sessionId?: number, reason?: 'silent') =>
     reason
       ? ipcRenderer.invoke('dictation:result', text, sessionId, reason)

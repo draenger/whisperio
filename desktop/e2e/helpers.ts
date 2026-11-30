@@ -99,12 +99,14 @@ export async function launchApp(opts: {
   settings?: SeedSettings
   recordings?: SeedRecording[]
   usage?: SeedUsage
+  /** Extra Chromium switches (e.g. a fake microphone). */
+  args?: string[]
 } = {}): Promise<LaunchedApp> {
   const userDataDir = mkdtempSync(join(tmpdir(), 'whisperio-e2e-'))
   seedUserDataDir(userDataDir, opts)
 
   const app = await electron.launch({
-    args: [MAIN_ENTRY],
+    args: [MAIN_ENTRY, ...(opts.args ?? [])],
     env: {
       ...process.env,
       WHISPERIO_USER_DATA_DIR: userDataDir
@@ -129,6 +131,16 @@ export async function launchApp(opts: {
   await app.evaluate(({ app: a }) => a.whenReady())
 
   return { app, userDataDir }
+}
+
+/** Snapshot the user's clipboard text so a spec that pastes can put it back. */
+export async function clipboardGuard(app: ElectronApplication): Promise<{ restore: () => Promise<void> }> {
+  const before = await app.evaluate(({ clipboard }) => clipboard.readText())
+  return {
+    restore: async () => {
+      await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), before).catch(() => {})
+    }
+  }
 }
 
 /** Closes the app and deletes its temp userData dir. Never throws — a failed

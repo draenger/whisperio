@@ -1,4 +1,4 @@
-import { isHoldEffective, effectiveHotkeyMode } from './overlayHint'
+import { isHoldEffective, effectiveHotkeyMode, isMediaKeyAccelerator } from './overlayHint'
 import { globalShortcut, ipcMain, clipboard } from 'electron'
 import {
   showOverlay,
@@ -7,7 +7,13 @@ import {
   broadcastToOverlays,
   sendToPrimaryOverlay
 } from './overlayWindow'
-import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
+import {
+  autoPaste,
+  captureTargetWindow,
+  restoreTargetWindow,
+  sendEnter,
+  focusKeeper
+} from './autoPaste'
 import { loadSettings } from '../settingsManager'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // COMMAND mode (v1.7): rewrite the clipboard per a spoken instruction instead
@@ -37,6 +43,8 @@ let activeHotkey: string | null = null
 let activeSendHotkey: string | null = null
 let activeOutputHotkey: string | null = null
 let activeCommandHotkey: string | null = null
+/** Keyboard twin of a media-key dictation hotkey (see registerBackupHotkey). */
+let activeBackupHotkey: string | null = null
 
 let state: DictationState = 'idle'
 
@@ -128,9 +136,34 @@ export function getState(): DictationState {
   return state
 }
 
+/** Runs while recording: where to return focus after an overlay button click. */
+let focusPoll: ReturnType<typeof setInterval> | null = null
+const FOCUS_POLL_MS = 150
+
+function trackFocus(recording: boolean): void {
+  if (focusPoll) clearInterval(focusPoll)
+  focusPoll = null
+  if (!recording) return
+  focusKeeper.remember()
+  focusPoll = setInterval(() => focusKeeper.remember(), FOCUS_POLL_MS)
+}
+
+/** Overlay Stop button. */
+function stopFromOverlay(): void {
+  focusKeeper.giveBack()
+  stopRecording()
+}
+
+/** Overlay Cancel button. */
+function cancelFromOverlay(): void {
+  focusKeeper.giveBack()
+  cancel()
+}
+
 function setState(newState: DictationState): void {
   console.log(`[Whisperio] State: ${state} → ${newState}`)
   state = newState
+  trackFocus(newState === 'recording' || newState === 'command')
   broadcastToOverlays('dictation:state-changed', newState)
 
   // Start/clear watchdog for transcribing state
@@ -140,6 +173,30 @@ function setState(newState: DictationState): void {
 
 async function activate(): Promise<void> {
   await activateWith(activeHotkey)
+}
+
+async function activateBackup(): Promise<void> {
+  await activateWith(activeBackupHotkey)
+}
+
+/**
+ * End the running recording (dictation, system audio or command) and transcribe
+ * it. Every way of stopping goes through here: any dictation hotkey, the overlay
+ * Stop button and the CLI.
+ */
+function stopRecording(): void {
+  if (state !== 'recording' && state !== 'command') return
+  cancelHoldWatch()
+  unregisterEscape()
+  setState('transcribing')
+  // Tag the result the renderer is about to produce with this session id.
+  sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
+}
+
+/** What the overlay should name as the stop key(s). */
+function stopKeysLabel(primary: string | null): string {
+  const label = primary || 'hotkey'
+  return isMediaKeyAccelerator(primary) && activeBackupHotkey ? `${label} or ${activeBackupHotkey}` : label
 }
 
 /** Start the release watcher for hold mode; falls back to toggle if unavailable. */
@@ -170,7 +227,7 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
         holdDegraded = true
         broadcastToOverlays('dictation:overlay-info', {
           sourceName: 'System Default',
-          stopHotkey: activeHotkey || 'hotkey',
+          stopHotkey: stopKeysLabel(activeHotkey),
           hold: false,
           recordingType: 'input' as const
         })
@@ -205,7 +262,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
       // Send overlay info (audio source + hotkey) to all overlays
       broadcastToOverlays('dictation:overlay-info', {
         sourceName: 'System Default',
-        stopHotkey: activeHotkey || 'hotkey',
+        stopHotkey: stopKeysLabel(activeHotkey),
         hold: isHoldEffective(effectiveHotkeyMode(loadSettings().hotkeyMode, accel ?? activeHotkey), process.platform),
         recordingType: 'input' as const
       })
@@ -214,16 +271,13 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
         globalShortcut.register('Escape', cancel)
       }
       startHoldWatch(accel, pressedAt)
-    } else if (state === 'recording') {
-      // Second tap — stop recording, transcribe
-      if (sendEnter) sendEnterForSession = currentSessionId
-      unregisterEscape()
-      setState('transcribing')
-      // Tag the result the renderer is about to produce with this session id.
-      sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
-    } else if (state === 'transcribing' || state === 'pasting' || state === 'command') {
-      // Stuck in transcribing/pasting, or a COMMAND-mode session is in
-      // progress — force reset so the user can try again.
+    } else if (state === 'recording' || state === 'command') {
+      // Second tap — stop recording, transcribe. A command session started with
+      // another key is stopped the same way (never thrown away).
+      if (sendEnter && state === 'recording') sendEnterForSession = currentSessionId
+      stopRecording()
+    } else if (state === 'transcribing' || state === 'pasting') {
+      // Stuck in transcribing/pasting — force reset so the user can try again.
       // Invalidate so the abandoned transcription's result is dropped, not pasted.
       console.warn(`[Whisperio] Force-resetting from stuck "${state}" state`)
       invalidateSession()
@@ -269,11 +323,9 @@ async function activateOutput(): Promise<void> {
       if (!globalShortcut.isRegistered('Escape')) {
         globalShortcut.register('Escape', cancel)
       }
-    } else if (state === 'recording') {
-      unregisterEscape()
-      setState('transcribing')
-      sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
-    } else if (state === 'transcribing' || state === 'pasting' || state === 'command') {
+    } else if (state === 'recording' || state === 'command') {
+      stopRecording()
+    } else if (state === 'transcribing' || state === 'pasting') {
       console.warn(`[Whisperio] Force-resetting from stuck "${state}" state`)
       invalidateSession()
       activeSessionIsCommand = false
@@ -327,12 +379,10 @@ async function activateCommand(): Promise<void> {
       if (!globalShortcut.isRegistered('Escape')) {
         globalShortcut.register('Escape', cancel)
       }
-    } else if (state === 'command') {
-      // Second tap — stop recording, transcribe the spoken instruction
-      unregisterEscape()
-      setState('transcribing')
-      sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
-    } else if (state === 'recording' || state === 'transcribing' || state === 'pasting') {
+    } else if (state === 'command' || state === 'recording') {
+      // Second tap (or the command key during a dictation) — stop and transcribe
+      stopRecording()
+    } else if (state === 'transcribing' || state === 'pasting') {
       // Another dictation mode is stuck/in-progress — force reset so the user
       // can try again rather than silently ignoring the command hotkey.
       console.warn(`[Whisperio] Force-resetting from stuck "${state}" state (command hotkey)`)
@@ -559,8 +609,31 @@ export function registerHotkey(): void {
     }
   }
 
-  ipcMain.on('dictation:cancel', cancel)
+  registerBackupHotkey()
+
+  ipcMain.on('dictation:stop', stopFromOverlay)
+  ipcMain.on('dictation:cancel', cancelFromOverlay)
   ipcMain.handle('dictation:result', handleResult)
+}
+
+/**
+ * A media key can vanish while recording (a Bluetooth headset switches to its
+ * hands-free profile as soon as its microphone opens and stops sending
+ * Play/Pause), so a media-key dictation hotkey always gets a keyboard twin.
+ * Runs last: shortcuts the user assigned elsewhere win.
+ */
+function registerBackupHotkey(): void {
+  if (!isMediaKeyAccelerator(activeHotkey)) return
+  const taken = [activeSendHotkey, activeOutputHotkey, activeCommandHotkey]
+  for (const hotkey of HOTKEY_CANDIDATES) {
+    if (taken.includes(hotkey)) continue
+    if (globalShortcut.register(hotkey, activateBackup)) {
+      activeBackupHotkey = hotkey
+      console.log(`[Whisperio] Keyboard backup hotkey ${hotkey} registered`)
+      return
+    }
+  }
+  console.warn('[Whisperio] No keyboard backup hotkey available — stop via overlay or Escape')
 }
 
 function registerFromCandidates(): void {
@@ -602,8 +675,13 @@ export function unregisterHotkey(): void {
     globalShortcut.unregister(activeCommandHotkey)
     activeCommandHotkey = null
   }
+  if (activeBackupHotkey) {
+    globalShortcut.unregister(activeBackupHotkey)
+    activeBackupHotkey = null
+  }
   unregisterEscape()
-  ipcMain.removeListener('dictation:cancel', cancel)
+  ipcMain.removeListener('dictation:stop', stopFromOverlay)
+  ipcMain.removeListener('dictation:cancel', cancelFromOverlay)
   ipcMain.removeHandler('dictation:result')
 }
 
@@ -617,6 +695,7 @@ export function pauseHotkeys(): void {
   if (activeSendHotkey) globalShortcut.unregister(activeSendHotkey)
   if (activeOutputHotkey) globalShortcut.unregister(activeOutputHotkey)
   if (activeCommandHotkey) globalShortcut.unregister(activeCommandHotkey)
+  if (activeBackupHotkey) globalShortcut.unregister(activeBackupHotkey)
   console.log('[Whisperio] Hotkeys paused for recording')
 }
 
@@ -625,6 +704,7 @@ export function resumeHotkeys(): void {
   if (activeSendHotkey) globalShortcut.register(activeSendHotkey, activateAndSend)
   if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, activateOutput)
   if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, activateCommand)
+  if (activeBackupHotkey) globalShortcut.register(activeBackupHotkey, activateBackup)
   console.log('[Whisperio] Hotkeys resumed')
 }
 

@@ -64,6 +64,35 @@ export function createTargetWindowController(
   }
 }
 
+/**
+ * Clicking the overlay's Stop / Cancel makes the overlay the foreground window.
+ * While recording, this keeps track of the user's own foreground window so that
+ * focus can be handed straight back.
+ */
+export function createFocusKeeper(native: NativeWindows | null): { remember(): void; giveBack(): void } {
+  let last = 0
+  return {
+    remember(): void {
+      try {
+        const h = native?.getForeground() ?? 0
+        if (h && !native!.isOwnWindow(h)) last = h
+      } catch (err) {
+        console.warn('[Whisperio] could not read the foreground window:', (err as Error)?.message)
+      }
+    },
+    giveBack(): void {
+      try {
+        if (!native || !last || !native.isWindow(last)) return
+        const h = native.getForeground()
+        // only when one of our own windows took the focus
+        if (h !== last && (!h || native.isOwnWindow(h))) native.focus(last)
+      } catch (err) {
+        console.warn('[Whisperio] could not return the focus:', (err as Error)?.message)
+      }
+    }
+  }
+}
+
 /** Windows backend via koffi (already a dependency). Returns null elsewhere or on load failure. */
 export function createWindowsNative(): NativeWindows | null {
   if (process.platform !== 'win32') return null

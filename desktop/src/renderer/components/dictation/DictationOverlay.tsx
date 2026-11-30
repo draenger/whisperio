@@ -29,6 +29,8 @@ const OVL_ICONS = {
   mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',
   lock: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
   bolt: 'M13 2 3 14h9l-1 8 10-12h-9l1-8z',
+  stop: 'M7 7h10v10H7z',
+  close: 'M18 6 6 18M6 6l12 12',
   check: 'M20 6L9 17l-5-5'
 }
 
@@ -123,6 +125,9 @@ export function DictationOverlay(): JSX.Element {
   useEffect(() => {
     const prev = prevMainStateRef.current
     prevMainStateRef.current = mainState
+    // A new session started while "Pasted" was still showing: show the recording (and its
+    // Stop button) at once; the confirmation timer was just cleared and would never end it.
+    if (mainState !== 'idle') setDoneWordCount(null)
     if (prev === 'pasting' && mainState === 'idle' && lastWordCount !== null) {
       setDoneWordCount(lastWordCount)
       const t = setTimeout(() => setDoneWordCount(null), 1200)
@@ -245,6 +250,9 @@ export function DictationOverlay(): JSX.Element {
   const stopHotkey = overlayInfo?.stopHotkey || 'hotkey'
 
   const showHint = phase === 'recording' || phase === 'command'
+  // Stop / Cancel by mouse: always available, even when the stop key never arrives
+  // (e.g. a headset button that goes silent while its microphone is open).
+  const showControls = showHint || phase === 'armed'
   const hintText = isCommand ? (
     <>Speak a transform — it rewrites, doesn&rsquo;t insert &middot; Esc to cancel</>
   ) : overlayInfo?.hold ? (
@@ -312,6 +320,28 @@ export function DictationOverlay(): JSX.Element {
             <WaveformBars accentColor={accentColor} />
             <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
           </>
+        )}
+        {showControls && (
+          <span style={styles.controls}>
+            <button
+              type="button"
+              aria-label="Stop and transcribe"
+              title="Stop and transcribe"
+              style={{ ...styles.control, color: accentColor }}
+              onClick={() => window.api.dictation.requestStop?.()}
+            >
+              <Icon d={OVL_ICONS.stop} size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="Cancel recording"
+              title="Cancel (discard)"
+              style={styles.control}
+              onClick={() => window.api.dictation.requestCancel?.()}
+            >
+              <Icon d={OVL_ICONS.close} size={14} />
+            </button>
+          </span>
         )}
         {phase === 'transcribing' && (
           <>
@@ -423,6 +453,23 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'rgba(255, 255, 255, 0.6)',
     fontSize: '11.5px',
     fontFamily: "'JetBrains Mono', monospace"
+  },
+  controls: {
+    display: 'inline-flex',
+    gap: '6px'
+  },
+  control: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '26px',
+    height: '26px',
+    padding: 0,
+    borderRadius: '50%',
+    border: '1px solid rgba(255, 255, 255, 0.18)',
+    background: 'rgba(255, 255, 255, 0.08)',
+    color: 'rgba(255, 255, 255, 0.75)',
+    cursor: 'pointer'
   },
   armedHotkey: {
     fontSize: '12px',

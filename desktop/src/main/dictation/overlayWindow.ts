@@ -103,6 +103,8 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
     show: false,
     // focusable must be true on Windows for getUserMedia to work
     focusable: true,
+    // macOS: a non-activating panel, so clicking Stop / Cancel keeps the target app active
+    ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

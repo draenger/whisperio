@@ -69,11 +69,13 @@ const mockAutoPaste = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
+const mockFocusKeeper = { remember: vi.fn(), giveBack: vi.fn() }
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
+  focusKeeper: mockFocusKeeper,
   sendEnter: (...args: unknown[]) => mockSendEnter(...args)
 }))
 
@@ -245,13 +247,13 @@ describe('hotkeyManager edge branches', () => {
       expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: 'hotkey', recordingType: 'output' }))
     })
 
-    it('force-resets a command session in progress', async () => {
+    it('stops a command session in progress and transcribes it', async () => {
       mod.registerHotkey()
       await registered('F10')() // -> command
       expect(mod.getState()).toBe('command')
       await registered('F9')()
-      expect(mod.getState()).toBe('idle')
-      expect(mockRestoreTargetWindow).toHaveBeenCalled()
+      expect(mod.getState()).toBe('transcribing')
+      expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:deactivate', expect.any(Number))
     })
 
     it('force-resets a stuck pasting state', async () => {
@@ -306,12 +308,20 @@ describe('hotkeyManager edge branches', () => {
       expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: 'hotkey' }))
     })
 
-    it.each(['recording', 'transcribing'] as const)('force-resets a %s dictation', async (target) => {
+    it('stops a recording dictation and transcribes it', async () => {
+      mod.registerHotkey()
+      await registered('Ctrl+Shift+Space')()
+      await registered('F10')()
+      expect(mod.getState()).toBe('transcribing')
+      expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:deactivate', expect.any(Number))
+    })
+
+    it('force-resets a transcribing dictation', async () => {
       mod.registerHotkey()
       const activate = registered('Ctrl+Shift+Space')
       await activate()
-      if (target === 'transcribing') await activate()
-      expect(mod.getState()).toBe(target)
+      await activate()
+      expect(mod.getState()).toBe('transcribing')
       await registered('F10')()
       expect(mod.getState()).toBe('idle')
       expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('(command hotkey)'))
