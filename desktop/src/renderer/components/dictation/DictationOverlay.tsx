@@ -24,6 +24,8 @@ interface OverlayInfo {
   hold?: boolean
   /** true once audio is actually being captured (reported by the recording window) */
   live?: boolean
+  /** true when text is pasted chunk by chunk while recording */
+  liveTranscription?: boolean
   /** true when this recording will press Enter after pasting */
   autoSend?: boolean
   /** Title of the pinned window the text will go to, if any. */
@@ -48,7 +50,7 @@ function truncate(text: string, maxLen: number): string {
 /** "0:07" mono timer text — mirrors docs/design/wz-overlay.jsx's timer, purely
  * a renderer-local display value (no IPC): counts seconds while `active`. */
 function formatTimer(totalSeconds: number): string {
-  return `0:${String(totalSeconds % 60).padStart(2, '0')}`
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`
 }
 
 function Icon({ d, size = 12, style }: { d: string; size?: number; style?: React.CSSProperties }): JSX.Element {
@@ -179,8 +181,8 @@ export function DictationOverlay(): JSX.Element {
 
   // Recording commands: only the primary overlay window receives these.
   useEffect(() => {
-    const unsubActivate = window.api.dictation.onActivate((sessionId) => {
-      startRecording(sessionId)
+    const unsubActivate = window.api.dictation.onActivate((sessionId, live) => {
+      startRecording(sessionId, live)
     })
     const unsubActivateOutput = window.api.dictation.onActivateOutput((sessionId) => {
       startOutputRecording(sessionId)
@@ -265,7 +267,7 @@ export function DictationOverlay(): JSX.Element {
       ) : (
         <>Finish: <b>{stopHotkey}</b></>
       )}
-      {' '}&middot; Cancel: <b>Esc</b>
+      {' '}&middot; {overlayInfo?.liveTranscription ? 'Drop the last bit' : 'Cancel'}: <b>Esc</b>
       {overlayInfo?.autoSend && <> &middot; sends Enter</>}
       {isCommand && <> &middot; rewrites the clipboard</>}
     </>
@@ -314,6 +316,7 @@ export function DictationOverlay(): JSX.Element {
             )}
             <WaveformBars accentColor={accentColor} />
             <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
+            {overlayInfo?.liveTranscription && <span style={styles.commandBadge}>LIVE</span>}
             {isLocalProvider && <OnDeviceBadge />}
           </>
         )}

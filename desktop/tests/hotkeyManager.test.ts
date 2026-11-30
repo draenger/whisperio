@@ -98,12 +98,16 @@ interface MockSettings {
   hotkeyMode?: 'toggle' | 'hold'
   pinWindowHotkey?: string
   dictateAlwaysSends?: boolean
+  liveTranscription?: boolean
+  liveTranscriptionHotkey?: string
 }
 let mockSettings: MockSettings
 const mockLoadSettings = vi.fn(() => mockSettings)
+const mockSaveSettings = vi.fn()
 
 vi.mock('../src/main/settingsManager', () => ({
-  loadSettings: (...args: unknown[]) => mockLoadSettings(...args)
+  loadSettings: (...args: unknown[]) => mockLoadSettings(...args),
+  saveSettings: (...args: unknown[]) => mockSaveSettings(...args)
 }))
 
 // --- COMMAND mode mocks (transcribe.ts's rewrite entrypoint + error surfacing) ---
@@ -939,6 +943,99 @@ describe('hotkeyManager', () => {
       mod.registerHotkey()
       await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
       expect(lastInfo()).toMatchObject({ autoSend: true })
+    })
+  })
+
+  describe('live transcription', () => {
+    const handlerFor = (accel: string): (() => Promise<void>) =>
+      mockRegister.mock.calls.find((c) => c[0] === accel)![1] as () => Promise<void>
+    const ipc = (channel: string): ((...a: unknown[]) => Promise<void>) =>
+      mockIpcHandle.mock.calls.find((c) => c[0] === channel)![1] as (...a: unknown[]) => Promise<void>
+    const press = (): Promise<void> => handlerFor('Ctrl+Shift+Space')()
+    const sessionId = (): number =>
+      mockSendToPrimaryOverlay.mock.calls.find((c) => c[0] === 'dictation:activate')![1] as number
+    const pastes = (): unknown[] => mockAutoPaste.mock.calls.map((c) => c[0])
+
+    beforeEach(() => {
+      mockSettings.liveTranscription = true
+      mockAutoPaste.mockResolvedValue(true)
+    })
+
+    it('tells the overlay to record live and pastes chunks while recording', async () => {
+      mod.registerHotkey()
+      await press()
+      expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:activate', sessionId(), true)
+      await ipc('dictation:live-chunk')({}, 'first part', sessionId())
+      expect(pastes()).toEqual(['first part '])
+      expect(mod.getState()).toBe('recording')
+    })
+
+    it('finishes with the last chunk and sends Enter once', async () => {
+      mockSettings.dictateAlwaysSends = true
+      mod.registerHotkey()
+      await press()
+      await ipc('dictation:live-chunk')({}, 'one', sessionId())
+      expect(mockSendEnter).not.toHaveBeenCalled()
+      await press()
+      await ipc('dictation:result')({}, 'two', sessionId())
+      expect(pastes()).toEqual(['one ', 'two'])
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+      expect(mod.getState()).toBe('idle')
+    })
+
+    it('sends Enter even when the last chunk is silent, but only if something was pasted', async () => {
+      mockSettings.dictateAlwaysSends = true
+      mod.registerHotkey()
+      await press()
+      await ipc('dictation:live-chunk')({}, 'all of it', sessionId())
+      await press()
+      await ipc('dictation:result')({}, '', sessionId())
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+    })
+
+    it('Escape keeps what was pasted and drops later chunks', async () => {
+      mod.registerHotkey()
+      await press()
+      const id = sessionId()
+      await ipc('dictation:live-chunk')({}, 'kept', id)
+      handlerFor('Escape')()
+      await ipc('dictation:live-chunk')({}, 'dropped', id)
+      await ipc('dictation:result')({}, 'dropped too', id)
+      expect(pastes()).toEqual(['kept '])
+      expect(mod.getState()).toBe('idle')
+    })
+
+    it('keeps all blocked text together on the clipboard and never sends', async () => {
+      mockSettings.dictateAlwaysSends = true
+      mockPinned.deliver.mockReturnValue('missing')
+      mod.registerHotkey()
+      await press()
+      await ipc('dictation:live-chunk')({}, 'a', sessionId())
+      mockPinned.deliver.mockReturnValue('ready')
+      await press()
+      await ipc('dictation:result')({}, 'b', sessionId())
+      expect(mockReportPinnedBlocked).toHaveBeenLastCalledWith('a b')
+      expect(mockAutoPaste).not.toHaveBeenCalled()
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('ignores chunks when the setting is off', async () => {
+      mockSettings.liveTranscription = false
+      mod.registerHotkey()
+      await press()
+      await ipc('dictation:live-chunk')({}, 'x', sessionId())
+      expect(mockAutoPaste).not.toHaveBeenCalled()
+    })
+
+    it('the shortcut flips the setting', () => {
+      mockSettings.liveTranscriptionHotkey = 'F5'
+      mod.registerHotkey()
+      void handlerFor('F5')()
+      expect(mockSaveSettings).toHaveBeenCalledWith({ liveTranscription: false })
+      mod.pauseHotkeys()
+      mod.resumeHotkeys()
+      mod.unregisterHotkey()
+      expect(mockUnregister).toHaveBeenCalledWith('F5')
     })
   })
 

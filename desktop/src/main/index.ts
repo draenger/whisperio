@@ -424,7 +424,8 @@ app.whenReady().then(() => {
       'dictateAndSendHotkey' in newSettings ||
       'outputRecordingHotkey' in newSettings ||
       'commandHotkey' in newSettings ||
-      'pinWindowHotkey' in newSettings
+      'pinWindowHotkey' in newSettings ||
+      'liveTranscriptionHotkey' in newSettings
     ) {
       reRegisterHotkeys()
     }

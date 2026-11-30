@@ -5,6 +5,8 @@ export interface OverlayInfo {
   hold?: boolean
   /** true once the microphone (or system audio) is actually being captured */
   live?: boolean
+  /** true when text is pasted chunk by chunk while recording */
+  liveTranscription?: boolean
   /** true when this recording will press Enter after pasting */
   autoSend?: boolean
   /** Title of the pinned window the text will go to, if any. */
@@ -13,7 +15,7 @@ export interface OverlayInfo {
 }
 
 export interface DictationAPI {
-  onActivate: (callback: (sessionId?: number) => void) => () => void
+  onActivate: (callback: (sessionId?: number, live?: boolean) => void) => () => void
   onActivateOutput: (callback: (sessionId?: number) => void) => () => void
   onDeactivate: (callback: (sessionId: number) => void) => () => void
   onCancel: (callback: () => void) => () => void
@@ -21,6 +23,8 @@ export interface DictationAPI {
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   /** The recording window's capture is live: share the device name with every overlay. */
   reportCapture?: (sessionId: number, sourceName: string) => void
+  /** Live transcription: paste this chunk now, the recording goes on. */
+  sendLiveChunk?: (text: string, sessionId: number) => Promise<void>
   /** Overlay Stop button: end the recording and transcribe it. */
   requestStop?: () => void
   /** Overlay Cancel button: throw the recording away. */
@@ -139,6 +143,8 @@ export interface AppSettings {
   dictationHotkey: string
   dictateAndSendHotkey: string
   dictateAlwaysSends: boolean
+  liveTranscription: boolean
+  liveTranscriptionHotkey: string
   commandHotkey: string
   hotkeyMode: 'toggle' | 'hold'
   theme: 'dark' | 'light'
@@ -178,6 +184,8 @@ export interface SettingsAPI {
   setMediaCapture: (on: boolean) => void
   onHotkeyCaptured: (callback: (accel: string) => void) => () => void
   onSetTab: (callback: (tab: string) => void) => () => void
+  /** The live-transcription shortcut flipped the setting. */
+  onLiveTranscriptionChanged?: (callback: (on: boolean) => void) => () => void
   // Whether OS-backed secure storage is available for provider API keys (see
   // src/main/secure/keyStore.ts). Informational only — used to render an
   // honest hint next to key fields; never gates saving/loading.

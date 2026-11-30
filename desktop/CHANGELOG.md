@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Live transcription (optional)
+- New setting (Settings > Hotkeys, with an optional toggle shortcut): while you speak, audio is
+  cut at pauses, transcribed and pasted right away. Escape drops only the part not yet
+  transcribed; start again to add more. "Send" presses Enter once, after the last part.
+- Silence never ends the recording. Not used with hold-to-talk, command mode or system audio.
+
 ### Recording overlay
 - Every monitor now shows the live recording (not only the one that records).
 - It names the microphone actually in use instead of "System Default".

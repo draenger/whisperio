@@ -26,7 +26,8 @@ export interface Segmenter {
 }
 
 export function createSegmenter(): Segmenter {
-  let noise = SPEECH_FLOOR_DBFS
+  // starts low so that quiet speech counts until the room proves to be louder
+  let noise = SPEECH_FLOOR_DBFS - ABOVE_NOISE_DB
   let length = 0
   let voiced = 0
   let quiet = 0
