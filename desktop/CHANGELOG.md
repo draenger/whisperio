@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### "Always send after dictating"
+- New toggle (Settings > Hotkeys): ordinary dictation presses Enter after pasting. Command mode
+  and system audio recording are unaffected; whisperio:// links never trigger it.
+
 ### Window lock on by default, pinned window (Windows)
 - "Lock target window" is now on by default.
 - New "Pinned window": choose one open window (Settings > General > Pasting, or the optional

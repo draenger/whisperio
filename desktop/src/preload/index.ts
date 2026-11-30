@@ -136,6 +136,7 @@ export interface AppSettings {
   encryptHistory: boolean
   dictationHotkey: string
   dictateAndSendHotkey: string
+  dictateAlwaysSends: boolean
   // COMMAND mode (v1.7) — see settingsManager.ts's AppSettings for the full
   // doc comment. Empty string = disabled.
   commandHotkey: string

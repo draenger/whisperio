@@ -96,6 +96,7 @@ const DEFAULT_SETTINGS = {
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
   restoreClipboard: false,
+  dictateAlwaysSends: false,
   lockTargetWindow: true,
   pinnedWindow: null,
   pinWindowHotkey: '',

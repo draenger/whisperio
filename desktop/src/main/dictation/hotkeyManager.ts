@@ -79,6 +79,7 @@ function invalidateSession(): void {
 /** Clear per-session flags; called by every start/reset/invalidate path. */
 function clearSessionFlags(): void {
   sendEnterForSession = null
+  autoSendForSession = null
   activeSessionIsCommand = false
 }
 
@@ -108,6 +109,8 @@ function cancelHoldWatch(): void {
 /** Session id for which Enter must be pressed after pasting (dictate-and-send),
  * or null. Bound to a session id so a stale flag can never apply to a later one. */
 let sendEnterForSession: number | null = null
+/** Same, but requested by the "always send" setting; a whisperio:// stop withdraws it. */
+let autoSendForSession: number | null = null
 
 /** When true, the in-flight session was started via the COMMAND hotkey — its
  * transcript is a spoken REWRITE INSTRUCTION for the clipboard, not text to
@@ -241,7 +244,11 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
   holdCancel = cancelFn
 }
 
-async function activateWith(accel: string | null, sendEnter = false): Promise<void> {
+/**
+ * Plain dictation entry point. `fromUrl` marks a whisperio:// link: such a link
+ * must never be able to make Whisperio press Enter.
+ */
+async function activateWith(accel: string | null, sendEnter = false, fromUrl = false): Promise<void> {
   try {
     const pressedAt = Date.now()
     console.log(`[Whisperio] Hotkey pressed — current state: ${state}`)
@@ -259,6 +266,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
       }
       startSession()
       if (sendEnter) sendEnterForSession = currentSessionId
+      if (!fromUrl && loadSettings().dictateAlwaysSends === true) autoSendForSession = currentSessionId
       setState('recording')
       showOverlay()
       // Only the primary overlay records audio; all overlays show visual state
@@ -280,6 +288,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
       // Second tap — stop recording, transcribe. A command session started with
       // another key is stopped the same way (never thrown away).
       if (sendEnter && state === 'recording') sendEnterForSession = currentSessionId
+      if (fromUrl) autoSendForSession = null
       stopRecording()
     } else if (state === 'transcribing' || state === 'pasting') {
       // Stuck in transcribing/pasting — force reset so the user can try again.
@@ -422,20 +431,20 @@ function cancel(): void {
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---
 // Thin wrappers over the same handlers the hotkeys use; no logic duplicated.
 // A null accelerator means the hold-to-talk release watcher is never started.
-export async function cliToggle(): Promise<void> {
-  await activateWith(null)
+export async function cliToggle(fromUrl = false): Promise<void> {
+  await activateWith(null, false, fromUrl)
 }
 
 export async function cliSend(): Promise<void> {
   await activateWith(null, true)
 }
 
-export async function cliStart(): Promise<void> {
-  if (state === 'idle') await activateWith(null)
+export async function cliStart(fromUrl = false): Promise<void> {
+  if (state === 'idle') await activateWith(null, false, fromUrl)
 }
 
-export async function cliStop(): Promise<void> {
-  if (state === 'recording') await activateWith(null)
+export async function cliStop(fromUrl = false): Promise<void> {
+  if (state === 'recording') await activateWith(null, false, fromUrl)
   else if (state === 'command') await activateCommand()
 }
 
@@ -466,8 +475,10 @@ async function handleResult(
     )
     return
   }
-  const shouldSend = sendEnterForSession !== null && sendEnterForSession === currentSessionId
+  const shouldSend =
+    sendEnterForSession === currentSessionId || autoSendForSession === currentSessionId
   sendEnterForSession = null
+  autoSendForSession = null
   const isCommand = activeSessionIsCommand
   activeSessionIsCommand = false
   unregisterEscape()

@@ -97,6 +97,7 @@ interface MockSettings {
   commandHotkey: string
   hotkeyMode?: 'toggle' | 'hold'
   pinWindowHotkey?: string
+  dictateAlwaysSends?: boolean
 }
 let mockSettings: MockSettings
 const mockLoadSettings = vi.fn(() => mockSettings)
@@ -841,6 +842,70 @@ describe('hotkeyManager', () => {
       mod.resumeHotkeys()
       mod.unregisterHotkey()
       expect(mockUnregister).toHaveBeenCalledWith('F6')
+    })
+  })
+
+  describe('always send after dictating', () => {
+    const handlerFor = (accel: string): (() => Promise<void>) =>
+      mockRegister.mock.calls.find((c) => c[0] === accel)![1] as () => Promise<void>
+    async function result(text: string): Promise<void> {
+      const handle = mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result')![1] as (
+        e: unknown,
+        t: string
+      ) => Promise<void>
+      await handle({}, text)
+    }
+    beforeEach(() => {
+      mockSettings.dictateAlwaysSends = true
+      mockSettings.commandHotkey = 'F9'
+      mockSettings.outputRecordingHotkey = 'F10'
+      mockRewriteClipboardForCommand.mockResolvedValue({ ok: true, text: 'rewritten' })
+      mockClipboardReadText.mockReturnValue('clip')
+    })
+
+    it('presses Enter after an ordinary dictation', async () => {
+      mod.registerHotkey()
+      await handlerFor('Ctrl+Shift+Space')()
+      await handlerFor('Ctrl+Shift+Space')()
+      await result('hello')
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['F9', 'F10'])('leaves command mode and system audio alone (%s)', async (accel) => {
+      mod.registerHotkey()
+      await handlerFor(accel)()
+      await handlerFor(accel)()
+      await result('hello')
+      expect(mockAutoPaste).toHaveBeenCalled()
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('does not apply to sessions started or stopped by a whisperio:// link', async () => {
+      mod.registerHotkey()
+      await mod.cliStart(true)
+      await mod.cliStop()
+      await result('started by link')
+      await handlerFor('Ctrl+Shift+Space')()
+      await mod.cliStop(true)
+      await result('stopped by link')
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('applies to local --toggle', async () => {
+      mod.registerHotkey()
+      await mod.cliToggle()
+      await mod.cliToggle()
+      await result('cli')
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+    })
+
+    it('does nothing when switched off', async () => {
+      mockSettings.dictateAlwaysSends = false
+      mod.registerHotkey()
+      await handlerFor('Ctrl+Shift+Space')()
+      await handlerFor('Ctrl+Shift+Space')()
+      await result('hello')
+      expect(mockSendEnter).not.toHaveBeenCalled()
     })
   })
 

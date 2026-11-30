@@ -147,6 +147,9 @@ export interface AppSettings {
   linuxKeyringWarningShownFor: string
   dictationHotkey: string
   dictateAndSendHotkey: string
+  // Every plain dictation presses Enter after pasting (command mode and system
+  // audio recording are unaffected).
+  dictateAlwaysSends: boolean
   // COMMAND mode (v1.7): a dedicated hotkey that, instead of inserting the
   // spoken words, records a spoken INSTRUCTION and uses it to rewrite the
   // current clipboard text in place (see dictation/hotkeyManager.ts's
@@ -348,6 +351,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   linuxKeyringWarningShownFor: '',
   dictationHotkey: '',
   dictateAndSendHotkey: '',
+  dictateAlwaysSends: false,
   commandHotkey: 'Ctrl+Shift+C',
   hotkeyMode: 'toggle',
   theme: 'dark',
