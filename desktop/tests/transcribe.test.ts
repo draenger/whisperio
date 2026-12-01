@@ -346,6 +346,33 @@ describe('selfhosted (directUrl) provider', () => {
     })
   })
 
+  it('sends the configured model and vocabulary prompt to an OpenAI-compatible /v1 server', async () => {
+    mockLoadSettings.mockReturnValue({
+      sttProvider: 'selfhosted',
+      openaiBaseUrl: 'http://localhost:1234/v1',
+      whisperModel: 'large-v3',
+      transcriptionPrompt: 'ctx'
+    })
+    const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'v1 text' }))
+    mockNetRequest.mockReturnValue(mockReq)
+
+    await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)
+
+    const bodyStr = (mockReq.write.mock.calls[0][0] as Buffer).toString()
+    expect(bodyStr).toContain('name="model"\r\n\r\nlarge-v3')
+    expect(bodyStr).toContain('name="prompt"\r\n\r\nctx')
+  })
+
+  it('sends no model to a /v1 server when none is configured', async () => {
+    mockLoadSettings.mockReturnValue({ sttProvider: 'selfhosted', openaiBaseUrl: 'http://localhost:1234/v1' })
+    const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'v1 text' }))
+    mockNetRequest.mockReturnValue(mockReq)
+
+    await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)
+
+    expect((mockReq.write.mock.calls[0][0] as Buffer).toString()).not.toContain('name="model"')
+  })
+
   it('adds language field to whisper body when language is not auto', async () => {
     mockLoadSettings.mockReturnValue({
       sttProvider: 'selfhosted',

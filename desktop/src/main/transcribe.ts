@@ -699,7 +699,11 @@ async function transcribeWithProvider(
     } catch (err) {
       if (isDev()) console.warn('[Whisperio] Could not ensure local whisper server:', err)
     }
-    return whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang)
+    // An OpenAI-compatible server gets the configured model name and the vocabulary prompt.
+    // With no model configured none is sent, so the server keeps using its own default.
+    const openAiCompatible = baseUrl.includes('/v1')
+    const formModel = openAiCompatible ? settings.whisperModel?.trim() || '' : model
+    return whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, formModel, true, lang, openAiCompatible)
   }
 
   if (provider === 'replicate') {
@@ -785,7 +789,7 @@ async function transcribeWithProvider(
   return whisperTranscribe(apiKey, audioBuffer, filename, prompt, baseUrl, model, false, lang)
 }
 
-function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, prompt: string, baseUrl: string, model: string, directUrl = false, language = 'auto'): Promise<string> {
+function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, prompt: string, baseUrl: string, model: string, directUrl = false, language = 'auto', openAiCompatible = false): Promise<string> {
   const errProvider = directUrl ? 'selfhosted' : 'openai'
   const errLabel = directUrl ? 'Self-hosted' : 'OpenAI'
   const boundary = `----Whisperio${Date.now()}`
@@ -802,11 +806,13 @@ function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string
   parts.push(audioBuffer)
   parts.push(Buffer.from('\r\n'))
 
-  if (!directUrl) {
+  if (!directUrl || openAiCompatible) {
     // OpenAI format — send model and prompt
-    parts.push(Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${safeModel}\r\n`
-    ))
+    if (safeModel) {
+      parts.push(Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${safeModel}\r\n`
+      ))
+    }
     if (prompt) {
       parts.push(Buffer.from(
         `--${boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n${safePrompt}\r\n`
