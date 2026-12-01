@@ -37,6 +37,9 @@ let state: UpdaterState = {
 let notifiedAvailableFor: string | null = null
 let notifiedDownloadedFor: string | null = null
 let downloadedFile: string | null = null
+// True from the start of a check until it reports a version result. An error outside that window
+// (e.g. macOS Squirrel failing after 'update-downloaded') is about the download itself.
+let checkPending = false
 // True when this platform/build must not install updates itself (Linux AppImage has no signature
 // verification; Windows without the verifier hook). The user is pointed at the Releases page.
 let manualOnly = false
@@ -102,6 +105,8 @@ function handleUpdaterError(err: unknown): void {
     })
     return
   }
+  // A failed re-check must not take away an installer that is already downloaded.
+  if (state.status === 'downloaded' && checkPending) return
   // Fail soft for everything else (404 / missing artifact / offline): show "no update".
   setState({ status: 'not-available', version: undefined, percent: undefined, error: undefined, manualDownloadUrl: undefined })
 }
@@ -125,10 +130,16 @@ function updaterActive(): boolean {
   }
 }
 
+/** A check started while an update is ready to install keeps it ready. */
+function markChecking(): void {
+  checkPending = true
+  if (state.status !== 'downloaded') setState({ status: 'checking', error: undefined })
+}
+
 /** Trigger a manual update check (returns immediately; progress arrives via updater:status). */
 export function checkForUpdatesManual(): void {
   if (!updaterActive()) return
-  setState({ status: 'checking', error: undefined })
+  markChecking()
   autoUpdater.checkForUpdates().catch((err) => {
     // Fail soft for ordinary failures; a signature rejection is surfaced (see handleUpdaterError).
     handleUpdaterError(err)
@@ -141,9 +152,14 @@ export async function installUpdate(): Promise<boolean> {
   // Windows: re-verify the exact file we are about to run, right before install (the download
   // sits in the cache between the updater's check and now). Fail closed.
   if (process.platform === 'win32') {
-    const r = downloadedFile
-      ? await verifyAuthenticode(downloadedFile, PINNED_UPDATE_SIGNERS)
+    const file = downloadedFile
+    const version = state.version
+    const r = file
+      ? await verifyAuthenticode(file, PINNED_UPDATE_SIGNERS)
       : ({ ok: false, reason: 'downloaded installer path unknown' } as const)
+    // A check that finished meanwhile may have replaced the download: the result is about the old
+    // file, so neither install it nor remember the newer version as rejected.
+    if (state.status !== 'downloaded' || state.version !== version || downloadedFile !== file) return false
     if (!r.ok) {
       console.error(`[Whisperio] Refusing to install update: ${r.reason}`)
       rememberRejectedVersion(state.version)
@@ -229,14 +245,16 @@ export function initAutoUpdater(enabled = true): void {
   }
 
   autoUpdater.on('checking-for-update', () => {
-    setState({ status: 'checking', error: undefined })
+    markChecking()
   })
 
   autoUpdater.on('update-not-available', () => {
+    checkPending = false
     setState({ status: 'not-available', version: undefined, percent: undefined, manualDownloadUrl: undefined })
   })
 
   autoUpdater.on('update-available', (info) => {
+    checkPending = false
     console.log(`[Whisperio] Update available: v${info.version}`)
     if (readRejectedVersion() === info.version) {
       // Signature of this exact version was rejected before: do not download it again.
@@ -275,6 +293,7 @@ export function initAutoUpdater(enabled = true): void {
   })
 
   autoUpdater.on('update-downloaded', (info) => {
+    checkPending = false
     console.log(`[Whisperio] Update downloaded: v${info.version}`)
     downloadedFile = (info as { downloadedFile?: string }).downloadedFile ?? null
     setState({ status: 'downloaded', version: info.version, percent: 100, error: undefined })
