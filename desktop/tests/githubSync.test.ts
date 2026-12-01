@@ -445,6 +445,14 @@ describe('pullSecrets', () => {
     expect(r.keys).toEqual(['openaiApiKey'])
   })
 
+  it('an empty remote value (a key unset at push time) leaves the local key alone', async () => {
+    const s = await load()
+    store.readRemoteBlob.mockResolvedValue(blobOf({ secrets: { openaiApiKey: 'sk-remote', elevenlabsApiKey: '' } }))
+    const r = await s.pullSecrets()
+    expect(saveSettingsWithKeys).toHaveBeenCalledWith({ openaiApiKey: 'sk-remote' })
+    expect(r.keys).toEqual(['openaiApiKey'])
+  })
+
   it('payload without secrets yields an empty patch', async () => {
     const s = await load()
     store.readRemoteBlob.mockResolvedValue(blobOf({ schema: 'x' }))
