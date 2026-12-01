@@ -702,7 +702,10 @@ async function transcribeWithProvider(
     // An OpenAI-compatible server gets the configured model name and the vocabulary prompt.
     // With no model configured none is sent, so the server keeps using its own default.
     const openAiCompatible = baseUrl.includes('/v1')
-    const formModel = openAiCompatible ? settings.whisperModel?.trim() || '' : model
+    // A `ggml-*` value is what the managed whisper.cpp mode saves. It can linger after switching to a
+    // custom server, which would reject that name, so it is not forwarded.
+    const customModel = settings.whisperModel?.trim() || ''
+    const formModel = openAiCompatible ? (customModel.startsWith('ggml-') ? '' : customModel) : model
     return whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, formModel, true, lang, openAiCompatible)
   }
 

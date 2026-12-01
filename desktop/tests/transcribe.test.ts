@@ -363,6 +363,20 @@ describe('selfhosted (directUrl) provider', () => {
     expect(bodyStr).toContain('name="prompt"\r\n\r\nctx')
   })
 
+  it('does not forward a leftover managed-mode model name to a /v1 server', async () => {
+    mockLoadSettings.mockReturnValue({
+      sttProvider: 'selfhosted',
+      openaiBaseUrl: 'http://localhost:1234/v1',
+      whisperModel: 'ggml-base'
+    })
+    const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'v1 text' }))
+    mockNetRequest.mockReturnValue(mockReq)
+
+    await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)
+
+    expect((mockReq.write.mock.calls[0][0] as Buffer).toString()).not.toContain('name="model"')
+  })
+
   it('sends no model to a /v1 server when none is configured', async () => {
     mockLoadSettings.mockReturnValue({ sttProvider: 'selfhosted', openaiBaseUrl: 'http://localhost:1234/v1' })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'v1 text' }))
