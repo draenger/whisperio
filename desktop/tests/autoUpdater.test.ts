@@ -244,6 +244,41 @@ describe('autoUpdater', () => {
       expect(await installUpdate()).toBe(true)
     })
 
+    it('an error outside a check (macOS Squirrel) still withdraws the downloaded update', async () => {
+      const { initAutoUpdater, installUpdate, getUpdateState } = await loadModule()
+      initAutoUpdater()
+      h.fire('checking-for-update')
+      h.fire('update-available', { version: '1.3.0' })
+      h.fire('update-downloaded', { version: '1.3.0' })
+
+      h.fire('error', new Error('Could not get code signature for running application'))
+
+      expect(getUpdateState().status).toBe('not-available')
+      expect(await installUpdate()).toBe(false)
+    })
+
+    it.each([true, false])(
+      'win32: a newer version found during verification (result ok: %s) stops the install and is not rejected',
+      async (ok) => {
+        setPlatform('win32')
+        let finish: (r: { ok: boolean; reason?: string }) => void = () => {}
+        h.mockVerifyAuthenticode.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+        const { initAutoUpdater, installUpdate, getUpdateState } = await loadModule()
+        initAutoUpdater(false)
+        h.fire('update-downloaded', { version: '1.3.0', downloadedFile: 'C:/cache/x.exe' })
+
+        const installing = installUpdate()
+        h.fire('checking-for-update')
+        h.fire('update-available', { version: '1.4.0' })
+        finish(ok ? { ok: true } : { ok: false, reason: 'file is gone' })
+
+        expect(await installing).toBe(false)
+        expect(h.autoUpdater.quitAndInstall).not.toHaveBeenCalled()
+        expect(getUpdateState()).toMatchObject({ status: 'available', version: '1.4.0' })
+        expect(getUpdateState().error).toBeUndefined()
+      }
+    )
+
     it('win32: re-verifies the downloaded file right before installing', async () => {
       setPlatform('win32')
       const { initAutoUpdater, installUpdate } = await loadModule()
