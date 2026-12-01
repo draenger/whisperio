@@ -9,6 +9,7 @@ import { recordTranscriptionError, describeTranscriptionError, notifyTranscripti
 import { noteTranscriptionActivity } from './dictation/watchdog'
 import { guardRedirects, GUARDED_REDIRECT } from './llm/redirectGuard'
 import { OpenAICompatibleProvider, AnthropicProvider, ReplicateProvider, selectProvider, isLocalHost, type LLMProvider } from './llm/provider'
+import { getDefaultModel } from './llm/models'
 import { expandSnippets } from './snippets'
 import { cleanupTranscription, cleanupTranscriptionDetailed, formatTranscription, rewriteSelection, type CleanupResult } from './postprocess'
 import { getServerStatus, ensureManagedServerForUrl } from './localServer'
@@ -110,7 +111,8 @@ interface TranscribeResult {
 // choice per provider flavor rather than a single global default, since
 // OpenAI/Anthropic/local-server model namespaces don't overlap.
 const DEFAULT_CLEANUP_MODEL = 'gpt-4o-mini'
-const DEFAULT_ANTHROPIC_CLEANUP_MODEL = 'claude-3-5-haiku-20241022'
+// The model the Settings picker shows as "Default" for Anthropic.
+const DEFAULT_ANTHROPIC_CLEANUP_MODEL = getDefaultModel('anthropic')!.id
 const DEFAULT_LOCAL_CLEANUP_MODEL = 'local-model'
 // LLM cleanup candidate on Replicate — distinct from DEFAULT_REPLICATE_MODEL
 // above (STT-specific, `openai/whisper`). This is llm/models.ts's `default:

@@ -885,6 +885,32 @@ describe('AI cleanup wiring (transcribeAudio)', () => {
     expect(body.temperature).toBe(0.2)
   })
 
+  it('blank aiModel with Anthropic sends the catalog default model', async () => {
+    mockLoadSettings.mockReturnValue({
+      sttProvider: 'openai',
+      openaiApiKey: 'sk-test',
+      anthropicApiKey: 'sk-ant',
+      transcriptionPrompt: '',
+      cleanupAuto: true,
+      cleanupMode: 'full',
+      aiProvider: 'anthropic',
+      aiModel: ''
+    })
+    mockNetRequest.mockReturnValueOnce(createMockNetRequest(200, JSON.stringify({ text: 'hello there' })))
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ content: [{ type: 'text', text: 'Hello there.' }] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await transcribeAudio(Buffer.from('audio'), 'rec.webm')
+
+    const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/v1/messages'))
+    expect(call).toBeDefined()
+    expect(JSON.parse((call as [string, RequestInit])[1].body as string).model).toBe('claude-haiku-4-5')
+  })
+
   it('does not run cleanup when cleanupAuto is unset (legacy aiPostProcessing alone no longer triggers it)', async () => {
     mockLoadSettings.mockReturnValue({
       sttProvider: 'openai',

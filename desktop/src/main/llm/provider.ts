@@ -221,7 +221,7 @@ export interface OpenAICompatibleOptions {
 }
 
 interface ChatCompletionResponse {
-  choices?: { message?: { content?: string } }[]
+  choices?: { message?: { content?: string }; finish_reason?: string }[]
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
@@ -289,6 +289,11 @@ export class OpenAICompatibleProvider implements LLMProvider {
       })
     }
 
+    // A cut-off answer must not replace the user's text. Thrown after onUsage: it was billed.
+    if (data.choices?.[0]?.finish_reason === 'length') {
+      throw new Error(`${this.id} chat completion was cut off at the token limit`)
+    }
+
     return content
   }
 
@@ -313,10 +318,15 @@ export interface AnthropicOptions {
 
 const ANTHROPIC_DEFAULT_BASE = 'https://api.anthropic.com'
 const ANTHROPIC_VERSION = '2023-06-01'
-const ANTHROPIC_DEFAULT_MAX_TOKENS = 1024
+// Cleanup and rewrite answers are about as long as their input; thinking models also spend this.
+const ANTHROPIC_DEFAULT_MAX_TOKENS = 8192
+// Newer models (Sonnet 5, Opus 4.7+, ...) answer HTTP 400 to `temperature`, so it is only sent to
+// the older families known to accept it. Leaving it out is accepted by every model.
+const ANTHROPIC_ACCEPTS_TEMPERATURE = /^claude-(3-|haiku-4|sonnet-4|opus-4(?!-[7-9]))/
 
 interface AnthropicMessagesResponse {
   content?: { type: string; text?: string }[]
+  stop_reason?: string
   usage?: { input_tokens?: number; output_tokens?: number }
 }
 
@@ -368,7 +378,9 @@ export class AnthropicProvider implements LLMProvider {
       max_tokens: req.maxTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS,
       messages
     }
-    if (req.temperature !== undefined) body.temperature = req.temperature
+    if (req.temperature !== undefined && ANTHROPIC_ACCEPTS_TEMPERATURE.test(this.model)) {
+      body.temperature = req.temperature
+    }
     if (system) body.system = system
 
     const response = await fetchNoRedirect(`${this.baseUrl}/v1/messages`, {
@@ -394,6 +406,11 @@ export class AnthropicProvider implements LLMProvider {
         promptTokens: data.usage.input_tokens,
         completionTokens: data.usage.output_tokens
       })
+    }
+
+    // A cut-off answer must not replace the user's text. Thrown after onUsage: it was billed.
+    if (data.stop_reason === 'max_tokens') {
+      throw new Error(`${this.id} message request was cut off at the token limit`)
     }
 
     return text

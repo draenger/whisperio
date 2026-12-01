@@ -357,8 +357,52 @@ describe('AnthropicProvider', () => {
     await provider.complete({ messages: [{ role: 'user', content: 'hi' }] })
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.max_tokens).toBe(1024)
+    expect(body.max_tokens).toBe(8192)
     expect(body.system).toBeUndefined()
+  })
+
+  it.each(['claude-sonnet-5', 'claude-opus-4-8', 'claude-opus-4-7', 'some-future-model'])(
+    'does not send temperature to %s (rejected with HTTP 400)',
+    async (model) => {
+      fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+      const provider = new AnthropicProvider({ apiKey: 'sk-ant', model })
+      await provider.complete({ messages: [{ role: 'user', content: 'hi' }], temperature: 0.2 })
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).temperature).toBeUndefined()
+    }
+  )
+
+  it.each(['claude-haiku-4-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-4-6'])(
+    'keeps sending temperature to %s',
+    async (model) => {
+      fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+      const provider = new AnthropicProvider({ apiKey: 'sk-ant', model })
+      await provider.complete({ messages: [{ role: 'user', content: 'hi' }], temperature: 0.2 })
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).temperature).toBe(0.2)
+    }
+  )
+
+  it('rejects an answer cut off at the token limit, after reporting its usage', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        content: [{ type: 'text', text: 'First half only' }],
+        stop_reason: 'max_tokens',
+        usage: { input_tokens: 5, output_tokens: 3 }
+      })
+    )
+    const onUsage = vi.fn()
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
+    await expect(
+      provider.complete({ messages: [{ role: 'user', content: 'hi' }], onUsage })
+    ).rejects.toThrow('cut off')
+    expect(onUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an OpenAI-compatible answer cut off at the token limit', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ choices: [{ message: { content: 'First half only' }, finish_reason: 'length' }] })
+    )
+    const provider = new OpenAICompatibleProvider({ baseUrl: 'https://api.openai.com', model: 'm' })
+    await expect(provider.complete({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow('cut off')
   })
 
   it('joins multiple text content blocks', async () => {
