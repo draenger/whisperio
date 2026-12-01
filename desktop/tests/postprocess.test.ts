@@ -1,6 +1,9 @@
 import { vi, describe, it, expect } from 'vitest'
+import { recordLLM } from '../src/main/usageTracker'
 import { cleanupTranscription, cleanupTranscriptionDetailed, formatTranscription, rewriteSelection } from '../src/main/postprocess'
 import type { LLMProvider, LLMRequest } from '../src/main/llm/provider'
+
+vi.mock('../src/main/usageTracker', () => ({ recordLLM: vi.fn() }))
 
 function fakeProvider(complete: (req: LLMRequest) => Promise<string>): LLMProvider {
   return {
@@ -147,6 +150,38 @@ describe('cleanupTranscription', () => {
 
     const system = captured?.messages.find((m) => m.role === 'system')
     expect(system?.content).toContain('Preferred spellings: Kubernetes, PostgreSQL')
+  })
+
+  it('prices Anthropic usage with the configured model, not the catalog default', async () => {
+    const provider: LLMProvider = {
+      ...fakeProvider(async (req) => {
+        req.onUsage?.({ provider: 'anthropic', promptTokens: 10, completionTokens: 20 })
+        return 'cleaned'
+      }),
+      id: 'anthropic',
+      model: 'claude-haiku-4-5'
+    }
+
+    await cleanupTranscription('raw text', { cleanupMode: 'full', vocab: '', provider })
+
+    expect(recordLLM).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'anthropic', model: 'claude-haiku-4-5' })
+    )
+  })
+
+  it('prices a dated Anthropic snapshot id as its catalog alias', async () => {
+    const provider: LLMProvider = {
+      ...fakeProvider(async (req) => {
+        req.onUsage?.({ provider: 'anthropic', promptTokens: 10, completionTokens: 20 })
+        return 'cleaned'
+      }),
+      id: 'anthropic',
+      model: 'claude-haiku-4-5-20251001'
+    }
+
+    await cleanupTranscription('raw text', { cleanupMode: 'full', vocab: '', provider })
+
+    expect(recordLLM).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'claude-haiku-4-5' }))
   })
 
   it('sends temperature 0.2 and forwards the abort signal to the provider', async () => {
