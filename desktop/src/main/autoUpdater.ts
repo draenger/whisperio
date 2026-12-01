@@ -102,6 +102,8 @@ function handleUpdaterError(err: unknown): void {
     })
     return
   }
+  // A failed re-check must not take away an installer that is already downloaded.
+  if (state.status === 'downloaded') return
   // Fail soft for everything else (404 / missing artifact / offline): show "no update".
   setState({ status: 'not-available', version: undefined, percent: undefined, error: undefined, manualDownloadUrl: undefined })
 }
@@ -125,10 +127,15 @@ function updaterActive(): boolean {
   }
 }
 
+/** A check started while an update is ready to install keeps it ready. */
+function markChecking(): void {
+  if (state.status !== 'downloaded') setState({ status: 'checking', error: undefined })
+}
+
 /** Trigger a manual update check (returns immediately; progress arrives via updater:status). */
 export function checkForUpdatesManual(): void {
   if (!updaterActive()) return
-  setState({ status: 'checking', error: undefined })
+  markChecking()
   autoUpdater.checkForUpdates().catch((err) => {
     // Fail soft for ordinary failures; a signature rejection is surfaced (see handleUpdaterError).
     handleUpdaterError(err)
@@ -229,7 +236,7 @@ export function initAutoUpdater(enabled = true): void {
   }
 
   autoUpdater.on('checking-for-update', () => {
-    setState({ status: 'checking', error: undefined })
+    markChecking()
   })
 
   autoUpdater.on('update-not-available', () => {

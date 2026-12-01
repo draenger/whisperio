@@ -216,6 +216,34 @@ describe('autoUpdater', () => {
       expect(h.autoUpdater.quitAndInstall).toHaveBeenCalledWith(false, true)
     })
 
+    it('a later failed periodic check keeps the downloaded update installable', async () => {
+      const { initAutoUpdater, installUpdate, getUpdateState } = await loadModule()
+      initAutoUpdater()
+      h.fire('update-downloaded', { version: '1.3.0' })
+
+      h.fire('checking-for-update')
+      h.fire('error', new Error('net::ERR_INTERNET_DISCONNECTED'))
+
+      expect(getUpdateState()).toMatchObject({ status: 'downloaded', version: '1.3.0' })
+      expect(await installUpdate()).toBe(true)
+      expect(h.autoUpdater.quitAndInstall).toHaveBeenCalledWith(false, true)
+    })
+
+    it('a failed manual check keeps the downloaded update installable', async () => {
+      const { initAutoUpdater, checkForUpdatesManual, installUpdate, getUpdateState } = await loadModule()
+      initAutoUpdater()
+      h.fire('update-downloaded', { version: '1.3.0' })
+      h.autoUpdater.checkForUpdates.mockRejectedValueOnce(new Error('offline'))
+
+      checkForUpdatesManual()
+      expect(getUpdateState().status).toBe('downloaded')
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(getUpdateState()).toMatchObject({ status: 'downloaded', version: '1.3.0' })
+      expect(await installUpdate()).toBe(true)
+    })
+
     it('win32: re-verifies the downloaded file right before installing', async () => {
       setPlatform('win32')
       const { initAutoUpdater, installUpdate } = await loadModule()
