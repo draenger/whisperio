@@ -141,7 +141,8 @@ async function runCleanupCore(raw: string, messages: LLMMessage[], provider: LLM
         recordLLM({
           provider: usage.provider,
           // Anthropic prices differ up to 50x between models, so price the configured one.
-          model: provider.id === 'anthropic' ? provider.model : undefined,
+          // A dated snapshot id is priced as its catalog alias.
+          model: provider.id === 'anthropic' ? provider.model?.replace(/-\d{8}$/, '') : undefined,
           inputTokens: usage.promptTokens,
           outputTokens: usage.completionTokens,
           predictTimeSeconds: usage.predictTimeSeconds,

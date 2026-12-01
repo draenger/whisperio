@@ -169,6 +169,21 @@ describe('cleanupTranscription', () => {
     )
   })
 
+  it('prices a dated Anthropic snapshot id as its catalog alias', async () => {
+    const provider: LLMProvider = {
+      ...fakeProvider(async (req) => {
+        req.onUsage?.({ provider: 'anthropic', promptTokens: 10, completionTokens: 20 })
+        return 'cleaned'
+      }),
+      id: 'anthropic',
+      model: 'claude-haiku-4-5-20251001'
+    }
+
+    await cleanupTranscription('raw text', { cleanupMode: 'full', vocab: '', provider })
+
+    expect(recordLLM).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'claude-haiku-4-5' }))
+  })
+
   it('sends temperature 0.2 and forwards the abort signal to the provider', async () => {
     let captured: LLMRequest | undefined
     const complete = vi.fn().mockImplementation(async (req: LLMRequest) => {
