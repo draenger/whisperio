@@ -59,13 +59,19 @@ const OPENAI_MODELS: LLMCatalogModel[] = [
 const ANTHROPIC_MODELS: LLMCatalogModel[] = [
   {
     provider: 'anthropic',
-    // Dateless alias — Anthropic resolves it to the pinned snapshot
-    // (currently claude-haiku-4-5-20251001). See docs.anthropic.com/en/docs/about-claude/models/overview.
-    id: 'claude-haiku-4-5',
-    label: 'Claude Haiku 4.5 (fastest, cost-effective)',
-    pricePerMTokIn: 1,
-    pricePerMTokOut: 5,
+    id: 'claude-haiku-5-5',
+    label: 'Claude Haiku 5.5 (fastest, cost-effective)',
+    // Rate for prompts up to 100K tokens ($0.50/$2.50 beyond), far above dictation sizes.
+    pricePerMTokIn: 0.1,
+    pricePerMTokOut: 0.5,
     default: true
+  },
+  {
+    provider: 'anthropic',
+    id: 'claude-haiku-4-5',
+    label: 'Claude Haiku 4.5',
+    pricePerMTokIn: 1,
+    pricePerMTokOut: 5
   },
   {
     provider: 'anthropic',

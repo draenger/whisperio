@@ -56,8 +56,8 @@ describe('renderer getDefaultModel', () => {
     expect(getDefaultModel('openai')?.id).toBe('gpt-4o-mini')
   })
 
-  it('returns the Anthropic default (claude-haiku-4-5)', () => {
-    expect(getDefaultModel('anthropic')?.id).toBe('claude-haiku-4-5')
+  it('returns the Anthropic default (claude-haiku-5-5)', () => {
+    expect(getDefaultModel('anthropic')?.id).toBe('claude-haiku-5-5')
   })
 
   it('returns a Replicate default', () => {

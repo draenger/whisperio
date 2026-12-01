@@ -908,7 +908,7 @@ describe('AI cleanup wiring (transcribeAudio)', () => {
 
     const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/v1/messages'))
     expect(call).toBeDefined()
-    expect(JSON.parse((call as [string, RequestInit])[1].body as string).model).toBe('claude-haiku-4-5')
+    expect(JSON.parse((call as [string, RequestInit])[1].body as string).model).toBe('claude-haiku-5-5')
   })
 
   it('does not run cleanup when cleanupAuto is unset (legacy aiPostProcessing alone no longer triggers it)', async () => {

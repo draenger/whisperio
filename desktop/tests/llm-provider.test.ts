@@ -361,7 +361,7 @@ describe('AnthropicProvider', () => {
     expect(body.system).toBeUndefined()
   })
 
-  it.each(['claude-sonnet-5', 'claude-opus-4-8', 'claude-opus-4-7', 'some-future-model'])(
+  it.each(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-opus-4-8', 'claude-opus-4-7', 'some-future-model'])(
     'does not send temperature to %s (rejected with HTTP 400)',
     async (model) => {
       fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
@@ -395,6 +395,49 @@ describe('AnthropicProvider', () => {
       provider.complete({ messages: [{ role: 'user', content: 'hi' }], onUsage })
     ).rejects.toThrow('cut off')
     expect(onUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a declined request even when it carries partial text', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ content: [{ type: 'text', text: 'I can' }], stop_reason: 'refusal' })
+    )
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-5-5' })
+    await expect(provider.complete({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow('declined')
+  })
+
+  it('returns only the text when the answer starts with a thinking block', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'cleaned' }], stop_reason: 'end_turn' })
+    )
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-5-5' })
+    await expect(provider.complete({ messages: [{ role: 'user', content: 'hi' }] })).resolves.toBe('cleaned')
+  })
+
+  it('meters and reports a cut-off answer that holds only thinking', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        content: [{ type: 'thinking', thinking: '' }],
+        stop_reason: 'max_tokens',
+        usage: { input_tokens: 5, output_tokens: 8192 }
+      })
+    )
+    const onUsage = vi.fn()
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-5-5' })
+    await expect(
+      provider.complete({ messages: [{ role: 'user', content: 'hi' }], onUsage })
+    ).rejects.toThrow('cut off')
+    expect(onUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['claude-haiku-5-5', { effort: 'low' }],
+    ['claude-haiku-4-5', undefined],
+    ['claude-sonnet-5-5', undefined]
+  ])('sets low effort only for Haiku 5 (%s)', async (model, expected) => {
+    fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model })
+    await provider.complete({ messages: [{ role: 'user', content: 'hi' }] })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).output_config).toEqual(expected)
   })
 
   it('rejects an OpenAI-compatible answer cut off at the token limit', async () => {

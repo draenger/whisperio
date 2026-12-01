@@ -52,6 +52,8 @@ export interface LLMRequest {
 export interface LLMProvider {
   readonly id: string
   readonly isLocal: boolean
+  /** Configured model id, where a provider exposes it (used for cost estimates). */
+  readonly model?: string
   complete(req: LLMRequest): Promise<string>
   available(): Promise<boolean>
 }
@@ -237,7 +239,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   private readonly baseUrl: string
   private readonly apiKey?: string
-  private readonly model: string
+  readonly model: string
   private readonly timeoutMs: number
   private readonly clock: Clock
   private readonly availability: AvailabilityCache = { value: null, checkedAt: 0 }
@@ -340,7 +342,7 @@ export class AnthropicProvider implements LLMProvider {
   readonly isLocal = false
 
   private readonly apiKey: string
-  private readonly model: string
+  readonly model: string
   private readonly baseUrl: string
   private readonly timeoutMs: number
   private readonly clock: Clock
@@ -382,6 +384,8 @@ export class AnthropicProvider implements LLMProvider {
       body.temperature = req.temperature
     }
     if (system) body.system = system
+    // Haiku 5.x thinks by default; dictation cleanup has a short time budget.
+    if (this.model.startsWith('claude-haiku-5')) body.output_config = { effort: 'low' }
 
     const response = await fetchNoRedirect(`${this.baseUrl}/v1/messages`, {
       method: 'POST',
@@ -395,11 +399,6 @@ export class AnthropicProvider implements LLMProvider {
     }
 
     const data = (await response.json()) as AnthropicMessagesResponse
-    const text = (data.content ?? []).map((block) => block.text ?? '').join('')
-    if (!text) {
-      throw new Error(`${this.id} message request returned no content`)
-    }
-
     if (req.onUsage && data.usage) {
       req.onUsage({
         provider: this.id,
@@ -411,6 +410,15 @@ export class AnthropicProvider implements LLMProvider {
     // A cut-off answer must not replace the user's text. Thrown after onUsage: it was billed.
     if (data.stop_reason === 'max_tokens') {
       throw new Error(`${this.id} message request was cut off at the token limit`)
+    }
+    // A declined request can carry partial text, which is not an answer either.
+    if (data.stop_reason === 'refusal') {
+      throw new Error(`${this.id} message request was declined by the model`)
+    }
+
+    const text = (data.content ?? []).map((block) => block.text ?? '').join('')
+    if (!text) {
+      throw new Error(`${this.id} message request returned no content`)
     }
 
     return text
@@ -464,7 +472,7 @@ export class ReplicateProvider implements LLMProvider {
   readonly isLocal = false
 
   private readonly apiKey: string
-  private readonly model: string
+  readonly model: string
   private readonly baseUrl: string
   private readonly waitSeconds: number
   private readonly timeoutMs: number

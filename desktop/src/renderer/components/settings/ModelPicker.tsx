@@ -13,7 +13,7 @@ const CUSTOM_OPTION_VALUE = '__custom__'
 
 const AI_MODEL_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'gpt-4o-mini',
-  anthropic: 'claude-haiku-4-5',
+  anthropic: 'claude-haiku-5-5',
   replicate: 'meta/meta-llama-3-8b-instruct',
   local: 'llama3'
 }
