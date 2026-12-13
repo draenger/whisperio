@@ -273,118 +273,129 @@ export function DictationOverlay(): JSX.Element {
 
   return (
     <div style={styles.container}>
-      {showControls && (
-        <div style={styles.tooltip} data-testid="overlay-keys">
-          <span style={styles.tooltipText}>{hintText}</span>
-        </div>
-      )}
       <div
         style={{
           ...styles.pill,
-          padding: phase === 'armed' ? '8px 14px' : '12px 20px',
+          // With the key hint inside, the top padding shrinks a little so the main
+          // row sits slightly higher and the hint line tucks in underneath it.
+          padding:
+            phase === 'armed'
+              ? '7px 14px 6px'
+              : showControls
+                ? '9px 20px 7px'
+                : '12px 20px',
           border: `1px solid ${borderColor}`,
           boxShadow: `0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px ${shadowColor}`,
           opacity: phase === 'armed' ? 0.85 : 1
         }}
       >
-        {phase === 'armed' && (
-          <>
-            <Icon d={OVL_ICONS.mic} size={14} style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
-            <span style={styles.armedHotkey}>Starting microphone…</span>
-            {isLocalProvider && <OnDeviceBadge />}
-          </>
-        )}
-        {phase === 'recording' && (
-          <>
-            <Ghost mode="listening" size={28} bodyColor={accentColor} />
-            <div
-              style={{
-                ...styles.dot,
-                background: dotColor,
-                boxShadow: `0 0 8px ${dotGlow}`
-              }}
-            />
-            <span style={styles.source} title={sourceName} data-testid="overlay-source">
-              {sourceName}
-            </span>
-            {overlayInfo?.pinnedTitle && (
-              <span style={styles.pinned} title={overlayInfo.pinnedTitle}>
-                📌 {truncate(overlayInfo.pinnedTitle, 18)}
+        <div style={styles.row}>
+          {phase === 'armed' && (
+            <>
+              <Icon d={OVL_ICONS.mic} size={14} style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
+              <span style={styles.armedHotkey}>Starting microphone…</span>
+              {isLocalProvider && <OnDeviceBadge />}
+            </>
+          )}
+          {phase === 'recording' && (
+            <>
+              <Ghost mode="listening" size={28} bodyColor={accentColor} />
+              <div
+                style={{
+                  ...styles.dot,
+                  background: dotColor,
+                  boxShadow: `0 0 8px ${dotGlow}`
+                }}
+              />
+              <span style={styles.source} title={sourceName} data-testid="overlay-source">
+                {sourceName}
               </span>
-            )}
-            <WaveformBars accentColor={accentColor} />
-            <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
-            {isLocalProvider && <OnDeviceBadge />}
-          </>
-        )}
-        {phase === 'command' && (
-          <>
-            <div
-              style={{
-                ...styles.dot,
-                background: dotColor,
-                boxShadow: `0 0 8px ${dotGlow}`
-              }}
-            />
-            <span style={styles.commandBadge}>
-              <Icon d={OVL_ICONS.bolt} size={10} />
-              COMMAND
+              {overlayInfo?.pinnedTitle && (
+                <span style={styles.pinned} title={overlayInfo.pinnedTitle}>
+                  📌 {truncate(overlayInfo.pinnedTitle, 18)}
+                </span>
+              )}
+              <WaveformBars accentColor={accentColor} />
+              <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
+              {isLocalProvider && <OnDeviceBadge />}
+            </>
+          )}
+          {phase === 'command' && (
+            <>
+              <div
+                style={{
+                  ...styles.dot,
+                  background: dotColor,
+                  boxShadow: `0 0 8px ${dotGlow}`
+                }}
+              />
+              <span style={styles.commandBadge}>
+                <Icon d={OVL_ICONS.bolt} size={10} />
+                COMMAND
+              </span>
+              <span style={styles.source} title={sourceName} data-testid="overlay-source">
+                {sourceName}
+              </span>
+              <WaveformBars accentColor={accentColor} />
+              <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
+            </>
+          )}
+          {showControls && (
+            <span style={styles.controls}>
+              <button
+                type="button"
+                aria-label="Stop and transcribe"
+                title="Stop and transcribe"
+                style={{ ...styles.control, color: accentColor }}
+                onClick={() => window.api.dictation.requestStop?.()}
+              >
+                <Icon d={OVL_ICONS.stop} size={14} />
+              </button>
+              <button
+                type="button"
+                aria-label="Cancel recording"
+                title="Cancel (discard)"
+                style={styles.control}
+                onClick={() => window.api.dictation.requestCancel?.()}
+              >
+                <Icon d={OVL_ICONS.close} size={14} />
+              </button>
             </span>
-            <span style={styles.source} title={sourceName} data-testid="overlay-source">
-              {sourceName}
-            </span>
-            <WaveformBars accentColor={accentColor} />
-            <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
-          </>
-        )}
+          )}
+          {phase === 'transcribing' && (
+            <>
+              <Ghost mode="thinking" size={28} bodyColor={accentColor} />
+              <span style={styles.text}>Transcribing...</span>
+              <span style={styles.progressTrack}>
+                <span style={styles.progressSweep} />
+              </span>
+              {isLocalProvider && <OnDeviceBadge />}
+            </>
+          )}
+          {phase === 'pasting' && (
+            <>
+              <Ghost mode="wave" size={28} bodyColor={accentColor} />
+              <span style={styles.text}>Pasting...</span>
+            </>
+          )}
+          {phase === 'done' && (
+            <>
+              <span style={styles.doneCheck}>
+                <Icon d={OVL_ICONS.check} size={10} />
+              </span>
+              <span style={styles.text}>Pasted</span>
+              <span style={styles.doneWordCount}>
+                {doneWordCount} word{doneWordCount === 1 ? '' : 's'}
+              </span>
+            </>
+          )}
+        </div>
         {showControls && (
-          <span style={styles.controls}>
-            <button
-              type="button"
-              aria-label="Stop and transcribe"
-              title="Stop and transcribe"
-              style={{ ...styles.control, color: accentColor }}
-              onClick={() => window.api.dictation.requestStop?.()}
-            >
-              <Icon d={OVL_ICONS.stop} size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label="Cancel recording"
-              title="Cancel (discard)"
-              style={styles.control}
-              onClick={() => window.api.dictation.requestCancel?.()}
-            >
-              <Icon d={OVL_ICONS.close} size={14} />
-            </button>
-          </span>
-        )}
-        {phase === 'transcribing' && (
-          <>
-            <Ghost mode="thinking" size={28} bodyColor={accentColor} />
-            <span style={styles.text}>Transcribing...</span>
-            <span style={styles.progressTrack}>
-              <span style={styles.progressSweep} />
-            </span>
-            {isLocalProvider && <OnDeviceBadge />}
-          </>
-        )}
-        {phase === 'pasting' && (
-          <>
-            <Ghost mode="wave" size={28} bodyColor={accentColor} />
-            <span style={styles.text}>Pasting...</span>
-          </>
-        )}
-        {phase === 'done' && (
-          <>
-            <span style={styles.doneCheck}>
-              <Icon d={OVL_ICONS.check} size={10} />
-            </span>
-            <span style={styles.text}>Pasted</span>
-            <span style={styles.doneWordCount}>
-              {doneWordCount} word{doneWordCount === 1 ? '' : 's'}
-            </span>
-          </>
+          // Which key ends the recording and which one throws it away: inside the
+          // pill, small and greyed out, under the main row.
+          <div style={styles.keysHint} data-testid="overlay-keys">
+            {hintText}
+          </div>
         )}
       </div>
     </div>
@@ -424,33 +435,36 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'flex-end',
     background: 'transparent'
   },
-  tooltip: {
-    marginBottom: '6px',
-    padding: '6px 12px',
-    borderRadius: '8px',
-    background: 'rgba(10, 10, 15, 0.95)',
-    border: '1px solid rgba(255, 255, 255, 0.1)',
-    backdropFilter: 'blur(12px)',
-    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4)'
-  },
-  tooltipText: {
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: '11px',
-    fontFamily: "'IBM Plex Sans', sans-serif",
-    fontWeight: 400,
-    letterSpacing: '0.02em',
-    whiteSpace: 'nowrap'
-  },
   pill: {
     display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: '10px',
+    gap: '3px',
+    maxWidth: 'calc(100% - 24px)',
     borderRadius: '50px',
     // Cool-dark pill, theme-invariant (docs/design/tokens.css).
     background: 'var(--wsp-pill-bg)',
     backdropFilter: 'blur(20px)',
     cursor: 'default',
     transition: 'opacity 0.2s, padding 0.2s'
+  },
+  row: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    maxWidth: '100%'
+  },
+  keysHint: {
+    maxWidth: '100%',
+    color: 'rgba(255, 255, 255, 0.42)',
+    fontSize: '10.5px',
+    lineHeight: '13px',
+    fontFamily: "'IBM Plex Sans', sans-serif",
+    fontWeight: 400,
+    letterSpacing: '0.02em',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
   },
   dot: {
     width: '10px',
