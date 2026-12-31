@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useDictation } from '../../hooks/useDictation'
 import { Ghost } from '../common/Ghost'
+import { formatClock } from '../../formatClock'
 
 /**
  * State as broadcast by the main process (hotkeyManager.ts's DictationState).
@@ -35,12 +36,6 @@ const OVL_ICONS = {
 function truncate(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text
   return text.slice(0, maxLen - 3) + '...'
-}
-
-/** "0:07" mono timer text — mirrors docs/design/wz-overlay.jsx's timer, purely
- * a renderer-local display value (no IPC): counts seconds while `active`. */
-function formatTimer(totalSeconds: number): string {
-  return `0:${String(totalSeconds % 60).padStart(2, '0')}`
 }
 
 function Icon({ d, size = 12, style }: { d: string; size?: number; style?: React.CSSProperties }): JSX.Element {
@@ -291,7 +286,7 @@ export function DictationOverlay(): JSX.Element {
             />
             <span style={styles.text}>{sourceName}</span>
             <WaveformBars accentColor={accentColor} />
-            <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
+            <span style={styles.timer}>{formatClock(elapsedSec)}</span>
             {isLocalProvider && <OnDeviceBadge />}
           </>
         )}
@@ -310,7 +305,7 @@ export function DictationOverlay(): JSX.Element {
             </span>
             <span style={styles.text}>Listening for a command</span>
             <WaveformBars accentColor={accentColor} />
-            <span style={styles.timer}>{formatTimer(elapsedSec)}</span>
+            <span style={styles.timer}>{formatClock(elapsedSec)}</span>
           </>
         )}
         {phase === 'transcribing' && (
