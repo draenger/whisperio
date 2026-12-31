@@ -3,6 +3,7 @@ package ai.whisperio.core
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.regex.Pattern
 
 /**
  * Every failure a provider/chain can surface. Messages are user-visible and never contain an
@@ -85,37 +86,72 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
             return Http(provider, status, text + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
         }
 
-        /** Hides [key] in every form in which a server may repeat it, also when only some characters are encoded. */
+        /**
+         * Hides [key] in every form in which a server may repeat it: in small or capital letters, encoded once or more
+         * often, also when only some characters are encoded.
+         */
         internal fun maskKey(text: String, key: String?): String {
             if (key.isNullOrBlank()) return text
-            val whole = key.map(::writtenForms).joinToString("")
+            // Nobody reads that much, and a phone would need seconds. The end goes too: it may hold a part of the key.
+            if (text.length > MASKED_LENGTH) return maskKey(text.take(MASKED_LENGTH), key).dropLast(key.length * LONGEST_FORM)
             // One to three characters also occur inside ordinary words: only the whole word is the key.
-            // "%20" before it ends in a digit, but is not part of a word.
-            val pattern =
-                if (key.length >= 4) whole
-                else "(?:(?<![\\p{L}\\p{N}])|(?<=%[0-9A-Fa-f]{2}))$whole(?![\\p{L}\\p{N}])"
-            return Regex(pattern).replace(text, "***")
+            if (key.length < 4) return compile("$WORD_START${pattern(key)}(?![\\p{L}\\p{N}])").matcher(text).replaceAll("***")
+            // A pattern for thousands of characters does not compile, so a very long key is followed piece by piece.
+            val pieces = key.chunked(PIECE).map { compile(pattern(it)) }
+            val first = pieces[0].matcher(text)
+            val out = StringBuilder()
+            var end = 0
+            while (first.find(end)) {
+                out.append(text, end, first.start()).append("***")
+                end = first.end()
+                for (piece in pieces.drop(1)) {
+                    val next = piece.matcher(text).region(end, text.length)
+                    if (!next.lookingAt()) break
+                    end = next.end()
+                }
+            }
+            return out.append(text, end, text.length).toString()
         }
 
-        private val htmlNames = mapOf('&' to "&amp;", '<' to "&lt;", '>' to "&gt;", '"' to "&quot;", '\'' to "&apos;")
+        private const val PIECE = 200
+        private const val MASKED_LENGTH = 1 shl 16
+        /** More characters than one character of a key takes in any of [writtenForms]. */
+        private const val LONGEST_FORM = 32
+
+        private fun compile(pattern: String): Pattern = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE)
+
+        private fun pattern(key: String): String = backslashes.split(key).map { it.map(::writtenForms).joinToString("") }
+            .zip(backslashes.findAll(key).map { writtenBackslashes(it.value.length) }.toList() + "") { part, run -> part + run }
+            .joinToString("")
+
+        /** An encoded character such as "%20" or "\n" ends in a letter or digit, but is not part of the word after it. */
+        private const val WORD_START =
+            "(?:(?<![\\p{L}\\p{N}])|(?<=%(?:25){0,3}[0-9a-f]{2})|(?<=\\\\u00[0-9a-f]{2})|(?<=\\\\[nrt]))"
+        private val backslashes = Regex("\\\\+")
+        private val htmlNames = mapOf('&' to "amp", '<' to "lt", '>' to "gt", '"' to "quot", '\'' to "apos")
 
         /** One character of a key as a pattern: as it is, or as an address, HTML or JSON writes it. */
         private fun writtenForms(c: Char): String {
-            val plain = Regex.escape(c.toString())
-            if (c.isLetterOrDigit()) return plain
-            val hex = "%02X".format(java.util.Locale.ROOT, c.code)
+            val hex = "%02x".format(java.util.Locale.ROOT, c.code)
+            // Every further encoding adds "25" after "%", "amp;" after "&" and doubles the backslashes.
+            val html = listOfNotNull("#0{0,8}${c.code}", "#x0{0,8}$hex", htmlNames[c]).joinToString("|")
             val forms = listOfNotNull(
-                "%(?i:$hex)",
-                "&#0*${c.code};",
-                "&#[xX]0*(?i:$hex);",
-                htmlNames[c],
-                "\\\\u00(?i:$hex)",
-                "\\\\$plain".takeIf { c in "\"\\/" },
+                "%(?:25){0,3}$hex",
+                "&(?:amp;){0,3}(?:$html);",
+                "\\\\{0,8}u00$hex",
+                "\\\\{0,8}$c".takeIf { c in "\"'/" },
                 "\\+".takeIf { c == ' ' },
-                plain,
+                Regex.escape(c.toString()),
             )
             return forms.joinToString("|", "(?:", ")")
         }
+
+        /**
+         * [count] backslashes in a row. As one pattern from the first one on, because looking for each of them, or
+         * starting again at every one, would take minutes in a long text full of backslashes.
+         */
+        private fun writtenBackslashes(count: Int): String =
+            "(?:(?<!\\\\)\\\\{$count,${count * 8}}+|(?:%(?:25){0,3}5c|&(?:amp;){0,3}(?:#0{0,8}92|#x0{0,8}5c);|\\\\{1,8}u005c){$count})"
 
         internal fun extractDetail(body: String): String {
             val trimmed = body.take(8192).trim()

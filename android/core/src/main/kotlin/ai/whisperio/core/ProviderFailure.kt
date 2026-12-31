@@ -16,12 +16,12 @@ enum class ProviderFailure {
         /** Only words that cannot mean anything but money. Everything less clear is [LIMIT]: say less, never guess. */
         private val emptyAccount = Regex(
             "insufficient[ _]quota|quota_exceeded|exceed(s|ed) your (current )?quota|out of credits?|" +
-                "insufficient (credits?|balance|funds)|check your billing|billing hard limit|balance is negative",
+                "insufficient (credits?|balance|funds)|not (have )?enough (credits?|funds)|check your billing|billing hard limit|balance is negative",
             RegexOption.IGNORE_CASE,
         )
 
         /** A limit that refills by itself is not an empty account. */
-        private val rateLimit = Regex("per (second|minute|hour|day)|requests? limit|rate limit", RegexOption.IGNORE_CASE)
+        private val rateLimit = Regex("(per|this) (second|minute|hour|day)|requests? limit|rate limit", RegexOption.IGNORE_CASE)
         private val someLimit = Regex("quotas?(?![a-z])", RegexOption.IGNORE_CASE)
         private val retryAfter = Regex("\\(retry after (\\d+) s\\)$")
         private val badAnswer = Regex("^Unexpected response from |^\\S.* returned no (transcript|upload URL|job id)\\.$")

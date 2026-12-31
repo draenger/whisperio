@@ -93,7 +93,7 @@ class ProviderErrorTextTest {
     }
 
     @Test fun moneyIsRecognisedInEveryWording() {
-        for (text in listOf("Billing hard limit has been reached", "Your balance is negative", "Out of credits", "Insufficient funds")) {
+        for (text in listOf("Billing hard limit has been reached", "Your balance is negative", "Out of credits", "Insufficient funds", "Project does not have enough credits")) {
             assertEquals(ProviderFailure.NO_CREDIT, ProviderFailure.of("OpenAI error: HTTP 400: $text"), text)
         }
     }

@@ -62,7 +62,7 @@ class ProviderFailureTest {
 
     @Test
     fun `a limit that refills by itself is not an empty account`() {
-        for (text in listOf("Quota of 60 requests per minute exceeded", "quota_exceeded: rate limit", "Slow down")) {
+        for (text in listOf("Quota of 60 requests per minute exceeded", "quota_exceeded: rate limit", "Slow down", "You exceeded your current quota of 60 requests this minute")) {
             assertEquals(ProviderFailure.TOO_MANY_REQUESTS, ProviderFailure.of("Groq error: HTTP 429: $text"))
         }
         assertEquals(ProviderFailure.NO_CREDIT, ProviderFailure.of("ElevenLabs error: HTTP 401: quota_exceeded"))

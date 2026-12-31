@@ -94,7 +94,7 @@ internal suspend fun OkHttpClient.executeText(
         newCall(request).await().use { response ->
             val body = withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
             if (!response.isSuccessful) {
-                throw ProviderError.http(provider, response.code, body, step, response.retryAfterSeconds(), request.sentKey())
+                throw ProviderError.http(provider, response.code, body, step, response.retryAfterSeconds(), request.sentKey(provider))
             }
             body
         }
@@ -103,10 +103,14 @@ internal suspend fun OkHttpClient.executeText(
     }
 
 /** The key this request was sent with; the generic patterns of [ProviderError.redactSecrets] miss a short password. */
-private fun Request.sentKey(): String? {
+private fun Request.sentKey(provider: ProviderId): String? {
     val auth = header("Authorization") ?: return header("xi-api-key")
-    // Only the word this app put there: a password may start with the other one.
-    return if (auth.startsWith("Bearer ")) auth.removePrefix("Bearer ") else auth.removePrefix("Token ")
+    // Only the word this app put there: a password may start with such a word itself.
+    return when (provider) {
+        ProviderId.ASSEMBLYAI -> auth
+        ProviderId.DEEPGRAM -> auth.removePrefix("Token ")
+        else -> auth.removePrefix("Bearer ")
+    }
 }
 
 /** `Retry-After` in seconds; the date form is rare here and ignored. */
