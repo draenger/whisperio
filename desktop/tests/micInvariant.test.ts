@@ -160,6 +160,8 @@ beforeEach(async () => {
   recordingsSave.mockClear()
   paste.mockClear()
   vi.stubGlobal('MediaRecorder', FakeRecorder)
+  // Windows and macOS stop the frames of a covered window. Linux has its own test.
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   waiting = new Map()
   uncover()
   const [frame, cancelFrame] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)]
@@ -207,7 +209,9 @@ let mountBar: () => void
 let startConversation: () => Promise<boolean>
 let reRegister: () => void
 let recorderGone: () => void
+const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 afterEach(() => {
+  Object.defineProperty(process, 'platform', realPlatform)
   expect(openedWithoutSign).toBe(0)
   cleanup()
   vi.useRealTimers()
@@ -401,14 +405,29 @@ describe('a full-screen program covers the bar', () => {
     expect(bus.cues).toEqual([])
   })
 
-  it('the bar is covered during the recording: the end is heard', async () => {
+  it('Linux: every recording has its sounds, because frames do not prove that the bar is seen', async () => {
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    await EVENTS.dictate()
+    await flush(300)
+    expect(bus.cues).toEqual(['start'])
+    cover()
+    expect(bus.cues).toEqual(['start'])
+    await EVENTS.dictate()
+    await flush(300)
+    expect(bus.cues).toEqual(['start', 'end'])
+  })
+
+  it('the bar is covered during the recording: a sound says at once that it goes on, and later that it ended', async () => {
     await EVENTS.dictate()
     await flush(300)
     cover()
     check('covered in the middle')
+    expect(bus.cues).toEqual(['start'])
+    uncover()
+    cover()
     await EVENTS.dictate()
     await flush(300)
-    expect(bus.cues).toEqual(['end'])
+    expect(bus.cues).toEqual(['start', 'end'])
   })
 
   it('no sound in the usual way, or when the user switched it off', async () => {

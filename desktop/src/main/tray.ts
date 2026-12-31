@@ -13,10 +13,9 @@ let onInstallUpdate: (() => void) | null = null
 
 function getIconPath(): string {
   // The tray uses the ghost on a transparent background (the app tile is too heavy at 16 px).
-  // macOS menubar can't render Windows .ico files (comes out blank/invisible),
-  // so use the PNG there; Windows keeps the .ico.
+  // Only Windows reads .ico files. On macOS and Linux they come out empty, so use the PNG there.
   const name = stopRecording ? 'tray-recording' : 'tray'
-  const file = process.platform === 'darwin' ? `${name}.png` : `${name}.ico`
+  const file = process.platform === 'win32' ? `${name}.ico` : `${name}.png`
   if (is.dev) {
     return join(__dirname, '../../icons', file)
   }
@@ -25,9 +24,10 @@ function getIconPath(): string {
 
 function getTrayIcon(): Electron.NativeImage {
   const icon = nativeImage.createFromPath(getIconPath())
-  // The PNG is full-size; the macOS menubar needs a small icon.
-  if (process.platform === 'darwin' && !icon.isEmpty()) {
-    return icon.resize({ width: 18, height: 18 })
+  // The PNG is full-size; the menu bar and the Linux panel need a small icon.
+  if (process.platform !== 'win32' && !icon.isEmpty()) {
+    const size = process.platform === 'darwin' ? 18 : 32
+    return icon.resize({ width: size, height: size })
   }
   return icon
 }

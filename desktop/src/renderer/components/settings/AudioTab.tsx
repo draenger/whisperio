@@ -81,7 +81,7 @@ export function AudioTab({
         />
         <ToggleRow
           label="Sound when the recording bar is hidden"
-          description="A quiet tone at the start and end of a recording while a full-screen game or film covers the bar."
+          description="A quiet tone at the start and end of a recording while a full-screen game or film covers the bar. On Linux with every recording."
           checked={recordingSounds}
           onChange={setRecordingSounds}
           theme={theme}

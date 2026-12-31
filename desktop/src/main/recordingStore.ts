@@ -706,8 +706,13 @@ function forgetTitlesInBackups(): number {
   let cleaned = 0
   const dir = getRecordingsDir()
   for (const name of readdirSync(dir)) {
-    if (!CORRUPT_BACKUP_RE.test(name)) continue
     const path = join(dir, name)
+    // A crash in the middle of an index write leaves a copy of the history that nothing reads again.
+    if (INDEX_WRITE_TMP_RE.test(name)) {
+      if (secureDeleteFile(path) !== 'failed') cleaned++
+      continue
+    }
+    if (!CORRUPT_BACKUP_RE.test(name)) continue
     const tmp = `${path}.tmp`
     try {
       // Byte for byte: a damaged backup need not be valid UTF-8.

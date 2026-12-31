@@ -154,7 +154,7 @@ describe('desktop icons are the teal brand icon (no purple left)', () => {
   it('the tray loads the ghost files on every platform', () => {
     const tray = readFileSync(join(REPO, 'desktop/src/main/tray.ts'), 'utf8')
     expect(tray).toContain("stopRecording ? 'tray-recording' : 'tray'")
-    expect(tray).toContain("process.platform === 'darwin' ? `${name}.png` : `${name}.ico`")
+    expect(tray).toContain("process.platform === 'win32' ? `${name}.ico` : `${name}.png`")
   })
 
   it('the recording icon has a red dot at every size', () => {

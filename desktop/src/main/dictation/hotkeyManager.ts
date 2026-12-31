@@ -175,6 +175,8 @@ let overlayInfo: Record<string, unknown> | null = null
 /** Whether the user can see the bar of the current recording, as far as the window knows. */
 let barSeen = true
 let startWasHeard = false
+/** X11 keeps giving frames to a covered window, so on Linux a painted bar does not prove that anyone sees it. */
+const framesProveBarSeen = (): boolean => process.platform !== 'linux'
 function cue(kind: 'start' | 'end'): void {
   if (loadSettings().recordingSounds !== false) sendToPrimaryOverlay('dictation:cue', kind)
 }
@@ -198,9 +200,9 @@ function openMicrophone(seen: boolean): void {
   stopOpening()
   barMissed = 0
   barSeen = seen
-  startWasHeard = !seen
+  startWasHeard = !seen || !framesProveBarSeen()
   updateMicSign() // before the microphone, never after it
-  if (!seen) cue('start')
+  if (startWasHeard) cue('start')
   // Only the primary overlay records audio; all overlays show visual state
   if (kind === 'conversation') sendToPrimaryOverlay('dictation:activate-conversation', sessionId)
   else if (kind === 'output') sendToPrimaryOverlay('dictation:activate-output', sessionId)
@@ -544,7 +546,12 @@ const guardedBarShown = guardOn((event, sessionId: unknown) => {
 })
 /** The bar was covered by another program, or came back. */
 const guardedBarVisible = guardOn((event, visible: unknown) => {
-  if (isCapturing(state) && isRecorder(event.sender)) barSeen = visible === true
+  if (!isCapturing(state) || !isRecorder(event.sender)) return
+  barSeen = visible === true
+  // Covered in the middle of a recording that made no sound so far: now a sound has to tell.
+  if (barSeen || opening || startWasHeard) return
+  startWasHeard = true
+  cue('start')
 })
 
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---

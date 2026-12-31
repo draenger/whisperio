@@ -19,6 +19,8 @@ const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
 
 /** Recordings being transcribed again. Outside the view, because that goes away when another tab is opened. */
 let working: readonly string[] = []
+/** Why the last attempt failed, until it was seen. Here for the same reason. */
+let reprocessError: string | null = null
 
 const workingListeners = new Set<() => void>()
 
@@ -27,6 +29,10 @@ function setWorking(ids: readonly string[]): void {
   workingListeners.forEach((tell) => tell())
 }
 
+function setReprocessError(message: string | null): void {
+  reprocessError = message
+  workingListeners.forEach((tell) => tell())
+}
 function onWorkingChange(tell: () => void): () => void {
   workingListeners.add(tell)
   return () => { workingListeners.delete(tell) }
@@ -56,7 +62,15 @@ export function RecordingsView(): ReactElement {
   const searchActive = searchQuery.trim().length > 0
   // Surfaces a delete/reprocess IPC rejection instead of letting it become an
   // unhandled promise rejection with the confirm/loading state left stale.
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [ownError, setOwnError] = useState<string | null>(null)
+  const failedReprocess = useSyncExternalStore(onWorkingChange, () => reprocessError)
+  const actionError = ownError ?? failedReprocess
+  const setActionError = useCallback((message: string | null): void => {
+    setOwnError(message)
+    setReprocessError(null)
+  }, [])
+  // Seen here, so it is not shown again on the next visit. One that is still to come stays.
+  useEffect(() => () => { if (working.length === 0) setReprocessError(null) }, [])
   // Sealed history that cannot be opened (key/keychain gone): explicit state + Reset, never an
   // empty list that silently starts new history. Fail-soft if the bridge is absent.
   const [historyLocked, setHistoryLocked] = useState(false)
@@ -324,7 +338,7 @@ export function RecordingsView(): ReactElement {
       await loadRecordings()
     } catch (err) {
       console.error('[Whisperio] Failed to reprocess recording:', err)
-      setActionError(`Failed to reprocess recording, nothing was changed. ${friendlyError(err instanceof Error ? err.message : '')}`.trim())
+      setReprocessError(`Failed to reprocess recording, nothing was changed. ${friendlyError(err instanceof Error ? err.message : '')}`.trim())
     } finally {
       setWorking(working.filter((other) => other !== id))
     }

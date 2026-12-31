@@ -410,6 +410,14 @@ describe('window titles in the backups of the index', () => {
     expect(await store.forgetWindowTitles()).toBe(0)
   })
 
+  it('go with what a crash left of an index write: a copy of the history that nothing reads', async () => {
+    const recordings = store.getRecordingsDir()
+    writeFileSync(join(recordings, 'index.json.123.1700000000000.tmp'), text)
+    writeFileSync(join(recordings, 'other.tmp'), 'not ours')
+    expect(await store.forgetWindowTitles()).toBe(1)
+    expect(readdirSync(recordings).filter((f) => f.endsWith('.tmp'))).toEqual(['other.tmp'])
+  })
+
   it('are taken out byte for byte: a damaged backup need not be valid text', async () => {
     const path = join(store.getRecordingsDir(), NAMES[0])
     const parts = (title: string): Buffer => Buffer.concat([Buffer.from('{"a":"za\u017c\u00f3\u0142\u0107'), Buffer.from([0xff, 0xc3, 0x28]), Buffer.from(`","recordedWindowTitle" : "${title}","b":1`)])

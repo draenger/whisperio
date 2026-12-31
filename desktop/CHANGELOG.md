@@ -39,6 +39,8 @@
 - Deleting a single recording asks first.
 
 ### Fixes
+- Linux: the tray icon was empty.
+- The reason why "Re-transcribe" failed is shown even if you opened another tab meanwhile.
 - A downloaded update can still be installed after a later update check fails, for example without internet.
 - GitHub Pull no longer deletes a key saved on this computer when the copy on GitHub has no such key. To remove a key
   from a second computer, remove it there.
@@ -51,7 +53,7 @@
 - The microphone opens only after the recording bar with its Stop button is on screen. If the bar does not load
   within a second, nothing is recorded and the app says so.
 - While a full-screen game or film covers the bar, a quiet sound marks the start and the end of a recording (Settings,
-  Audio). The tray icon shows every recording and has "Stop recording" in its menu.
+  Audio). On Linux it marks every recording, because the app cannot tell there whether the bar is covered. The tray icon shows every recording and has "Stop recording" in its menu.
 - "Re-transcribe" that hears nothing keeps the earlier text and says so.
 - Recordings are written to disk while you speak. Closing a window, quitting or a crash no longer loses them:
   they are in the history after the next start, ready to transcribe again. This also covers a provider that

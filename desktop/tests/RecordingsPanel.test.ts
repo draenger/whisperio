@@ -367,6 +367,23 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(screen.queryByText('Recording detail')).toBeNull()
   })
 
+  it('says why a transcription failed also when the tab was changed meanwhile, once', async () => {
+    let fail!: (e: Error) => void
+    mockApi({ recordings: { reprocess: vi.fn(() => new Promise((_r, no) => { fail = no })) } })
+    const first = render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Re-transcribe'))
+    await waitFor(() => expect(fail).toBeTruthy())
+    first.unmount()
+    await act(async () => fail(new Error('No speech was recognised')))
+    const second = render(createElement(RecordingsView))
+    expect((await screen.findByRole('alert')).textContent).toContain('No speech was recognised')
+    second.unmount()
+    render(createElement(RecordingsView))
+    await screen.findByText(/we need to finish the report/)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('a row shows the time only, because the day is in the heading, and up to two lines of text', async () => {
     mockApi()
     render(createElement(RecordingsView))
