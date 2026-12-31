@@ -39,6 +39,13 @@ describe('provider keys', () => {
     expect((await checkProviderKey('elevenlabs', 'k')).ok).toBe(false)
   })
 
+  it('does not call a key wrong when the provider only refuses this question (403)', async () => {
+    answer(403)
+    const refused = await checkProviderKey('openai', 'k')
+    expect(refused.ok).toBeNull()
+    expect(refused.message).not.toContain('does not accept')
+  })
+
   it('never repeats the key in an error', async () => {
     fetchNoRedirect.mockRejectedValue(new TypeError('invalid header value: Bearer secret-key'))
     expect((await checkProviderKey('openai', 'secret-key')).message).not.toContain('secret-key')

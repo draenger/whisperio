@@ -513,7 +513,12 @@ function writeIndexFile(index: RecordingIndex, seal: boolean, wipePrevious = fal
   // (corrupt) file.
   const indexPath = getIndexPath()
   const tmpPath = `${indexPath}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tmpPath, serializeIndex(index, seal), 'utf-8')
+  try {
+    writeFileSync(tmpPath, serializeIndex(index, seal), 'utf-8')
+  } catch (err) {
+    try { unlinkSync(tmpPath) } catch { /* never created */ }
+    throw err
+  }
   const pin = wipePrevious && existsSync(indexPath) ? pinForWipe(indexPath) : null
 
   // The rename can fail (transient Windows lock, disk full, read-only dir).
@@ -680,6 +685,20 @@ export function failInterruptedRecordings(error: string): Promise<number> {
   })
 }
 
+/**
+ * Older versions stored the window title with a recording although the settings promised to read only the
+ * program's name. Nothing uses it. Returns how many entries were cleaned.
+ */
+export function forgetWindowTitles(): Promise<number> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const found = index.recordings.filter((r) => r.recordedWindowTitle !== undefined)
+    for (const r of found) delete r.recordedWindowTitle
+    if (found.length > 0) saveIndex(index)
+    return found.length
+  })
+}
+
 export function getRecordings(): RecordingEntry[] {
   const index = loadIndex()
   // Hide tombstones from readers — a soft-deleted recording is gone as far as the
@@ -739,6 +758,8 @@ function orphansPath(): string {
  */
 const CORRUPT_BACKUP_RE =
   /^index(\.json\.corrupt-[0-9]+(\.json)?|\.(corrupt|filtered)-[0-9]+\.json)(\.sealed(\.json)?)?$/
+
+const OWN_LEFTOVER_RE = /^(recording-\d{4}-\d{2}-\d{2}-\d{6}(-\d+)?\.webm(\.tmp)?|index\.json\.\d+\.\d+\.tmp)$/
 
 export function isValidOrphanName(f: unknown): f is string {
   if (typeof f !== 'string' || f.length === 0) return false
@@ -873,8 +894,9 @@ export function sweepShreddedOrphans(): ShredReport {
  * that cannot be deleted (reported in the result, retried at startup). Erase still succeeds then:
  * those files are unreadable without the key. A later save mints a fresh key. Plain history keeps
  * the old path.
+ * `aroundShred` runs right before the key is destroyed; what it returns runs right after.
  */
-export function deleteAllRecordings(): Promise<ShredReport> {
+export function deleteAllRecordings(aroundShred?: () => () => void): Promise<ShredReport> {
   return enqueue((): ShredReport => {
     const st = readIndexState()
     if (st.locked) throw new HistoryLockedError()
@@ -883,8 +905,11 @@ export function deleteAllRecordings(): Promise<ShredReport> {
     const shred = st.sealedOnDisk || encryptHistoryReader() || sealedDataExists()
 
     if (shred) {
+      const afterShred = aroundShred?.()
       if (!shredDataKey()) throw new KeyShredError()
-      return wipeAfterShred()
+      const report = wipeAfterShred()
+      afterShred?.()
+      return report
     }
 
     // Plain history: a file that cannot be deleted now (AV lock, permissions) still holds readable
@@ -902,11 +927,18 @@ export function deleteAllRecordings(): Promise<ShredReport> {
     }
     try {
       for (const f of readdirSync(getRecordingsDir())) {
-        if (!CORRUPT_BACKUP_RE.test(f)) continue // exact backup names only, never look-alikes
+        // Exact names only, never look-alikes. Includes audio no index knows about (a crash between two writes).
+        if (!CORRUPT_BACKUP_RE.test(f) && !OWN_LEFTOVER_RE.test(f)) continue
+        if (stuck.includes(f)) continue
         try { unlinkWithRetry(join(getRecordingsDir(), f)) } catch { stuck.push(f) }
       }
     } catch { /* no recordings dir: nothing to remove */ }
-    saveIndex({ recordings: [] })
+    try {
+      saveIndex({ recordings: [] })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOSPC') throw err
+      unlinkWithRetry(getIndexPath()) // no room for an empty index; no index means the same
+    }
     if (stuck.length === 0) return { undeleted: 0 }
     writeOrphans(Array.from(new Set([...readOrphans(), ...stuck.filter(isValidOrphanName)])))
     // Count only: file names and paths can carry the user name.

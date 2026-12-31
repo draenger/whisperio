@@ -429,6 +429,7 @@ export function SettingsForm(): ReactElement {
     return window.api.settings.onHotkeysChanged(setHotkeys)
   }, [])
   const savedHotkey = dictationHotkey || 'Ctrl+Shift+Space'
+  const workingHotkey = hotkeys?.dictation.active ?? savedHotkey
   const hotkeyTrouble = takenText(hotkeys?.dictation, savedHotkey) ?? hotkeyProblem(savedHotkey)
   const problem: { label: string; detail: string; tab: TabId } | null = !ready
     ? { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
@@ -477,9 +478,9 @@ export function SettingsForm(): ReactElement {
 
       {/* On every tab: without it the menu jumped under the cursor when Recordings opened. */}
       <StatusHeader
-        dictationHotkey={hotkeys?.dictation.active ?? (dictationHotkey || 'Ctrl+Shift+Space')}
+        dictationHotkey={workingHotkey}
         providerChain={providerChain}
-        cleanupEnabled={cleanupEnabled}
+        cleanupEnabled={cleanupEnabled && ready}
         problem={problem}
         onFix={() => problem && setActiveTab(problem.tab)}
         theme={theme}
@@ -577,7 +578,7 @@ export function SettingsForm(): ReactElement {
                 <div style={s.container}>
                   {activeTab === 'general' && !ready && (
                     <GetStartedCard
-                      hotkey={dictationHotkey || 'Ctrl+Shift+Space'}
+                      hotkey={workingHotkey}
                       hold={hotkeyMode === 'hold'}
                       onOpenProviders={() => setActiveTab('providers')}
                       s={s}

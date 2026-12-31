@@ -20,8 +20,13 @@ describe('context.ts', () => {
   describe('getActiveContext', () => {
     it('maps owner.name/title from active-win into a DictationContext', async () => {
       mockActiveWindow.mockResolvedValue({ owner: { name: 'Slack' }, title: '#general' })
-      const ctx = await getActiveContext()
+      const ctx = await getActiveContext({ includeWindowTitle: true })
       expect(ctx).toEqual({ processName: 'Slack', windowTitle: '#general' })
+    })
+
+    it('does not take the window title without consent, even when the system offers it', async () => {
+      mockActiveWindow.mockResolvedValue({ owner: { name: 'Slack' }, title: '#general' })
+      expect(await getActiveContext()).toEqual({ processName: 'Slack', windowTitle: '' })
     })
 
     it('never requests accessibilityPermission (url is never read)', async () => {

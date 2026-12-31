@@ -170,6 +170,18 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
         outline: 2px solid ${theme.accent};
         outline-offset: 2px;
       }
+      /* High contrast replaces every background, so "on" has to be said with system colours. */
+      @media (forced-colors: active) {
+        .wsp-switch + div { forced-color-adjust: none; background: Canvas !important; border-color: ButtonText !important; }
+        .wsp-switch + div > div { background: ButtonText !important; }
+        .wsp-switch:checked + div { background: Highlight !important; border-color: Highlight !important; }
+        .wsp-switch:checked + div > div { background: HighlightText !important; }
+        button[aria-checked="true"], button[aria-pressed="true"] {
+          forced-color-adjust: none;
+          background: Highlight !important;
+          color: HighlightText !important;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
           animation-duration: 0.01ms !important;

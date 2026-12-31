@@ -1,8 +1,11 @@
 /** Keys that nobody types text with, so they may be a global hotkey on their own. */
 const ALONE = /^(F([1-9]|1\d|2[0-4])|Insert|Pause|ScrollLock|PrintScreen|numlk)$/
 const MODIFIER = /^(Ctrl|Alt|Shift|Meta)$/
-/** Copy, paste, cut, undo, redo, save, select all: a global hotkey would take them from every program. */
-const EVERYDAY = /^(Ctrl|Meta)\+[ACSVXYZ]$/i
+/** Copy, paste, undo, save, close, new, tab, submit...: a global hotkey would take them from every program. */
+const EVERYDAY = /^((Ctrl|Meta)\+([ACFNPSTVWXYZ]|Enter|Tab|Backspace|Delete|Left|Right|Up|Down|Home|End)|Alt\+(Tab|F4))$/i
+/** AltGr reaches Windows as Ctrl+Alt; with these keys it types a letter in Polish, German, French or Spanish. */
+const ALTGR = /^Ctrl\+Alt\+(Shift\+)?[ACELNOSUXZQ0-9]$/i
+const isMac = (): boolean => /mac/i.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? '')
 
 /**
  * Why `combo` cannot be a global hotkey, in words for the user, or null when it can. A global hotkey takes
@@ -14,7 +17,8 @@ export function hotkeyProblem(combo: string, others: Record<string, string> = {}
   if (keys.length !== 1 || !keys[0]) return 'Use one key together with Ctrl, Alt or Cmd/Win, or a function key.'
   const held = parts.some((p) => p === 'Ctrl' || p === 'Alt' || p === 'Meta')
   if (!held && !ALONE.test(keys[0])) return `${combo} would stop working in every other program. Add Ctrl, Alt or Cmd/Win, or use a function key.`
-  if (EVERYDAY.test(combo)) return `${combo} is used by nearly every program, for example to copy or paste. Choose another one.`
+  if (EVERYDAY.test(combo)) return `${combo} is used by nearly every program, for example to copy, close or send. Choose another one.`
+  if (!isMac() && ALTGR.test(combo)) return `${combo} types a special letter such as \u0105, \u20ac or @ on some keyboards. Choose another one.`
   const same = Object.keys(others).find((label) => others[label].toLowerCase() === combo.toLowerCase())
   return same ? `${combo} is already the ${same}. Choose another one.` : null
 }

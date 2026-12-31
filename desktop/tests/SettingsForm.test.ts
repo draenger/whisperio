@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement, type CSSProperties } from 'react'
-import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { SettingsForm } from '../src/renderer/components/settings/SettingsForm'
 import { SelfhostedSettings, type SelfhostedSettingsProps } from '../src/renderer/components/settings/SelfhostedSettings'
 import { darkTheme } from '../src/renderer/theme'
@@ -300,7 +300,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
       for (const key of keys) fireEvent.keyUp(window, { key })
     }
     press('Control', 'c')
-    expect(screen.getByRole('alert').textContent).toContain('copy or paste')
+    expect(screen.getByRole('alert').textContent).toContain('nearly every program')
     press('Control', 'Alt', 'd')
     expect(screen.getByRole('alert').textContent).toContain('already the Command Mode Hotkey')
     expect(window.api.settings.resumeHotkeys).not.toHaveBeenCalled()
@@ -340,6 +340,44 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(checkKey.mock.calls).toEqual([['openai', 'sk-new']])
     fireEvent.change(field, { target: { value: 'sk-other' } })
     expect(screen.queryByText('OpenAI accepts this key.')).toBeNull()
+  })
+
+  it('an answer about a key that was changed meanwhile is not shown', async () => {
+    mockCoreApi()
+    let answer!: (r: { ok: boolean; message: string }) => void
+    window.api.settings.checkKey = vi.fn(() => new Promise((r) => { answer = r }))
+    Object.assign(window.api, { parakeet: { status: async () => ({ available: false }), onProgress: () => () => {}, onChanged: () => () => {} } })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    const field = screen.getByLabelText('OpenAI API Key')
+    fireEvent.change(field, { target: { value: 'old-key' } })
+    fireEvent.click(screen.getByText('Check key'))
+    fireEvent.change(field, { target: { value: 'new-key' } })
+    await act(async () => answer({ ok: true, message: 'OpenAI accepts this key.' }))
+    expect(screen.queryByText('OpenAI accepts this key.')).toBeNull()
+  })
+
+  it('Shift pressed before Alt is not recorded as Meta (Linux)', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    const keys = [{ key: 'Shift', code: 'ShiftLeft' }, { key: 'Meta', code: 'AltLeft' }, { key: 'K', code: 'KeyK' }]
+    for (const k of keys) fireEvent.keyDown(window, k)
+    for (const k of keys) fireEvent.keyUp(window, k)
+    expect(screen.queryByText('Meta')).toBeNull()
+    expect(screen.getAllByText('Alt').length).toBeGreaterThan(0)
+  })
+
+  it('the first steps show the hotkey that really works', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({}) })
+    const none = { wanted: '', active: null }
+    window.api.settings.hotkeyStatus = vi.fn().mockResolvedValue({ dictation: { wanted: 'Ctrl+Shift+Space', active: 'Ctrl+Alt+D' }, send: none, command: none, output: none })
+    render(createElement(SettingsForm))
+    const card = (await screen.findByText('Get started')).closest('div')!.parentElement!
+    await waitFor(() => expect(card.textContent).toContain('CtrlAltD'))
   })
 
   it('does not claim to be up to date before anything was checked', async () => {

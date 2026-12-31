@@ -9,8 +9,9 @@ export function friendlyError(raw: string): string {
   if (api) {
     const [, provider, code] = api
     const status = Number(code)
-    if (status === 401 || status === 403) return `${provider} did not accept the API key. Check it in Settings, Providers.`
     if (status === 402 || text.includes('insufficient_quota')) return `Your ${provider} account has no credit left.`
+    if (status === 401) return `${provider} did not accept the API key. Check it in Settings, Providers.`
+    if (status === 403) return `${provider} refused access. Check what your API key and account are allowed to do.`
     if (status === 413) return `The recording is too long for ${provider}.`
     if (status === 429) return `Too many requests to ${provider} at once. Wait a moment and try again.`
     if (status >= 500) return `${provider} has a problem right now. Try again later. (error ${status})`
@@ -19,5 +20,14 @@ export function friendlyError(raw: string): string {
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::ERR_|fetch failed|\bnetwork\b/.test(text)) {
     return 'Could not reach the provider. Check your connection, or the address of your own server.'
   }
+  const late = text.match(/^(.+?) transcription request timed out/)
+  if (late) return `${late[1]} did not answer in time. Try again.`
+  if (/^Failed to parse .*response|response contained no text/.test(text)) return 'The provider sent an answer that Whisperio cannot read. Try again later.'
+  if (text.startsWith('The local model needs WAV audio')) return 'This recording could not be prepared for the local model. Try Re-transcribe, or use a cloud provider.'
   return text
+}
+
+/** True when the way out of a failure is in Settings, Providers. */
+export function needsProviderSettings(raw: string): boolean {
+  return /API key configured|API error 40[123]\b|insufficient_quota|server URL/.test(raw)
 }

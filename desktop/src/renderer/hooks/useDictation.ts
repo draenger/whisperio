@@ -293,6 +293,7 @@ export function useDictation(): UseDictationReturn {
           } else {
             console.error('[Whisperio] Failed to save recording:', saveErr)
           }
+          void window.api.dictation.reportError?.('Recording not saved', 'It could not be added to the history. The text will still be pasted. Check that the disk is not full.')?.catch(() => {})
         }
       }
 
@@ -359,14 +360,16 @@ export function useDictation(): UseDictationReturn {
         try {
           await window.api.recordings.update(savedRecordingId, {
             status: 'completed' as const,
-            transcription: text || ''
+            transcription: text || '',
+            ...(text?.trim() ? {} : { error: 'No speech was recognised' })
           })
         } catch (updateErr) {
           console.error('[Whisperio] Failed to update recording:', updateErr)
         }
       }
 
-      await window.api.dictation.sendResult(text || '', sessionId)
+      if (text?.trim()) await window.api.dictation.sendResult(text, sessionId)
+      else await window.api.dictation.sendResult('', sessionId, 'nothing')
     } catch (err) {
       console.error('[Whisperio] stopAndTranscribe error:', err)
       // Mark the saved recording as failed so the Recordings UI stops showing

@@ -268,7 +268,9 @@ export function HotkeysTab({
 
       // The key's own letter or digit, not what Shift or AltGr turns it into.
       const plain = e.key.length === 1 && !/^[a-z0-9]$/i.test(e.key) ? e.code.match(/^(?:Key|Digit)(.)$/)?.[1] : undefined
-      pressed.set(e.code || e.key, plain ?? e.key)
+      // Shift held before Alt makes Linux call Alt "Meta". The physical key does not lie.
+      const modifier = e.key === 'AltGraph' ? undefined : e.code?.match(/^(Control|Alt|Shift|Meta)(?:Left|Right)$/)?.[1]
+      pressed.set(e.code || e.key, modifier ?? plain ?? e.key)
       bestCombo = buildCombo()
       setLiveKeys(bestCombo)
     }

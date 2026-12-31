@@ -313,6 +313,30 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     })
   })
 
+  it('shows that it is transcribing again, and a second click sends nothing', async () => {
+    let done!: (v: null) => void
+    const reprocess = vi.fn(() => new Promise((r) => { done = r }))
+    mockApi({ recordings: { reprocess } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Re-transcribe'))
+    fireEvent.click(await screen.findByText('Transcribing…'))
+    await waitFor(() => expect(reprocess).toHaveBeenCalledTimes(1))
+    await act(async () => done(null))
+    expect(await screen.findByText('Re-transcribe')).toBeTruthy()
+    expect(reprocess).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failure that the settings can fix has a way there', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: 'OpenAI API error 401' }]) } })
+    const openTab = vi.fn()
+    Object.assign(window.api.settings, { openTab })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(/did not accept the API key/))
+    fireEvent.click(await screen.findByText('Open Providers'))
+    expect(openTab).toHaveBeenCalledWith('providers')
+  })
+
   it('shows an inline error when reprocessing a recording rejects, without an unhandled rejection', async () => {
     mockApi({
       recordings: {

@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type ReactElement } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import { KeyStorageHint } from './KeyStorageHint'
 
 /** One provider key: a label tied to its field, plus where the key is stored. */
@@ -26,16 +26,17 @@ export function ApiKeyField({
   s: { label: CSSProperties; input: CSSProperties; hint: CSSProperties }
 }): ReactElement {
   const id = useId()
-  const [result, setResult] = useState<{ ok: boolean; message: string } | 'busy' | null>(null)
+  const [result, setResult] = useState<{ ok: boolean | null; message: string } | 'busy' | null>(null)
   // Only a field that was opened empty takes the focus, never one that is being cleared.
   const [startEmpty] = useState(() => !!check && !value)
+  // An answer about a key that was changed in the meantime says nothing about the new one.
+  const current = useRef(value)
+  current.current = value
   const runCheck = async (): Promise<void> => {
     setResult('busy')
-    try {
-      setResult(await window.api.settings.checkKey(check!, value))
-    } catch {
-      setResult({ ok: false, message: 'The key could not be checked.' })
-    }
+    const answer = await window.api.settings.checkKey(check!, value)
+      .catch(() => ({ ok: null, message: 'The key could not be checked.' }))
+    if (current.current === value) setResult(answer)
   }
   const linkStyle: CSSProperties = { background: 'none', border: 'none', padding: '4px 0', color: 'var(--wsp-accent-light)', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }
   return (
@@ -62,7 +63,7 @@ export function ApiKeyField({
             Get a key from {provider}
           </button>
           {result && result !== 'busy' && (
-            <span role="status" style={{ fontSize: '12.5px', color: result.ok ? 'var(--wsp-success)' : 'var(--wsp-danger)' }}>{result.message}</span>
+            <span role="status" style={{ fontSize: '12.5px', color: result.ok ? 'var(--wsp-success)' : result.ok === false ? 'var(--wsp-danger)' : 'inherit' }}>{result.message}</span>
           )}
         </div>
       )}

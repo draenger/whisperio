@@ -5,6 +5,7 @@
 // `{ text }` response shape as the OpenAI/Groq STT paths, just a fixed Mistral
 // base URL and Mistral's own model catalog. Mirrors
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/MistralProvider.swift.
+import { apiError } from '../apiError'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { audioMimeFromFilename } from './audioMime'
@@ -114,7 +115,7 @@ export function mistralTranscribe(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] Mistral API error body: ${responseBody}`)
-          const err = new Error(`Mistral API error ${response.statusCode}`)
+          const err = apiError('Mistral', response.statusCode, responseBody)
           recordTranscriptionError(err, 'mistral')
           settle(reject)(err)
           return

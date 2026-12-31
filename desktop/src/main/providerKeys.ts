@@ -35,7 +35,7 @@ const PROVIDERS: Record<string, KeyInfo> = {
   },
   assemblyai: {
     name: 'AssemblyAI',
-    page: 'https://www.assemblyai.com/app',
+    page: 'https://www.assemblyai.com/dashboard/api-keys',
     check: 'https://api.assemblyai.com/v2/transcript?limit=1',
     headers: (key) => ({ Authorization: key })
   }
@@ -49,7 +49,8 @@ export function keyPageUrl(provider: unknown): string | null {
 }
 
 export interface KeyCheck {
-  ok: boolean
+  /** Null: the provider did not say. */
+  ok: boolean | null
   message: string
 }
 
@@ -66,7 +67,9 @@ export async function checkProviderKey(provider: unknown, key: unknown): Promise
     if (provider === 'elevenlabs' && (await response.text().catch(() => '')).includes('missing_permissions')) {
       return { ok: true, message: `${name} accepts this key. It is restricted, so make sure speech to text is allowed.` }
     }
-    if (response.status === 401 || response.status === 403) return { ok: false, message: `${name} does not accept this key.` }
+    // Not a wrong key: it may be limited to some requests, or the account to some regions.
+    if (response.status === 403) return { ok: null, message: `${name} refused this check, which does not have to mean that the key is wrong. Try a dictation.` }
+    if (response.status === 401) return { ok: false, message: `${name} does not accept this key.` }
     return { ok: false, message: friendlyError(`${name} API error ${response.status}`) }
   } catch {
     // No details: a header with an illegal character would be quoted in the error, key included.

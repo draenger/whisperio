@@ -23,15 +23,22 @@ vi.mock('fs', async (original) => {
   return {
     ...fs,
     writeSync: (fd: number, data: string | Buffer, ...rest: number[]) => {
-      if ((disk.free -= data.length) < 0) full()
+      if (disk.free < data.length) full()
+      disk.free -= data.length
       return (fs.writeSync as (...a: unknown[]) => number)(fd, data, ...rest)
     },
     writeFileSync: (path: string, data: string | Buffer, options?: object) => {
-      if ((disk.free -= data.length) < 0) {
+      if (disk.free < data.length) {
         fs.writeFileSync(path, '', options) // the name is created, the content does not fit
         full()
       }
+      disk.free -= data.length
       fs.writeFileSync(path, data, options)
+    },
+    unlinkSync: (path: string) => {
+      const { size } = fs.statSync(path)
+      fs.unlinkSync(path)
+      disk.free += size
     }
   }
 })
@@ -218,7 +225,7 @@ describe('changing the privacy settings while recording', () => {
     drafts.appendDraft(1, piece(0))
     drafts.appendDraft(1, piece(1))
     encrypt = true
-    drafts.sealOpenDrafts()
+    drafts.sealDrafts()
     drafts.appendDraft(1, piece(2))
     expect(files()).toHaveLength(1)
     expect(readFileSync(join(dir, 'drafts', files()[0])).includes('piece-')).toBe(false)
@@ -233,6 +240,143 @@ describe('changing the privacy settings while recording', () => {
     drafts.releaseDraft(1)
     drafts.deleteLeftoverDrafts()
     expect(files()).toEqual([])
+  })
+})
+
+describe('"Delete all" during an encrypted dictation', () => {
+  beforeEach(() => { encrypt = true })
+  const erase = (): Promise<unknown> => store.deleteAllRecordings(drafts.rekeyOpenDrafts)
+
+  it('erases the history, but the dictation in progress survives a crash', async () => {
+    await store.saveRecording(piece(9), { duration: 1, provider: 'openai' })
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.appendDraft(1, piece(1))
+    await erase()
+    drafts.appendDraft(1, piece(2))
+    expect(readFileSync(join(dir, 'drafts', files()[0])).includes('piece-')).toBe(false)
+    await boot()
+    expect(store.getRecordings()).toEqual([])
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+    expect(store.getRecordingAudio(store.getRecordings()[0].id)).toEqual(Buffer.concat([0, 1, 2].map(piece)))
+  })
+
+  it('and another hotkey still puts it in the history', async () => {
+    await store.saveRecording(piece(9), { duration: 1, provider: 'openai' })
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.appendDraft(1, piece(1))
+    await erase()
+    expect(await drafts.recoverDraft(1)).toBe(true)
+    expect(files()).toEqual([])
+  })
+})
+
+describe('"Delete all" on a full disk', () => {
+  it.each([['plain', false], ['encrypted', true]])('leaves no audio and no text behind (%s)', async (_n, sealed) => {
+    encrypt = sealed
+    await store.saveRecording(piece(0), { duration: 1, provider: 'openai', transcription: 'a secret sentence', status: 'completed' })
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.releaseDraft(1)
+    disk.free = 0
+    await store.deleteAllRecordings(drafts.rekeyOpenDrafts)
+    drafts.deleteLeftoverDrafts()
+    disk.free = Infinity
+    expect(files()).toEqual([])
+    expect(readdirSync(join(dir, 'recordings')).filter((f) => f !== 'index.json')).toEqual([])
+    await boot()
+    expect(store.getRecordings()).toEqual([])
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+  })
+
+  it('a failed write of the index leaves no temporary file', async () => {
+    await store.saveRecording(piece(0), { duration: 1, provider: 'openai' })
+    disk.free = 0
+    await expect(store.updateRecording(store.getRecordings()[0].id, { transcription: 'x' })).rejects.toThrow()
+    disk.free = Infinity
+    expect(readdirSync(join(dir, 'recordings')).filter((f) => f.endsWith('.tmp'))).toEqual([])
+  })
+})
+
+describe('the part of a recording that could not be saved', () => {
+  const leavePart = (kind: 'dictation' | 'conversation'): void => {
+    drafts.startDraft(1, kind, 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.appendDraft(1, piece(1))
+    drafts.releaseDraft(1)
+  }
+
+  it.each([['with room on the disk', Infinity], ['on a full disk', 1000]])('is sealed when encryption is switched on (%s)', async (_n, free) => {
+    leavePart('conversation')
+    encrypt = true
+    disk.free = free
+    drafts.sealDrafts()
+    disk.free = Infinity
+    expect(files()).toHaveLength(1)
+    expect(readFileSync(join(dir, 'drafts', files()[0])).includes('piece-')).toBe(false)
+    await boot()
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+    expect(store.getRecordingAudio(store.getRecordings()[0].id)).toHaveLength(1200)
+  })
+
+  it('goes away when "Save recordings" is switched off, unless it is a conversation', () => {
+    leavePart('dictation')
+    drafts.dropDictationDrafts()
+    expect(files()).toEqual([])
+    leavePart('conversation')
+    drafts.dropDictationDrafts()
+    expect(files()).toHaveLength(1)
+  })
+})
+
+describe('a damaged encrypted safety copy', () => {
+  const spoil = (change: (file: Buffer, frames: number) => Buffer): void => {
+    const path = join(dir, 'drafts', files()[0])
+    const file = readFileSync(path)
+    writeFileSync(path, change(file, file.indexOf(10) + 1))
+  }
+  beforeEach(async () => {
+    encrypt = true
+    drafts.startDraft(1, 'dictation', 'openai')
+    for (let n = 0; n < 3; n++) drafts.appendDraft(1, piece(n))
+    await boot()
+  })
+
+  it.each<[string, (file: Buffer, at: number) => Buffer]>([
+    ['a flipped byte in the first piece', (f, at) => { f[at + 60] ^= 1; return f }],
+    ['only zeros', (f, at) => f.fill(0, at)],
+    ['an empty first piece', (f, at) => { f.writeUInt32BE(0, at); return f }]
+  ])('with %s is deleted, not kept forever', async (_n, change) => {
+    spoil(change)
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+    expect(files()).toEqual([])
+  })
+
+  it('gives back the good part before the damage', async () => {
+    spoil((f) => { f[f.length - 5] ^= 1; return f })
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+    expect(store.getRecordingAudio(store.getRecordings()[0].id)).toEqual(Buffer.concat([0, 1].map(piece)))
+  })
+
+  it('is deleted when its key no longer exists', async () => {
+    rmSync(join(dir, readdirSync(dir).find((f) => /key/i.test(f))!))
+    await boot()
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+    expect(files()).toEqual([])
+  })
+})
+
+describe('window titles', () => {
+  it('stored by an older version are removed, and nothing else changes', async () => {
+    const e = await store.saveRecording(piece(0), { duration: 1, provider: 'openai', recordedProcessName: 'Mail', transcription: 'hello' })
+    await store.updateRecording(e.id, { recordedWindowTitle: 'Private subject' })
+    const before = store.getRecording(e.id)!
+    expect(await store.forgetWindowTitles()).toBe(1)
+    expect(readFileSync(join(dir, 'recordings', 'index.json'), 'utf8')).not.toContain('Private subject')
+    const { recordedWindowTitle: _gone, ...rest } = before
+    expect(store.getRecording(e.id)).toEqual(rest)
+    expect(await store.forgetWindowTitles()).toBe(0)
   })
 })
 

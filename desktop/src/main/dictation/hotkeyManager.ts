@@ -459,7 +459,7 @@ async function handleResult(
   _event: Electron.IpcMainInvokeEvent,
   text: string,
   sessionId?: number,
-  reason?: 'silent' | 'empty'
+  reason?: 'silent' | 'empty' | 'nothing'
 ): Promise<void> {
   // Drop results from a session the user already cancelled / force-reset / that
   // timed out. Without this, a slow transcription that resolves after the user
@@ -482,6 +482,7 @@ async function handleResult(
   unregisterEscape()
   if (!text || !text.trim()) {
     if (reason === 'silent') notifyInfo('Whisperio', 'Nothing heard — recording was silent')
+    if (reason === 'nothing') notifyInfo('Whisperio', 'No speech was recognised, so nothing was pasted')
     setState('idle')
     hideOverlay()
     restoreTargetWindow()

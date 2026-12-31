@@ -2,8 +2,8 @@ import { app } from 'electron'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeSync } from 'fs'
 import { join } from 'path'
 import { decryptAudio, encryptAudio } from './audioVault'
-import { getDataKeyForDecrypt, getDataKeyForEncrypt } from './dataVault'
-import { generateId, getRecording, historyIsSealed, saveRecording } from './recordingStore'
+import { dataKeyFileExists, getDataKeyForDecrypt, getDataKeyForEncrypt } from './dataVault'
+import { generateId, getHistoryEncryptionStatus, getRecording, historyIsSealed, saveRecording } from './recordingStore'
 import { secureDeleteFile } from './secureDelete'
 
 /**
@@ -106,33 +106,72 @@ export function releaseDraft(sessionId: number | undefined): boolean {
   return false
 }
 
-/** "Save recordings" was switched off: a dictation in progress may not stay on disk either. */
+/** "Save recordings" was switched off: no part of a dictation may stay on disk, in progress or left over. */
 export function dropDictationDrafts(): void {
   for (const [sessionId, d] of [...drafts]) if (d.header.kind === 'dictation') dropDraft(sessionId)
+  for (const path of leftovers()) if (readHeader(path)?.header.kind !== 'conversation') secureDeleteFile(path)
 }
 
-/** History encryption was switched on: replace the readable part of every open draft with a sealed one. */
-export function sealOpenDrafts(): void {
-  for (const d of drafts.values()) {
+function reopenEmpty(d: OpenDraft): void {
+  if (d.fd !== null) {
+    try { closeSync(d.fd) } catch { /* already closed */ }
+  }
+  d.fd = null
+  d.frames = 0
+}
+
+/** Writes `audio` as the first piece. A draft that cannot be written stops; the recording itself goes on. */
+function writeAgain(d: OpenDraft, audio: Buffer | undefined): boolean {
+  if (!audio?.length) return true
+  try {
+    writeFrame(d, audio)
+    return true
+  } catch (err) {
+    console.error('[Whisperio] Safety copy could not be written again:', (err as NodeJS.ErrnoException).code ?? 'error')
+    reopenEmpty(d)
+    if (existsSync(d.path)) secureDeleteFile(d.path)
+    return false
+  }
+}
+
+function audioOf(path: string): Buffer | undefined {
+  try { return readDraft(path)?.audio } catch { return undefined }
+}
+
+/** History encryption was switched on: no readable part may stay on disk, in progress or left over. */
+export function sealDrafts(): void {
+  const open = [...drafts.values()]
+  const left = leftovers().flatMap((path): OpenDraft[] => {
+    const header = readHeader(path)?.header
+    return header ? [{ header, path, fd: null, frames: 0, stopped: false }] : []
+  })
+  for (const d of [...open, ...left]) {
     if (d.header.sealed) continue
     const plain = d.path
-    const written = d.fd !== null
-    if (d.fd !== null) {
-      try { closeSync(d.fd) } catch { /* already closed */ }
-    }
+    const audio = existsSync(plain) ? audioOf(plain) : undefined
+    reopenEmpty(d)
     d.header = { ...d.header, sealed: true }
     d.path = plain.replace(SUFFIX, `.sealed${SUFFIX}`)
-    d.fd = null
-    d.frames = 0
-    if (!written) continue
-    try {
-      const audio = readDraft(plain)?.audio
-      if (audio?.length) writeFrame(d, audio)
-    } catch (err) {
-      console.error('[Whisperio] Safety copy could not be sealed and was removed:', (err as NodeJS.ErrnoException).code ?? 'error')
-      d.stopped = true
+    const written = writeAgain(d, audio)
+    if (existsSync(plain)) secureDeleteFile(plain) // sealed or not, the readable copy must go
+    // On a full disk the sealed copy only fits where the readable one was.
+    if (!written && !writeAgain(d, audio)) d.stopped = true
+  }
+  for (const d of left) reopenEmpty(d)
+}
+
+/**
+ * "Delete all" destroys the key of the encrypted history, but a recording in progress goes on. Reads the
+ * sealed drafts while the key exists; the returned function writes them again under the new one.
+ */
+export function rekeyOpenDrafts(): () => void {
+  const kept = [...drafts.values()].filter((d) => d.header.sealed && d.fd !== null).map((d) => ({ d, audio: audioOf(d.path) }))
+  return () => {
+    for (const { d, audio } of kept) {
+      reopenEmpty(d)
+      secureDeleteFile(d.path)
+      if (!audio || !writeAgain(d, audio)) d.stopped = true
     }
-    secureDeleteFile(plain) // sealed or not, the readable copy must go
   }
 }
 
@@ -142,24 +181,40 @@ export function dropDraft(sessionId: number): void {
   if (d && existsSync(d.path)) secureDeleteFile(d.path)
 }
 
-function readDraft(path: string): { header: DraftHeader; audio: Buffer } | null {
+function readHeader(path: string): { header: DraftHeader; file: Buffer; start: number } | null {
   const file = readFileSync(path)
   const eol = file.indexOf(10)
-  let header: DraftHeader
   try {
-    header = JSON.parse(file.subarray(0, eol).toString('utf8')) as DraftHeader
+    const header = JSON.parse(file.subarray(0, eol).toString('utf8')) as DraftHeader
+    if (typeof header?.id !== 'string' || typeof header.startedAt !== 'number') return null
+    return { header, file, start: eol + 1 }
   } catch {
     return null
   }
-  if (typeof header?.id !== 'string' || typeof header.startedAt !== 'number') return null
+}
+
+/** Null = nothing can be read from it, ever. Throws when it may be readable later. */
+function readDraft(path: string): { header: DraftHeader; audio: Buffer } | null {
+  const read = readHeader(path)
+  if (!read) return null
+  const { header, file, start } = read
   const key = header.sealed ? getDataKeyForDecrypt() : null
-  if (header.sealed && !key) throw new Error('key unavailable')
+  if (header.sealed && !key) {
+    if (dataKeyFileExists() || getHistoryEncryptionStatus().locked) throw new Error('key unavailable')
+    return null // the key was destroyed on purpose
+  }
   const parts: Buffer[] = []
-  for (let at = eol + 1, n = 0; at + 4 <= file.length; n++) {
+  for (let at = start, n = 0; at + 4 <= file.length; n++) {
     const end = at + 4 + file.readUInt32BE(at)
     if (end > file.length) break // cut off in the middle of the last write
     const body = file.subarray(at + 4, end)
-    parts.push(key ? decryptAudio(key, body, frameId(header.id, n)) : body)
+    try {
+      parts.push(key ? decryptAudio(key, body, frameId(header.id, n)) : body)
+    } catch (err) {
+      // A locked history may open later. Otherwise this piece is damaged: keep what came before it.
+      if (n === 0 && getHistoryEncryptionStatus().locked) throw err
+      break
+    }
     at = end
   }
   return { header, audio: Buffer.concat(parts) }

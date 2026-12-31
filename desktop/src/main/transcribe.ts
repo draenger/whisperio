@@ -1,3 +1,4 @@
+import { apiError } from './apiError'
 import { net, app } from 'electron'
 import { AppSettings, getActiveVocabulary, type ProviderId, type CleanupMode } from './settingsManager'
 // Provider API keys are read through this accessor rather than
@@ -87,6 +88,9 @@ const REPLICATE_API_BASE = 'https://api.replicate.com/v1'
 // Prefer: wait caps at 60s server-side (Replicate HTTP API docs); a dictation
 // clip is short, so this is generous headroom for the client-side abort.
 const REPLICATE_TIMEOUT_MS = 55_000
+const STT_TIMEOUT_MS = 45_000
+/** Re-transcribing blocks nothing, and a model on the user's own computer may need minutes. */
+export const PATIENT_TIMEOUT_MS = 15 * 60_000
 
 // Upper bound for automatic transcript cleanup; after this the raw text is used.
 export const CLEANUP_TIMEOUT_MS = 20_000
@@ -541,7 +545,7 @@ export async function transcribeAudio(
       continue
     }
     try {
-      text = await transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity)
+      text = await transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
       // PACZKA METERING (v1.6): report usage after every successful STT call,
       // including local/self-hosted (isLocal forces cost to 0 there, but the
       // request/audio-seconds counters still stay complete). recordSTT()
@@ -646,7 +650,8 @@ async function transcribeWithProvider(
   provider: ProviderId,
   audioBuffer: Buffer,
   filename: string,
-  onActivity?: () => void
+  onActivity?: () => void,
+  patient = false
 ): Promise<string> {
   if (provider === 'elevenlabs') {
     const apiKey = settings.elevenlabsApiKey
@@ -712,7 +717,7 @@ async function transcribeWithProvider(
     } catch (err) {
       if (isDev()) console.warn('[Whisperio] Could not ensure local whisper server:', err)
     }
-    return whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang)
+    return whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, patient ? PATIENT_TIMEOUT_MS : STT_TIMEOUT_MS)
   }
 
   if (provider === 'replicate') {
@@ -798,7 +803,7 @@ async function transcribeWithProvider(
   return whisperTranscribe(apiKey, audioBuffer, filename, prompt, baseUrl, model, false, lang)
 }
 
-function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, prompt: string, baseUrl: string, model: string, directUrl = false, language = 'auto'): Promise<string> {
+function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, prompt: string, baseUrl: string, model: string, directUrl = false, language = 'auto', timeoutMs = STT_TIMEOUT_MS): Promise<string> {
   const errProvider = directUrl ? 'selfhosted' : 'openai'
   const errLabel = directUrl ? 'Self-hosted' : 'OpenAI'
   const boundary = `----Whisperio${Date.now()}`
@@ -853,11 +858,11 @@ function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error(`${errLabel} transcription request timed out after 45s`)
+        const err = new Error(`${errLabel} transcription request timed out after ${timeoutMs / 1000}s`)
         recordTranscriptionError(err, errProvider)
         reject(err)
       }
-    }, 45_000)
+    }, timeoutMs)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {
@@ -895,7 +900,7 @@ function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string
         if (response.statusCode !== 200) {
           // Keep the raw provider body out of the user-facing Error message.
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = new Error(`${errLabel} API error ${response.statusCode}`)
+          const err = apiError(errLabel, response.statusCode, responseBody)
           recordTranscriptionError(err, errProvider)
           settle(reject)(err)
           return
@@ -1020,7 +1025,7 @@ function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filename: str
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] ElevenLabs API error body: ${responseBody}`)
-          const err = new Error(`ElevenLabs API error ${response.statusCode}`)
+          const err = apiError('ElevenLabs', response.statusCode, responseBody)
           recordTranscriptionError(err, 'elevenlabs')
           settle(reject)(err)
           return
@@ -1175,7 +1180,7 @@ function elevenLabsTranscribeDiarized(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] ElevenLabs API error body: ${responseBody}`)
-          const err = new Error(`ElevenLabs API error ${response.statusCode}`)
+          const err = apiError('ElevenLabs', response.statusCode, responseBody)
           recordTranscriptionError(err, 'elevenlabs')
           settle(reject)(err)
           return
@@ -1307,7 +1312,7 @@ function openAITranscribeDiarized(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = new Error(`OpenAI API error ${response.statusCode}`)
+          const err = apiError('OpenAI', response.statusCode, responseBody)
           recordTranscriptionError(err, 'openai')
           settle(reject)(err)
           return
@@ -1507,7 +1512,7 @@ async function replicateTranscribe(
 
   if (!response.ok) {
     if (isDev()) console.error(`[Whisperio] Replicate API error body: ${rawText}`)
-    const err = new Error(`Replicate API error ${response.status}`)
+    const err = apiError('Replicate', response.status, rawText)
     recordTranscriptionError(err, 'replicate')
     throw err
   }

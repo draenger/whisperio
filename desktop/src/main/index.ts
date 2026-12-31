@@ -4,7 +4,7 @@ import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener } from './dictation'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
-import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, releaseDraft, sealOpenDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
+import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray } from './tray'
@@ -45,6 +45,7 @@ import {
   resumeAudioMigration,
   updateRecording,
   failInterruptedRecordings,
+  forgetWindowTitles,
   getHistoryEncryptionStatus,
   setHistoryEncryption,
   getEncryptionProgress,
@@ -221,6 +222,8 @@ async function reprocessRecording(id: string, wavArg?: unknown) {
     const text = await transcribeAudio(audioBuffer, entry.filename, context, wav)
     return updateRecording(id, { status: 'completed', transcription: text, error: undefined })
   } catch (err) {
+    // A text from an earlier attempt is worth more than the news that this one failed.
+    if (entry.transcription) throw err
     const message = err instanceof Error ? err.message : String(err)
     return updateRecording(id, { status: 'failed', error: message })
   }
@@ -241,6 +244,7 @@ function announceRecovered(): void {
 async function recoverLastRun(): Promise<void> {
   try {
     const stuck = await failInterruptedRecordings(INTERRUPTED_MESSAGE)
+    await forgetWindowTitles()
     const recovered = await recoverLeftoverDrafts()
     if (recovered > 0) announceRecovered()
     else if (stuck > 0) sendToAllWindows('recordings:changed')
@@ -259,6 +263,10 @@ function isInternalUrl(url: string | undefined | null): boolean {
 }
 
 app.whenReady().then(() => {
+  // This process only passed its command line on. The running one owns the profile: its drafts, history,
+  // keys and hotkeys must not be touched while this one is on its way out.
+  if (!gotSingleInstanceLock) return
+
   // Checked before anything below can create the file.
   const firstRun = !existsSync(path.join(app.getPath('userData'), 'settings.json'))
 
@@ -267,8 +275,13 @@ app.whenReady().then(() => {
   powerMonitor.on('unlock-screen', () => { screenLocked = false })
   // The spell checker would download dictionaries from a Google server.
   // Switching it off is not enough: it still fetches one for every language in the list.
-  session.defaultSession.setSpellCheckerLanguages([])
-  session.defaultSession.setSpellCheckerEnabled(false)
+  // Every session, not only the default one: the updater makes its own.
+  const noSpellChecker = (s: Electron.Session): void => {
+    s.setSpellCheckerLanguages([])
+    s.setSpellCheckerEnabled(false)
+  }
+  noSpellChecker(session.defaultSession)
+  app.on('session-created', noSpellChecker)
 
   // Grant media (microphone) permission ONLY to our own renderer windows.
   // Fail closed for any other origin so a future remote/iframe navigation can't
@@ -490,6 +503,9 @@ app.whenReady().then(() => {
     return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true })
   }))
 
+  ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
+    if (tab === 'providers' || tab === 'audio') openSettingsWindow(tab)
+  }))
   setErrorClickHandler((tab) => openSettingsWindow(tab))
 
   // Renderer-reported capture failures (e.g. no usable microphone) -> toast
@@ -508,7 +524,7 @@ app.whenReady().then(() => {
   })))
   ipcMain.handle('history:encryption:set', guard(async (_e, enabled: unknown) => {
     const res = await setHistoryEncryption(enabled === true)
-    if (res.ok && enabled === true) sealOpenDrafts()
+    if (res.ok && enabled === true) sealDrafts()
     // Convert existing audio in the background (idempotent, resumable); never blocks the toggle.
     if (res.ok) void resumeAudioMigration()
     return res
@@ -529,22 +545,19 @@ app.whenReady().then(() => {
   ipcMain.handle('recordings:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; provider: string; sessionId?: number }) => {
     // Context-aware tone (v1.5 Work Item B): captured HERE, at recording
     // time, and persisted onto the entry (recordingStore.ts's
-    // RecordingEntry.recordedProcessName/recordedWindowTitle) — so a later
+    // RecordingEntry.recordedProcessName) — so a later
     // on-demand "Clean up" click (handleRecordingsCleanup, transcribe.ts) can
     // resolve the SAME tone profile without re-reading the (by then possibly
     // very different) foreground app. Gated on contextAwareTone: the
     // active-win call only happens when the feature is on.
-    const settings = loadSettings()
-    const context = settings.contextAwareTone
-      ? await getActiveContext({ includeWindowTitle: settings.windowTitlePermissionEnabled })
-      : null
+    // The window title is never stored: it can hold the subject of a mail.
+    const context = loadSettings().contextAwareTone ? await getActiveContext() : null
     const { duration, provider, sessionId } = metadata
     const entry = await saveRecording(audioBuffer, {
       duration,
       provider,
       id: draftId(sessionId),
-      recordedProcessName: context?.processName,
-      recordedWindowTitle: context?.windowTitle
+      recordedProcessName: context?.processName
     }).catch((err) => {
       releaseDraft(sessionId)
       throw err
@@ -559,7 +572,7 @@ app.whenReady().then(() => {
   ))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
   ipcMain.handle('recordings:deleteAll', guard(async () => {
-    const report = await deleteAllRecordings()
+    const report = await deleteAllRecordings(rekeyOpenDrafts)
     deleteLeftoverDrafts()
     return report
   }))

@@ -249,7 +249,7 @@ describe('errorHandler', () => {
       failProvider(new Error('Replicate transcription request timed out after 55s'), 'replicate')
       const last = getRecentErrors().at(-1)!
       expect(last.category).toBe('UNKNOWN')
-      expect(last.message).toBe('Replicate transcription request timed out after 55s')
+      expect(last.message).toBe('Replicate did not answer in time. Try again.')
     })
 
     // Regression: the privacy-hardened, bodiless production messages must still

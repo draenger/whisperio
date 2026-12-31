@@ -6,7 +6,9 @@
 - Only pages inside the app's own folder can use the microphone or call the main process. Before, any local
   HTML file opened in a Whisperio window was trusted and could read the settings.
 - The recording bar now runs in the sandbox like the other windows, and every message to the main process is checked.
-- The app no longer asks a Google server for spelling dictionaries.
+- The app no longer asks a Google server for spelling dictionaries, and neither does its updater.
+- With "Match tone to the app" on, the history also kept the title of the window you dictated into. It no longer does,
+  and titles stored by older versions are removed at the next start.
 - The windows no longer contact Google for fonts; the same fonts now come with the app.
 - The packaged app can no longer be started as a plain Node.js runtime or with a debugger attached.
 - Updated build tools with known vulnerabilities.
@@ -37,17 +39,23 @@
 - A full disk no longer leaves a second, cut-off copy or an empty file, and the message says what was kept.
 - Another hotkey pressed during a dictation ends it and keeps it in the history; only Escape throws it away.
 - Escape still cancels after the settings were changed during a dictation.
+- Starting the program a second time (its icon, or "Whisperio --toggle") no longer disturbs a recording in progress.
+- "Delete all" works on a full disk, and during an encrypted dictation it no longer costs you that dictation.
+- Switching encryption on also covers the part of a recording that could not be saved.
 - A conversation keeps recording when you close the window or change the tab.
 - Opening the settings no longer turns the microphone on to read device names.
 - Without a key or a local model, the hotkey says so at once instead of recording first. The settings also show
   when there is no microphone.
 - Failed recordings say what happened and what to do instead of a technical message, and name the right provider.
 - The key field opens by itself for a provider that has no key yet.
-- A single letter, Ctrl+C and its like, or a hotkey already in use can no longer be chosen as a global hotkey. One
+- A single letter, Ctrl+C, Ctrl+W and their like, Ctrl+Alt with a key that types letters such as ą, or a hotkey already in use can no longer be chosen as a global hotkey. One
   saved by an older version is pointed out.
 - When another program owns the hotkey, the status says "Check hotkey" and shows the one that works.
 - Recording a new hotkey no longer gets stuck when Shift is released first.
-- "Re-transcribe" works with a local model.
+- "Re-transcribe" works with a local model and gives it up to 15 minutes. It shows that it is working, and a failure no
+  longer hides the text you already had.
+- When nothing was recognised, the app says so. An account without credit is no longer reported as "too many requests".
+- Switches can be told apart in the high contrast mode of the system.
 - A notification and the history describe the same error in the same words.
 - The menu no longer moves when you open Recordings, and the status strip has no scroll bar.
 - Updates no longer says "You're up to date" before anything was checked.

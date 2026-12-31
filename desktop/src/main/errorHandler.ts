@@ -21,11 +21,11 @@ const MAX_RECENT_ERRORS = 50
 const recentErrors: WhisperioError[] = []
 
 export function categorizeError(statusCode: number | null, responseBody: string): ErrorCategory {
+  // Some providers report an empty account as 401 or 429.
+  if (responseBody.includes('insufficient_quota')) return 'QUOTA_EXCEEDED'
   if (statusCode === 401) return 'API_KEY_MISSING'
   if (statusCode === 402) return 'QUOTA_EXCEEDED'
   if (statusCode === 429) return 'RATE_LIMITED'
-
-  if (responseBody.includes('insufficient_quota')) return 'QUOTA_EXCEEDED'
 
   if (statusCode !== null && statusCode >= 400) return 'TRANSCRIPTION_FAILED'
 

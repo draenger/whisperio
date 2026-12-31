@@ -13,10 +13,25 @@ describe('spell checker', () => {
     for (const w of windows) expect(w).toMatch(/webPreferences: \{[^}]*spellcheck: false/)
   })
 
+  it('is off for every session, also the one the updater makes for itself', () => {
+    expect(read('index.ts')).toMatch(/app\.on\('session-created', noSpellChecker\)/)
+  })
+
   it('is off for the session before any window opens', () => {
     const src = read('index.ts')
-    const off = src.indexOf('setSpellCheckerLanguages([])')
+    const off = src.indexOf('noSpellChecker(session.defaultSession)')
     expect(off).toBeGreaterThan(0)
     expect(off).toBeLessThan(src.indexOf('initDictation(announceRecovered)'))
+  })
+})
+
+describe('a second Whisperio process', () => {
+  it('stops before it touches the profile of the running one', () => {
+    const src = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
+    const ready = src.slice(src.indexOf('app.whenReady().then('))
+    const stop = ready.indexOf('if (!gotSingleInstanceLock) return')
+    expect(stop).toBeGreaterThan(0)
+    // Nothing but the function header and comments may come first.
+    expect(ready.slice(ready.indexOf('{') + 1, stop).split('\n').every((l) => !l.trim() || l.trim().startsWith('//'))).toBe(true)
   })
 })

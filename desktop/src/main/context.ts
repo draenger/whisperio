@@ -62,7 +62,8 @@ export async function getActiveContext(
     if (!win) return null
     return {
       processName: win.owner?.name ?? '',
-      windowTitle: win.title ?? ''
+      // Windows and Linux hand it over without asking; it is only taken with the user's consent.
+      windowTitle: opts.includeWindowTitle ? win.title ?? '' : ''
     }
   } catch (err) {
     if (!loggedFailureOnce) {

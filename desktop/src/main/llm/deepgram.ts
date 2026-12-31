@@ -5,6 +5,7 @@
 // multipart form): the model/options travel in the query string and the
 // transcript is nested in the JSON response. Mirrors
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/DeepgramProvider.swift.
+import { apiError } from '../apiError'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { recordTranscriptionError } from '../errorHandler'
@@ -70,7 +71,7 @@ function deepgramRequest(url: string, apiKey: string, audioBuffer: Buffer): Prom
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] Deepgram API error body: ${responseBody}`)
-          const err = new Error(`Deepgram API error ${response.statusCode}`)
+          const err = apiError('Deepgram', response.statusCode, responseBody)
           recordTranscriptionError(err, 'deepgram')
           settle(reject)(err)
           return

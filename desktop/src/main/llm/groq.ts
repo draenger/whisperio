@@ -5,6 +5,7 @@
 // the OpenAI STT path in transcribe.ts (multipart form: file + model + optional
 // prompt/language, JSON `{ text }` response), just a fixed Groq base URL and
 // Groq's own model catalog. Mirrors mobile/WhisperioApp/Sources/WhisperioApp/Engine/GroqProvider.swift.
+import { apiError } from '../apiError'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { audioMimeFromFilename } from './audioMime'
@@ -114,7 +115,7 @@ export function groqTranscribe(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] Groq API error body: ${responseBody}`)
-          const err = new Error(`Groq API error ${response.statusCode}`)
+          const err = apiError('Groq', response.statusCode, responseBody)
           recordTranscriptionError(err, 'groq')
           settle(reject)(err)
           return

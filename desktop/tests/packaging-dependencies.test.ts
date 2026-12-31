@@ -16,6 +16,8 @@ describe('packages left out of the shipped app', () => {
   it.each(['darwin', 'linux', 'win32'])('are not needed to load active-win on %s', (platform) => {
     const file = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : 'linux'
     const out = execFileSync(process.execPath, ['-e', `
+      // Only the JavaScript matters: the native part of another system cannot start here.
+      require('module')._extensions['.node'] = (m) => { m.exports = {} }
       require('active-win/lib/${file}.js')
       console.log(Object.keys(require.cache).join('\\n'))
     `], { cwd: join(__dirname, '..'), encoding: 'utf8' })

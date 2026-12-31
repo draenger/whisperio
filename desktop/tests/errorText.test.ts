@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { friendlyError } from '../src/shared/errorText'
+import { apiError } from '../src/main/apiError'
 
 describe('friendlyError', () => {
   it.each([
@@ -7,6 +8,11 @@ describe('friendlyError', () => {
     ['OpenAI API error 401', 'OpenAI did not accept the API key. Check it in Settings, Providers.'],
     ["Error invoking remote method 'dictation:transcribe': Error: ElevenLabs API error 500", 'ElevenLabs has a problem right now. Try again later. (error 500)'],
     ['OpenAI API error 429: insufficient_quota', 'Your OpenAI account has no credit left.'],
+    ['OpenAI API error 403', 'OpenAI refused access. Check what your API key and account are allowed to do.'],
+    ['ElevenLabs API error 401: insufficient_quota', 'Your ElevenLabs account has no credit left.'],
+    ['Self-hosted transcription request timed out after 45s', 'Self-hosted did not answer in time. Try again.'],
+    ['Failed to parse transcription response (HTTP 200)', 'The provider sent an answer that Whisperio cannot read. Try again later.'],
+    ['The local model needs WAV audio, which is not available for this clip', 'This recording could not be prepared for the local model. Try Re-transcribe, or use a cloud provider.'],
     ['Groq API error 429', 'Too many requests to Groq at once. Wait a moment and try again.'],
     ['Deepgram API error 413', 'The recording is too long for Deepgram.'],
     ['Mistral API error 400', 'Mistral could not process this recording. (error 400)'],
@@ -14,4 +20,13 @@ describe('friendlyError', () => {
     ['Silent — not transcribed', 'Silent — not transcribed'],
     ['', '']
   ])('%s', (raw, text) => expect(friendlyError(raw)).toBe(text))
+})
+
+describe('apiError', () => {
+  it('says that the account is empty, and nothing else from the provider', () => {
+    const body = '{"error":{"message":"Key sk-secret: You exceeded your current quota","code":"insufficient_quota"}}'
+    expect(apiError('OpenAI', 429, body).message).toBe('OpenAI API error 429: insufficient_quota')
+    expect(apiError('ElevenLabs', 401, '{"detail":{"status":"quota_exceeded"}}').message).toBe('ElevenLabs API error 401: insufficient_quota')
+    expect(apiError('OpenAI', 429, 'slow down, sk-secret').message).toBe('OpenAI API error 429')
+  })
 })

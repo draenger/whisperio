@@ -25,7 +25,7 @@ export interface DictationAPI {
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
-  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty') => Promise<void>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
   reportError?: (title: string, body: string) => Promise<void>
 }
@@ -159,9 +159,11 @@ export interface SettingsAPI {
   // src/main/secure/keyStore.ts). Informational only — used to render an
   // honest hint next to key fields; never gates saving/loading.
   hotkeyStatus: () => Promise<HotkeyStatus>
+  /** Opens the settings window on the tab that fixes a problem. */
+  openTab: (tab: 'providers' | 'audio') => void
   onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
   /** Sends the key to its own provider once, to see whether it is accepted. */
-  checkKey: (provider: string, key: string) => Promise<{ ok: boolean; message: string }>
+  checkKey: (provider: string, key: string) => Promise<{ ok: boolean | null; message: string }>
   /** Opens the provider's page for making a key, in the browser. */
   openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */

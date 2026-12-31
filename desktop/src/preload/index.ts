@@ -27,7 +27,7 @@ export interface DictationAPI {
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
-  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty') => Promise<void>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
   reportError?: (title: string, body: string) => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
 }
@@ -166,9 +166,11 @@ export interface SettingsAPI {
   // informational — used to render an honest hint next to key fields; never
   // gates saving/loading, which always falls back to settings.json.
   hotkeyStatus: () => Promise<HotkeyStatus>
+  /** Opens the settings window on the tab that fixes a problem. */
+  openTab: (tab: 'providers' | 'audio') => void
   onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
   /** Sends the key to its own provider once, to see whether it is accepted. */
-  checkKey: (provider: string, key: string) => Promise<{ ok: boolean; message: string }>
+  checkKey: (provider: string, key: string) => Promise<{ ok: boolean | null; message: string }>
   /** Opens the provider's page for making a key, in the browser. */
   openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
@@ -574,7 +576,7 @@ const dictationApi: DictationAPI = {
       ipcRenderer.removeListener('dictation:overlay-info', handler)
     }
   },
-  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty') =>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') =>
     reason
       ? ipcRenderer.invoke('dictation:result', text, sessionId, reason)
       : ipcRenderer.invoke('dictation:result', text, sessionId),
@@ -589,6 +591,7 @@ const settingsApi: SettingsAPI = {
   save: (settings) => ipcRenderer.invoke('settings:save', settings),
   pauseHotkeys: () => ipcRenderer.send('hotkeys:pause'),
   resumeHotkeys: () => ipcRenderer.send('hotkeys:resume'),
+  openTab: (tab) => ipcRenderer.send('settings:openTab', tab),
   hotkeyStatus: () => ipcRenderer.invoke('hotkeys:status'),
   onHotkeysChanged: (callback) => listen('hotkeys:changed', callback),
   checkKey: (provider, key) => ipcRenderer.invoke('providers:checkKey', provider, key),

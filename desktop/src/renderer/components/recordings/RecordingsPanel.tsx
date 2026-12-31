@@ -5,7 +5,7 @@ import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
 import { formatClock } from '../../formatClock'
-import { friendlyError } from '../../../shared/errorText'
+import { friendlyError, needsProviderSettings } from '../../../shared/errorText'
 import { planAudioFormats } from '../../audio/formatPlan'
 import { webmToWav } from '../../audio/webmToWav'
 import { providerName } from '../../providerNames'
@@ -364,7 +364,13 @@ export function RecordingsView(): ReactElement {
     }
   }, [deleteDayConfirm, loadRecordings])
 
+  // The ref answers at once, so a double click cannot send the recording twice.
+  const working = useRef(new Set<string>())
+  const [workingIds, setWorkingIds] = useState<string[]>([])
   const handleReprocess = useCallback(async (id: string) => {
+    if (working.current.has(id)) return
+    working.current.add(id)
+    setWorkingIds([...working.current])
     try {
       setActionError(null)
       // Local models cannot read the stored format, and only a window can convert it.
@@ -382,7 +388,10 @@ export function RecordingsView(): ReactElement {
       await loadRecordings()
     } catch (err) {
       console.error('[Whisperio] Failed to reprocess recording:', err)
-      setActionError('Failed to reprocess recording. Please try again.')
+      setActionError(`Failed to reprocess recording, nothing was changed. ${friendlyError(err instanceof Error ? err.message : '')}`.trim())
+    } finally {
+      working.current.delete(id)
+      setWorkingIds([...working.current])
     }
   }, [loadRecordings])
 
@@ -426,7 +435,7 @@ export function RecordingsView(): ReactElement {
     return `${mins}m ${secs}s`
   }
 
-  const truncateText = (text: string, maxLen: number = 80): string => {
+  const truncateText = (text: string, maxLen: number = 400): string => {
     if (text.length <= maxLen) return text
     return text.slice(0, maxLen) + '...'
   }
@@ -501,6 +510,7 @@ export function RecordingsView(): ReactElement {
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
             onReprocess={() => handleReprocess(selectedRec.id)}
+            reprocessing={workingIds.includes(selectedRec.id)}
             deleteConfirm={deleteConfirmId === selectedRec.id}
             onDelete={async () => {
               if (await handleDelete(selectedRec.id)) {
@@ -854,7 +864,9 @@ export function RecordingsView(): ReactElement {
                       )}
                     </span>
                     <span style={s.recordingText}>
-                      {rec.status === 'completed' && rec.transcription
+                      {workingIds.includes(rec.id)
+                        ? 'Transcribing again…'
+                        : rec.status === 'completed' && rec.transcription
                         ? truncateText(rec.transcription)
                         : (rec.status === 'failed' || (rec.status === 'completed' && !rec.transcription)) && rec.error
                           ? friendlyError(rec.error)
@@ -901,6 +913,7 @@ export function RecordingsView(): ReactElement {
                     )}
                     <button
                       onClick={() => handleReprocess(rec.id)}
+                      disabled={workingIds.includes(rec.id)}
                       style={s.actionButton}
                       title="Reprocess"
                       aria-label="Reprocess"
@@ -1087,6 +1100,7 @@ function RecordingDetail({
   onCopy,
   copied,
   onReprocess,
+  reprocessing,
   onDelete,
   deleteConfirm,
   formatDate,
@@ -1110,6 +1124,7 @@ function RecordingDetail({
   onCopy: () => void
   copied: boolean
   onReprocess: () => void
+  reprocessing: boolean
   onDelete: () => void
   /** Delete was pressed once; the next press deletes. */
   deleteConfirm: boolean
@@ -1345,13 +1360,18 @@ function RecordingDetail({
         )}
         <button
           onClick={onReprocess}
-          style={ghostBtn}
+          disabled={reprocessing}
+          aria-busy={reprocessing}
+          style={reprocessing ? { ...ghostBtn, opacity: 0.6, cursor: 'default' } : ghostBtn}
           onMouseEnter={(e) => { e.currentTarget.style.borderColor = theme.accent; e.currentTarget.style.color = theme.text }}
           onMouseLeave={(e) => { e.currentTarget.style.borderColor = theme.border; e.currentTarget.style.color = theme.textSecondary }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
-          Re-transcribe
+          {reprocessing ? 'Transcribing…' : 'Re-transcribe'}
         </button>
+        {failed && needsProviderSettings(rec.error ?? '') && (
+          <button onClick={() => window.api.settings.openTab('providers')} style={ghostBtn}>Open Providers</button>
+        )}
         {!failed && rec.transcription && (
           <CleanupMenu
             theme={theme}

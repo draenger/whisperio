@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { spawnSync } from 'child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { launchApp, closeApp, openSettingsWindow, type LaunchedApp } from './helpers'
@@ -67,13 +68,42 @@ test('settings show microphone names without opening the microphone', async () =
   }
 })
 
+test('starting the program again does not touch the recording in progress', async () => {
+  // Clicking the icon or running "Whisperio --toggle" starts a second process for a moment.
+  const l = await launchApp({ args: FAKE_MIC })
+  const drafts = (): string[] => readdirSync(join(l.userDataDir, 'drafts')).filter((f) => f.endsWith('.part'))
+  try {
+    const page = await openSettingsWindow(l.app)
+    await page.evaluate(() => window.api.conversation.start())
+    const bar = l.app.windows().find((w) => w.url().includes('overlay'))!
+    await bar.getByTestId('overlay-stop').waitFor()
+    await bar.waitForTimeout(2000)
+    const before = drafts()
+    expect(before).toHaveLength(1)
+    const exe = await l.app.evaluate(() => process.execPath)
+    const second = spawnSync(exe, ['--no-sandbox', join(__dirname, '..')], {
+      env: { ...process.env, WHISPERIO_USER_DATA_DIR: l.userDataDir }, timeout: 20_000
+    })
+    expect(second.error).toBeUndefined() // it closed by itself
+    expect(drafts()).toEqual(before)
+    expect(await page.evaluate(async () => (await window.api.recordings.list()).length)).toBe(0)
+    await bar.getByTestId('overlay-stop').click()
+    await expect.poll(() => page.evaluate(async () => (await window.api.recordings.list()).length)).toBe(1)
+    expect(drafts()).toEqual([])
+  } finally {
+    await closeApp(l)
+  }
+})
+
 /** Every address the whole browser process asked for, from Chromium's own network log. */
 async function requestedHosts(l: LaunchedApp, log: string): Promise<string[]> {
+  // The updater only runs in the packaged app, in a session of its own. Make the same one here and use it.
+  await l.app.evaluate(({ session }) => session.fromPartition('electron-updater', { cache: false }).fetch('http://127.0.0.1:9/').then(() => {}, () => {}))
   await new Promise((r) => setTimeout(r, 6000))
   await l.app.close()
   const text = readFileSync(log, 'utf8')
   expect(text).toContain('"constants"') // the log really was written
-  return [...new Set([...text.matchAll(/"url":"(?:https?|wss?):\/\/([^/"]+)/g)].map((m) => m[1]))]
+  return [...new Set([...text.matchAll(/"url":"(?:https?|wss?):\/\/([^/"]+)/g)].map((m) => m[1]))].filter((host) => !host.startsWith('127.0.0.1'))
 }
 
 test('starting the app contacts nobody, the first time and the second', async () => {
