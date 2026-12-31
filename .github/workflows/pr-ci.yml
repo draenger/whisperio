@@ -1,20 +1,22 @@
 name: pr-ci
 
-# Linux test proof on the PC's self-hosted runner (GitHub-hosted runners are unavailable).
-# whisperio has Pull Requests DISABLED and bees push branches, so the gate runs on every branch push
-# (except main/release). The pull_request trigger is kept in case PRs are ever enabled.
-# Desktop only: android/ (Gradle + SDK) and mobile/ (iOS) are not run here - they need an SDK/emulator or a Mac.
+# Tests for every branch push and for main after a merge (release has its own gate in build.yml).
+# A pull request from a branch of this repository shows these same results, because they belong to the commit.
+# There is deliberately no pull_request trigger: this repository is public and the runner is the owner's own
+# computer, so code from forks must not start here by itself. A fork can still propose its own workflow file,
+# so "Require approval for all outside collaborators" (Settings > Actions) has to stay on as well.
+# Not run here: the Android app module (needs the Android SDK, and its screenshots are recorded on Windows)
+# and everything in mobile/ (needs a Mac).
 on:
   push:
-    branches-ignore: [main, release]
-  pull_request:
+    branches-ignore: [release]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-ci-${{ github.event.pull_request.number || github.ref }}
+  group: pr-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -71,3 +73,36 @@ jobs:
           name: playwright-report
           path: desktop/playwright-report/
           retention-days: 7
+
+  android-core:
+    runs-on: [self-hosted, pc]
+    timeout-minutes: 30  # +10 min: the PC-wide CI gate wait counts here
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Polish and English texts match
+        run: node android/scripts/check-strings-pl.mjs
+
+      - name: Install JDK 21
+        shell: bash
+        run: |
+          # Guarded by dpkg -s so reruns on the persistent container are a no-op.
+          if ! dpkg -s openjdk-21-jdk-headless >/dev/null 2>&1; then
+            SUDO=""; [ "$(id -u)" != "0" ] && SUDO=sudo
+            export DEBIAN_FRONTEND=noninteractive
+            $SUDO apt-get update
+            $SUDO apt-get install -y --no-install-recommends openjdk-21-jdk-headless
+          fi
+          echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)" >> "$GITHUB_ENV"
+
+      # Plain JVM module (providers, fallback chain, sync, text rules). --configure-on-demand skips the app
+      # module, so no Android SDK is needed. --no-daemon: leave no process behind on the persistent runner.
+      - name: Core unit tests
+        working-directory: android
+        env:
+          LANG: C.UTF-8
+        run: ./gradlew --no-daemon --max-workers=2 --configure-on-demand :core:test

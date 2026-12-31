@@ -2,17 +2,17 @@ name: ci-guards
 
 # Cheap Linux-only guards for the CI configuration itself. Runs only when workflow files
 # change, so it costs seconds on the self-hosted PC runner and never triggers a deploy.
+# No pull_request trigger, for the reason given in pr-ci.yml.
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/**"
-      - "scripts/ci/**"
   push:
     branches-ignore: [release]
     paths:
       - ".github/workflows/**"
       - "scripts/ci/**"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   no-macos-runners:
