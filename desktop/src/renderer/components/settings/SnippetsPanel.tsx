@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactElement } from 'react'
 import { normalizeSnippetPhrase } from '../../../shared/snippets'
 import type { Theme } from '../../theme'
-import { SectionHeader } from './SettingsForm'
+import { SectionHeader } from './controls'
 
 /*
  * Snippets panel (Wispr-Flow parity). A snippet = spoken trigger phrase ->

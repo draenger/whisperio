@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, type CSSProperties, type ReactElement
 import type { Theme } from '../../theme'
 import { OnDeviceBadge } from './CleanupPanel'
 import { runsOnDevice } from '../../../shared/onDevice'
-import { SectionHeader } from './SettingsForm'
+import { SectionHeader } from './controls'
 import { providerName } from '../../providerNames'
 
 /*

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
-import { ToggleRow, SectionHeader } from './SettingsForm'
+import { ToggleRow, SectionHeader } from './controls'
 
 /*
  * Context-aware tone panel (v1.5 Work Item B).

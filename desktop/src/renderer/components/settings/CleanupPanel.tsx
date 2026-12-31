@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
-import { ToggleRow, Segmented, SectionHeader } from './SettingsForm'
+import { ToggleRow, Segmented, SectionHeader } from './controls'
 import { ModelPicker } from './ModelPicker'
 import { ApiKeyField } from './ApiKeyField'
 import { isOnDeviceBaseUrl, isPrivateBaseUrl } from '../../../shared/onDevice'

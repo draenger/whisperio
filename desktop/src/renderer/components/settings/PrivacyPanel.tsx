@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
-import { SectionHeader, ToggleRow } from './SettingsForm'
+import { SectionHeader, ToggleRow } from './controls'
 import {
   derivePrivacyView,
   planToggle,
