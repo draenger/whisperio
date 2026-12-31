@@ -30,7 +30,7 @@
 
 ## Co robi
 
-- **Dyktuje do dowolnego programu.** Jeden skrót zaczyna i kończy nagrywanie, a tekst wkleja się tam, gdzie masz kursor (na Windows: do okna, w którym zaczęto mówić). Drugi skrót może też nacisnąć Enter.
+- **Dyktuje do dowolnego programu.** Jeden skrót zaczyna i kończy nagrywanie, a tekst wkleja się tam, gdzie masz kursor (na Windows, jeśli chcesz, do okna, w którym zaczęto mówić). Drugi skrót może też nacisnąć Enter.
 - **Pozwala wybrać, kto przetwarza Twój głos.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate albo własny serwer zgodny z OpenAI. Ustawiasz kolejność: gdy jeden zawiedzie, aplikacja próbuje następnego.
 - **Działa bez internetu** z modelem lokalnym. Na Windows aplikacja sama pobiera i uruchamia whisper.cpp, a na macOS i Linux wskazujesz serwer, który masz włączony.
 - **Poprawia tekst, gdy o to poprosisz.** Model AI może wygładzić transkrypcję albo przerobić zaznaczony tekst na polecenie głosowe. Gdy się nie uda, zostaje surowa transkrypcja.

@@ -30,7 +30,7 @@
 
 ## What it does
 
-- **Dictates into any app.** One global hotkey starts and stops recording; the text is pasted where your cursor is (on Windows, into the window you started in). A second hotkey can also press Enter.
+- **Dictates into any app.** One global hotkey starts and stops recording; the text is pasted where your cursor is (on Windows also into the window you started in, if you like). A second hotkey can also press Enter.
 - **Lets you choose who hears you.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate, or any OpenAI-compatible server of your own. Put them in order: if one fails, the next one is tried.
 - **Works offline** with a local model. On Windows the app downloads and runs whisper.cpp for you; on macOS and Linux you point it at a server you started.
 - **Tidies text when you ask.** An AI model can clean up a transcript, or rewrite selected text by voice. If that fails, you still get the raw transcript.

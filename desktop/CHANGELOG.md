@@ -15,9 +15,11 @@
 - Updated build tools with known vulnerabilities.
 
 ### New
-- Windows: the text goes to the window you started in, even if you go to another one while you speak. If that window is
-  closed or cannot be reached, nothing is pasted, the text stays on the clipboard and the app says so. You can switch
-  this off in Settings, General. Text is never pasted into a password field that Windows reports as one.
+- Windows: the text can go to the window you started in, even if you go to another one while you speak. If that window
+  is closed or cannot be reached, nothing is pasted, the text stays on the clipboard and the app says so. On for new
+  users; if you update, turn it on in Settings, General.
+- Windows: text is not pasted into a password field, where the system tells which one it is. Browsers, and programs built
+  like them, are not asked, because the question itself would slow them down.
 - Windows: "Always press Enter after pasting", off by default.
 - The recording bar shows the name of the microphone in use, and the keys that finish and cancel.
 - The first start opens the settings with three short steps, and the status says "Needs setup" until a

@@ -150,6 +150,11 @@ export function GeneralTab({
               onChange={setLockTargetWindow}
               theme={theme}
             />
+            {!lockTargetWindow && (
+              <div style={{ fontSize: '12px', color: theme.text, padding: '0 0 10px' }}>
+                Tip: turn this on, and your text never lands in the wrong window.
+              </div>
+            )}
             <ToggleRow
               label="Always press Enter after pasting"
               description="Warning: in a chat this sends the message before you can read it, and in a terminal it runs the text. Works for your dictation hotkey, and only in the window where you started."

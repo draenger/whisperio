@@ -177,7 +177,7 @@ export interface AppSettings {
   // Opt-in: after auto-paste, put the user's previous clipboard back (only if
   // the clipboard still holds the dictated text). See dictation/clipboardRestore.ts.
   restoreClipboard: boolean
-  /** Windows: paste into the window the dictation started in, or nowhere. */
+  /** Windows: paste into the window the dictation started in, or nowhere. On for new users only (loadSettings). */
   lockTargetWindow: boolean
   /** Windows: press Enter after every dictation that was pasted into the window it started in. */
   dictateAlwaysSends: boolean
@@ -576,7 +576,8 @@ export function loadSettings(): AppSettings {
   }
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
-  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, ...migrated }
+  // Who already uses the app keeps what it did before: an update must not change where the text goes.
+  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, ...migrated }
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)

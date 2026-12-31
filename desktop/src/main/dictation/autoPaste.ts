@@ -122,9 +122,9 @@ export function captureTargetWindow(): PasteTarget | null {
 
 function staysInStartWindow(): boolean {
   try {
-    return loadSettings().lockTargetWindow !== false
+    return loadSettings().lockTargetWindow === true
   } catch {
-    return true
+    return false
   }
 }
 

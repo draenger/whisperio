@@ -118,6 +118,14 @@ describe('settingsManager', () => {
   })
 
   describe('loadSettings', () => {
+    it.each([[{ theme: 'dark' }, false], [{ lockTargetWindow: true }, true], [{ lockTargetWindow: false }, false]])(
+      'an update does not change where the text goes: %j', async (file, lock) => {
+        mockExistsSync.mockReturnValue(true)
+        mockReadFileSync.mockReturnValue(JSON.stringify(file))
+        const { loadSettings } = await import('../src/main/settingsManager')
+        expect(loadSettings().lockTargetWindow).toBe(lock)
+      })
+
     it('returns defaults when file does not exist', () => {
       mockExistsSync.mockReturnValue(false)
       const result = loadSettings()
@@ -128,7 +136,7 @@ describe('settingsManager', () => {
       mockExistsSync.mockReturnValue(true)
       mockReadFileSync.mockReturnValue(JSON.stringify({ openaiApiKey: 'sk-test' }))
       const result = loadSettings()
-      expect(result).toEqual({ ...DEFAULT_SETTINGS, commandHotkey: 'Ctrl+Shift+C', openaiApiKey: 'sk-test' })
+      expect(result).toEqual({ ...DEFAULT_SETTINGS, commandHotkey: 'Ctrl+Shift+C', lockTargetWindow: false, openaiApiKey: 'sk-test' })
     })
 
     it('returns defaults on broken JSON', () => {
@@ -149,6 +157,7 @@ describe('settingsManager', () => {
       expect(result).toEqual({
         ...DEFAULT_SETTINGS,
         commandHotkey: 'Ctrl+Shift+C',
+        lockTargetWindow: false,
         openaiApiKey: 'sk-old',
         transcriptionPrompt: 'New prompt'
       })

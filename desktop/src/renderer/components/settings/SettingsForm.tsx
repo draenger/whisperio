@@ -261,7 +261,7 @@ export function SettingsForm(): ReactElement {
       setSilenceGateThresholdDbfs(settings.silenceGateThresholdDbfs ?? -50)
       setTrimSilence(settings.trimSilence ?? false)
       setRestoreClipboard(settings.restoreClipboard ?? false)
-      setLockTargetWindow(settings.lockTargetWindow ?? true)
+      setLockTargetWindow(settings.lockTargetWindow ?? false)
       setDictateAlwaysSends(settings.dictateAlwaysSends ?? false)
       setClipboardRestoreDelayMs(settings.clipboardRestoreDelayMs ?? 700)
       setOutputRecordingHotkey(settings.outputRecordingHotkey ?? '')

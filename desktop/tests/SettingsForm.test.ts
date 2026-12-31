@@ -536,6 +536,13 @@ describe('GeneralTab: where the text goes', () => {
     fireEvent.click(always)
     expect(setDictateAlwaysSends).toHaveBeenCalledWith(true)
   })
+  it('recommends the window setting while it is off', () => {
+    show('Win32')
+    expect(screen.queryByText(/Tip: turn this on/)).toBeNull()
+    cleanup()
+    show('Win32', { lockTargetWindow: false })
+    expect(screen.getByText(/Tip: turn this on/)).toBeTruthy()
+  })
   it.each(['MacIntel', 'Linux x86_64'])('%s: not offered, because they would do nothing', (platform) => {
     show(platform)
     expect(screen.queryByText(/Paste into the window/)).toBeNull()

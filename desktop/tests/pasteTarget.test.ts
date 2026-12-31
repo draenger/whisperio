@@ -50,7 +50,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   Object.defineProperty(process, 'platform', { value: 'linux', configurable: true }) // its keystroke can be faked
-  Object.assign(h, { windows: new Map([[EDITOR, 10], [CHAT, 20], [OVERLAY, 5]]), front: EDITOR, refuses: false, passwords: new Set(), during: null, keys: [], notes: [], clipboard: 'BEFORE', settings: {} })
+  Object.assign(h, { windows: new Map([[EDITOR, 10], [CHAT, 20], [OVERLAY, 5]]), front: EDITOR, refuses: false, passwords: new Set(), during: null, keys: [], notes: [], clipboard: 'BEFORE', settings: { lockTargetWindow: true } })
   vi.resetModules()
   m = await import('../src/main/dictation/autoPaste')
 })
@@ -89,7 +89,7 @@ describe('nothing is pasted anywhere, the text stays on the clipboard, and the u
   }
 
   it.each([[true], [false]])('the window was closed (restore the clipboard: %s)', async (restoreClipboard) => {
-    h.settings = { restoreClipboard, clipboardRestoreDelayMs: 300 }
+    h.settings = { lockTargetWindow: true, restoreClipboard, clipboardRestoreDelayMs: 300 }
     const target = m.captureTargetWindow()
     h.windows.delete(EDITOR)
     h.front = CHAT
@@ -190,4 +190,22 @@ it('no window title is read, and nothing about the window is logged', async () =
   expect(src).not.toMatch(/GetWindowText|WM_GETTEXT|get_CurrentName/)
   await paste(m.captureTargetWindow())
   expect(JSON.stringify([...vi.mocked(console.log).mock.calls, ...vi.mocked(console.warn).mock.calls])).not.toMatch(/hwnd|pid/)
+})
+
+describe('how a password field is recognised', () => {
+  const PASSWORD = 0x20
+  it.each([
+    ['a classic password box', 'Edit', PASSWORD, [], 'yes'],
+    ['a classic text box', 'Edit', 0, [], 'no'],
+    ['a password box of a .NET program', 'WindowsForms10.EDIT.app.0.141b42a_r9_ad1', PASSWORD, [], 'yes'],
+    ['the same style bit on something else means nothing', 'Button', PASSWORD, ['Program'], 'ask'],
+    ['a modern program', '', 0, ['ApplicationFrameWindow'], 'ask'],
+    // One question makes these keep an accessibility tree up to date until they are closed.
+    ['Chrome, Edge and programs built on them', 'Chrome_WidgetWin_1', 0, ['Chrome_WidgetWin_1'], 'no'],
+    ['a program with a web page inside', 'HwndWrapper', 0, ['HwndWrapper', 'Chrome_WidgetWin_0'], 'no'],
+    ['Firefox', '', 0, ['MozillaWindowClass'], 'no']
+  ])('%s', async (_name, focusClass, style, classes, expected) => {
+    const { passwordByWindow } = await vi.importActual<typeof import('../src/main/dictation/nativeWindows')>('../src/main/dictation/nativeWindows')
+    expect(passwordByWindow(focusClass, style, classes)).toBe(expected)
+  })
 })

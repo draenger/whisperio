@@ -10,7 +10,7 @@ export interface NativeWindows {
   pidOf(hwnd: number): number
   /** Bring the window to the front. True only if it now is there. */
   focus(hwnd: number): boolean
-  /** True when the system says that the cursor in this window is in a password field. No answer counts as no. */
+  /** True when the system says that the cursor in this window is in a password field. No answer counts as no; browsers are not asked. */
   isPasswordField(hwnd: number): Promise<boolean>
 }
 
@@ -88,23 +88,39 @@ function load(): NativeWindows {
   }
 }
 
-/** UI Automation knows password fields in browsers and modern programs too; a classic edit box answers by itself. */
+const ES_PASSWORD = 0x20
+
+/**
+ * What the windows alone tell. A classic edit box answers by its style. Browsers, and programs with a web page
+ * inside, must not be asked at all: one UI Automation question makes them keep an accessibility tree until they are
+ * closed (measured in Chrome on a busy page: 8 % of a core before, 48 % after), and the first answer was wrong anyway.
+ * `classes` = the window and everything in it.
+ */
+export function passwordByWindow(focusClass: string, focusStyle: number, classes: string[]): 'yes' | 'no' | 'ask' {
+  if (/edit/i.test(focusClass)) return (focusStyle & ES_PASSWORD) !== 0 ? 'yes' : 'no'
+  return [focusClass, ...classes].some((c) => /^(Chrome_|Mozilla)/.test(c)) ? 'no' : 'ask'
+}
+
+/** Asks the windows first, and UI Automation only when they do not tell. One question per paste. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function passwordCheck(koffi: any, user32: any, threadOf: any): (hwnd: number) => Promise<boolean> {
   const GetGUIThreadInfo = user32.func('int __stdcall GetGUIThreadInfo(uint32_t idThread, _Inout_ uint8_t *info)')
   const GetClassNameW = user32.func('int __stdcall GetClassNameW(intptr_t hWnd, _Out_ uint8_t *name, int max)')
   const GetWindowLongW = user32.func('int32_t __stdcall GetWindowLongW(intptr_t hWnd, int nIndex)')
   const GWL_STYLE = -16
-  const ES_PASSWORD = 0x20
-  const isClassicPassword = (hwnd: number): boolean => {
+  const EnumChild = koffi.proto('int __stdcall WhisperioEnumChild(intptr_t hWnd, intptr_t param)')
+  const EnumChildWindows = user32.func('__stdcall', 'EnumChildWindows', 'int', ['intptr_t', koffi.pointer(EnumChild), 'intptr_t'])
+  const classOf = (hwnd: number): string => {
+    const name = Buffer.alloc(512)
+    return name.toString('utf16le', 0, GetClassNameW(hwnd, name, 256) * 2)
+  }
+  const byWindow = (hwnd: number): 'yes' | 'no' | 'ask' => {
     const info = Buffer.alloc(72) // GUITHREADINFO
     info.writeUInt32LE(72, 0)
-    if (!GetGUIThreadInfo(threadOf(hwnd, [0]), info)) return false
-    const field = Number(info.readBigInt64LE(16)) // hwndFocus
-    if (!field) return false
-    const name = Buffer.alloc(512)
-    const length = GetClassNameW(field, name, 256)
-    return /edit/i.test(name.toString('utf16le', 0, length * 2)) && (GetWindowLongW(field, GWL_STYLE) & ES_PASSWORD) !== 0
+    const field = GetGUIThreadInfo(threadOf(hwnd, [0]), info) ? Number(info.readBigInt64LE(16)) : 0 // hwndFocus
+    const classes = [classOf(hwnd)]
+    EnumChildWindows(hwnd, (child: number | bigint) => { classes.push(classOf(Number(child))); return 1 }, 0)
+    return passwordByWindow(field ? classOf(field) : '', field ? GetWindowLongW(field, GWL_STYLE) : 0, classes)
   }
 
   const ole32 = koffi.load('ole32.dll')
@@ -147,7 +163,8 @@ function passwordCheck(koffi: any, user32: any, threadOf: any): (hwnd: number) =
 
   let asking = false
   return async (hwnd) => {
-    if (isClassicPassword(hwnd)) return true
+    const known = byWindow(hwnd)
+    if (known !== 'ask') return known === 'yes'
     if (asking) return false // an earlier question still waits for a program that hangs
     asking = true
     const answer = ask()
