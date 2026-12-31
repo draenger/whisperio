@@ -17,8 +17,8 @@ export function KeyStorageHint({ s }: { s: { hint: CSSProperties } }): ReactElem
     api?.linuxKeyringWarning?.().then(setKeyringWarning).catch(() => setKeyringWarning(null))
     return api?.onSecureStorageWarning?.(setWarning)
   }, [])
-  if (keyringWarning) return <span style={{ ...s.hint, color: '#e5484d' }}>{keyringWarning}</span>
-  if (warning) return <span style={{ ...s.hint, color: '#e5484d' }}>{warning}</span>
+  if (keyringWarning) return <span style={{ ...s.hint, color: 'var(--wsp-danger)' }}>{keyringWarning}</span>
+  if (warning) return <span style={{ ...s.hint, color: 'var(--wsp-danger)' }}>{warning}</span>
   if (available === null) return null
   return (
     <span style={s.hint}>

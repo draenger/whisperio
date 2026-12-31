@@ -124,7 +124,7 @@ export function ModelPicker({ aiProvider, aiModel, setAiModel, onDevice, s, them
             fontWeight: 600,
             color: theme.accent,
             cursor: 'pointer',
-            fontFamily: 'IBM Plex Sans, sans-serif'
+            fontFamily: 'var(--wsp-font-sans)'
           }}
         >
           Choose from list

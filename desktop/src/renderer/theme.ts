@@ -38,11 +38,11 @@ interface AccentPalette {
 
 export const ACCENTS: Record<AccentColor, AccentPalette> = {
   graphite: { base: '#94a3b8', light: '#cbd5e1', deep: '#475569', ink: '#0b0e16', rgb: '148,163,184' },
-  blue: { base: '#4a8cf7', light: '#6ea9fb', deep: '#2f7df0', ink: '#ffffff', rgb: '74,140,247' },
-  // Rezme teal — the redesign default. dark: accent #1cc8b4 / light #5ee0d0 ; light: accent #0f8478 / light #1cc8b4
+  blue: { base: '#4a8cf7', light: '#6ea9fb', deep: '#2563eb', ink: '#051226', rgb: '74,140,247' },
+  // Rezme teal — the redesign default. dark: accent #1cc8b4 / light #5ee0d0 ; light: accent #0f8478 / text #0b6b61
   // Original teal (pre-Rezme): { base: '#2dd4bf', light: '#5eead4', deep: '#0d9488', ink: '#04241f', rgb: '45,212,191' }
   teal: { base: '#1cc8b4', light: '#5ee0d0', deep: '#0f8478', ink: '#02110f', rgb: '28,200,180' },
-  emerald: { base: '#34d399', light: '#6ee7b7', deep: '#059669', ink: '#04231a', rgb: '52,211,153' },
+  emerald: { base: '#34d399', light: '#6ee7b7', deep: '#047857', ink: '#04231a', rgb: '52,211,153' },
   amber: { base: '#f59e0b', light: '#fbbf24', deep: '#b45309', ink: '#241600', rgb: '245,158,11' }
 }
 

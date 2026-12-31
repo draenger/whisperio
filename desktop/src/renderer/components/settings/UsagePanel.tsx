@@ -136,7 +136,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
               fontWeight: 500,
               color: theme.textSecondary,
               cursor: resetting ? 'default' : 'pointer',
-              fontFamily: 'IBM Plex Sans, sans-serif',
+              fontFamily: 'var(--wsp-font-sans)',
               opacity: resetting ? 0.6 : 1,
               transition: 'border-color 0.15s, color 0.15s'
             }}

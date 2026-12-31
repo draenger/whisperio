@@ -581,7 +581,7 @@ export function RecordingsView(): ReactElement {
               alignItems: 'center',
               gap: 7,
               padding: '6px 12px',
-              color: isCapturing ? '#ffffff' : theme.text,
+              color: isCapturing ? theme.bg : theme.text,
               background: isCapturing ? theme.danger : theme.bgSecondary,
               borderColor: isCapturing ? theme.danger : theme.border,
               opacity: !conversationAvailable && !isCapturing ? 0.5 : 1,
@@ -593,7 +593,7 @@ export function RecordingsView(): ReactElement {
                 width: 9,
                 height: 9,
                 borderRadius: isCapturing ? 2 : 999,
-                background: isCapturing ? '#ffffff' : theme.danger
+                background: isCapturing ? theme.bg : theme.danger
               }}
             />
             {captureBusy
@@ -626,7 +626,7 @@ export function RecordingsView(): ReactElement {
               onClick={handleDeleteAll}
               style={{
                 ...s.toolbarButton,
-                color: deleteAllConfirm ? '#ffffff' : theme.danger,
+                color: deleteAllConfirm ? theme.bg : theme.danger,
                 background: deleteAllConfirm ? theme.danger : theme.bgSecondary,
                 borderColor: deleteAllConfirm ? theme.danger : theme.border
               }}
@@ -819,7 +819,7 @@ export function RecordingsView(): ReactElement {
                             ...s.toolbarButton,
                             padding: '4px 10px',
                             fontSize: '11px',
-                            color: dayConfirming ? '#ffffff' : theme.danger,
+                            color: dayConfirming ? theme.bg : theme.danger,
                             background: dayConfirming ? theme.danger : theme.bgSecondary,
                             borderColor: dayConfirming ? theme.danger : theme.border
                           }}
@@ -1087,7 +1087,7 @@ function ConversationSegments({ theme, rec }: { theme: Theme; rec: RecordingEntr
                   borderRadius: 999,
                   padding: '3px 10px',
                   cursor: 'pointer',
-                  fontFamily: 'IBM Plex Sans, sans-serif'
+                  fontFamily: 'var(--wsp-font-sans)'
                 }}
                 data-testid={`speaker-chip-${seg.speaker}`}
               >
@@ -1203,7 +1203,7 @@ function RecordingDetail({
     fontWeight: 500,
     color: theme.textSecondary,
     cursor: 'pointer',
-    fontFamily: 'IBM Plex Sans, sans-serif',
+    fontFamily: 'var(--wsp-font-sans)',
     transition: 'border-color .15s, color .15s, background .15s'
   }
   const meta: Array<[string, string]> = [
@@ -1225,7 +1225,7 @@ function RecordingDetail({
           border: 'none',
           cursor: 'pointer',
           color: theme.textSecondary,
-          fontFamily: 'IBM Plex Sans, sans-serif',
+          fontFamily: 'var(--wsp-font-sans)',
           fontSize: 13,
           fontWeight: 500,
           padding: 0,
@@ -1309,7 +1309,7 @@ function RecordingDetail({
               />
             ))}
           </div>
-          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: theme.textMuted, flexShrink: 0 }}>
+          <span style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: 12, color: theme.textMuted, flexShrink: 0 }}>
             {formatClock(current)} / {formatDuration(rec.duration)}
           </span>
           {audioUrl && (
@@ -1327,7 +1327,7 @@ function RecordingDetail({
         </div>
       )}
 
-      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: theme.textMuted, margin: failed ? '24px 0 10px' : '6px 0 10px' }}>
+      <div style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: theme.textMuted, margin: failed ? '24px 0 10px' : '6px 0 10px' }}>
         {rec.segments && rec.segments.length > 0 ? 'What They Said' : 'Transcription'}
       </div>
       {!failed && rec.segments && rec.segments.length > 0 ? (
@@ -1402,7 +1402,7 @@ function RecordingDetail({
           data-testid="cleanup-result"
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: theme.textMuted }}>
+            <span style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: theme.textMuted }}>
               {cleanupBusy ? 'Cleaning up…' : cleanupResult ? `Cleaned (${cleanupResult.cleanedWith})` : 'Clean up'}
             </span>
             {cleanupResult && cleanupResult.ok && (
@@ -1654,7 +1654,7 @@ function makeStyles(theme: Theme) {
       fontWeight: 500,
       color: theme.textSecondary,
       cursor: 'pointer',
-      fontFamily: 'IBM Plex Sans, sans-serif',
+      fontFamily: 'var(--wsp-font-sans)',
       display: 'flex',
       alignItems: 'center',
       gap: '6px',
@@ -1668,7 +1668,7 @@ function makeStyles(theme: Theme) {
       padding: '6px 2px 2px'
     } as React.CSSProperties,
     dayHeaderDate: {
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '11px',
       fontWeight: 600,
       letterSpacing: '.04em',
@@ -1718,7 +1718,7 @@ function makeStyles(theme: Theme) {
       gap: '10px'
     },
     recordingDate: {
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '12px',
       fontWeight: 500,
       color: theme.text
@@ -1780,7 +1780,7 @@ function makeStyles(theme: Theme) {
       marginBottom: '16px'
     },
     detailKicker: {
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '10px',
       letterSpacing: '0.18em',
       textTransform: 'uppercase' as const,
@@ -1788,7 +1788,7 @@ function makeStyles(theme: Theme) {
       marginBottom: '4px'
     },
     detailTitle: {
-      fontFamily: "'Space Grotesk', sans-serif",
+      fontFamily: 'var(--wsp-font-display)',
       fontSize: '18px',
       fontWeight: 600,
       color: theme.text,
@@ -1809,7 +1809,7 @@ function makeStyles(theme: Theme) {
       gap: '4px'
     },
     detailMetaKey: {
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '10px',
       letterSpacing: '.14em',
       textTransform: 'uppercase' as const,

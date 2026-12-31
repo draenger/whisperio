@@ -154,7 +154,7 @@ function makeStyles(theme: Theme): Record<string, CSSProperties> {
       outline: 'none',
       color: theme.text,
       fontSize: '13px',
-      fontFamily: 'IBM Plex Sans, sans-serif'
+      fontFamily: 'var(--wsp-font-sans)'
     },
     clear: {
       background: 'transparent',

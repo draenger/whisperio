@@ -148,7 +148,7 @@ function makeStyles(theme: Theme): Record<string, CSSProperties> {
       flexWrap: 'wrap'
     },
     date: {
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '11px',
       fontWeight: 600,
       letterSpacing: '.04em',

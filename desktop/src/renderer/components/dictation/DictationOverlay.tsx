@@ -385,7 +385,7 @@ const styles: Record<string, React.CSSProperties> = {
   tooltipText: {
     color: 'rgba(255, 255, 255, 0.7)',
     fontSize: '11px',
-    fontFamily: "'IBM Plex Sans', sans-serif",
+    fontFamily: 'var(--wsp-font-sans)',
     fontWeight: 400,
     letterSpacing: '0.02em',
     whiteSpace: 'nowrap'
@@ -410,26 +410,26 @@ const styles: Record<string, React.CSSProperties> = {
   text: {
     color: 'rgba(255, 255, 255, 0.9)',
     fontSize: '13px',
-    fontFamily: "'IBM Plex Sans', sans-serif",
+    fontFamily: 'var(--wsp-font-sans)',
     fontWeight: 500,
     letterSpacing: '0.02em'
   },
   timer: {
     color: 'rgba(255, 255, 255, 0.6)',
     fontSize: '11.5px',
-    fontFamily: "'JetBrains Mono', monospace"
+    fontFamily: 'var(--wsp-font-mono)'
   },
   armedHotkey: {
     fontSize: '12px',
     fontWeight: 500,
     color: 'rgba(255, 255, 255, 0.6)',
-    fontFamily: "'IBM Plex Sans', sans-serif"
+    fontFamily: 'var(--wsp-font-sans)'
   },
   onDeviceBadge: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '5px',
-    fontFamily: "'JetBrains Mono', monospace",
+    fontFamily: 'var(--wsp-font-mono)',
     fontSize: '10px',
     fontWeight: 600,
     letterSpacing: '0.06em',
@@ -443,7 +443,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '5px',
-    fontFamily: "'JetBrains Mono', monospace",
+    fontFamily: 'var(--wsp-font-mono)',
     fontSize: '10px',
     fontWeight: 700,
     letterSpacing: '0.1em',
@@ -465,7 +465,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#04231a' // dark ink on the green check — no --wsp token (REPORT)
   },
   doneWordCount: {
-    fontFamily: "'JetBrains Mono', monospace",
+    fontFamily: 'var(--wsp-font-mono)',
     fontSize: '11px',
     color: 'rgba(255, 255, 255, 0.5)'
   },
@@ -508,6 +508,9 @@ styleEl.textContent = `
   @keyframes wzpulse {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.5; transform: scale(0.85); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
   }
   @keyframes wzprog {
     0% { left: -26px; }

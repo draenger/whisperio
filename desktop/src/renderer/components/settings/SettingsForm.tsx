@@ -80,8 +80,8 @@ function UpdateBanner({ state, theme }: { state: UpdaterState | null; theme: The
           disabled={installing}
           style={{
             background: accent, border: 'none', borderRadius: '10px', padding: '8px 16px',
-            fontSize: '12px', fontWeight: 600, color: '#fff', cursor: installing ? 'default' : 'pointer',
-            fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0, opacity: installing ? 0.6 : 1
+            fontSize: '12px', fontWeight: 600, color: theme.accentInk, cursor: installing ? 'default' : 'pointer',
+            fontFamily: 'var(--wsp-font-sans)', flexShrink: 0, opacity: installing ? 0.6 : 1
           }}
         >{installing ? 'Restarting…' : 'Restart now'}</button>
       )}
@@ -90,8 +90,8 @@ function UpdateBanner({ state, theme }: { state: UpdaterState | null; theme: The
           onClick={() => window.api.updater.openReleases()}
           style={{
             background: accent, border: 'none', borderRadius: '10px', padding: '8px 16px',
-            fontSize: '12px', fontWeight: 600, color: '#fff', cursor: 'pointer',
-            fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0
+            fontSize: '12px', fontWeight: 600, color: theme.accentInk, cursor: 'pointer',
+            fontFamily: 'var(--wsp-font-sans)', flexShrink: 0
           }}
         >Open Releases</button>
       )}
@@ -220,8 +220,8 @@ interface MediaDeviceOption {
 function MicroLabel({ children, theme }: { children: ReactNode; theme: Theme }): ReactElement {
   return (
     <span style={{
-      fontFamily: "'JetBrains Mono', monospace",
-      fontSize: '9px',
+      fontFamily: 'var(--wsp-font-mono)',
+      fontSize: '10px',
       fontWeight: 600,
       letterSpacing: '0.16em',
       textTransform: 'uppercase',
@@ -234,7 +234,7 @@ function MicroLabel({ children, theme }: { children: ReactNode; theme: Theme }):
 function Keycap({ children, theme }: { children: ReactNode; theme: Theme }): ReactElement {
   return (
     <span style={{
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '10px',
       fontWeight: 600,
       lineHeight: 1,
@@ -413,8 +413,8 @@ function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s: Return
               onClick={() => window.api.updater.openReleases()}
               style={{
                 background: theme.accent, border: 'none', borderRadius: '8px', padding: '8px 18px',
-                fontSize: '13px', fontWeight: 600, color: '#fff', cursor: 'pointer',
-                fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0
+                fontSize: '13px', fontWeight: 600, color: theme.accentInk, cursor: 'pointer',
+                fontFamily: 'var(--wsp-font-sans)', flexShrink: 0
               }}
             >Open Releases</button>
           ) : ready ? (
@@ -423,8 +423,8 @@ function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s: Return
               disabled={installing}
               style={{
                 background: theme.accent, border: 'none', borderRadius: '8px', padding: '8px 18px',
-                fontSize: '13px', fontWeight: 600, color: '#fff', cursor: installing ? 'default' : 'pointer',
-                fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0, opacity: installing ? 0.6 : 1
+                fontSize: '13px', fontWeight: 600, color: theme.accentInk, cursor: installing ? 'default' : 'pointer',
+                fontFamily: 'var(--wsp-font-sans)', flexShrink: 0, opacity: installing ? 0.6 : 1
               }}
             >{installing ? 'Restarting…' : 'Restart now'}</button>
           ) : (
@@ -436,7 +436,7 @@ function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s: Return
                 padding: '8px 18px', fontSize: '13px', fontWeight: 500,
                 color: checking || downloading ? theme.textMuted : theme.accent,
                 cursor: checking || downloading ? 'default' : 'pointer',
-                fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0,
+                fontFamily: 'var(--wsp-font-sans)', flexShrink: 0,
                 opacity: checking || downloading ? 0.6 : 1
               }}
             >Check now</button>
@@ -894,8 +894,8 @@ export function SettingsForm(): ReactElement {
             <div key={group.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
               <div style={{
                 padding: '8px 10px 4px',
-                fontFamily: "'JetBrains Mono', monospace",
-                fontSize: '9px',
+                fontFamily: 'var(--wsp-font-mono)',
+                fontSize: '10px',
                 fontWeight: 600,
                 letterSpacing: '0.18em',
                 textTransform: 'uppercase',
@@ -1220,7 +1220,7 @@ export function Segmented<T extends string>({
               display: 'flex',
               alignItems: 'center',
               gap: 7,
-              fontFamily: 'IBM Plex Sans, sans-serif',
+              fontFamily: 'var(--wsp-font-sans)',
               fontSize: 12.5,
               fontWeight: 600,
               cursor: 'pointer',
@@ -1492,16 +1492,16 @@ export function SelfhostedSettings({
       {/* Mode toggle */}
       <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
         <button aria-pressed={mode === 'managed'} onClick={() => setMode('managed')} style={{
-          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'IBM Plex Sans, sans-serif',
+          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
           background: mode === 'managed' ? theme.accent : theme.bgTertiary,
-          color: mode === 'managed' ? '#fff' : theme.textMuted,
+          color: mode === 'managed' ? theme.accentInk : theme.textMuted,
           border: `1px solid ${mode === 'managed' ? theme.accent : theme.border}`,
           borderRadius: '5px 0 0 5px', cursor: 'pointer'
         }}>Whisperio Server</button>
         <button aria-pressed={mode === 'manual'} onClick={() => setMode('manual')} style={{
-          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'IBM Plex Sans, sans-serif',
+          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
           background: mode === 'manual' ? theme.accent : theme.bgTertiary,
-          color: mode === 'manual' ? '#fff' : theme.textMuted,
+          color: mode === 'manual' ? theme.accentInk : theme.textMuted,
           border: `1px solid ${mode === 'manual' ? theme.accent : theme.border}`,
           borderRadius: '0 5px 5px 0', cursor: 'pointer'
         }}>Custom Server</button>
@@ -1546,7 +1546,7 @@ export function SelfhostedSettings({
               </div>
               {serverStatus.status === 'running' ? (
                 <button onClick={async () => { await window.api.server.stop(); refresh() }}
-                  style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.danger, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif' }}>Stop</button>
+                  style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.danger, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)' }}>Stop</button>
               ) : (
                 <select aria-label="Start the local server with a model" disabled={serverStarting || downloaded.length === 0}
                   onChange={async (e) => {
@@ -1604,7 +1604,7 @@ export function SelfhostedSettings({
                   </div>
                   {isDown ? (
                     <button aria-label={`Remove ${model.name}`} onClick={async () => { await window.api.models.delete(model.id); refresh() }}
-                      style={{ background: 'transparent', border: 'none', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif', padding: '2px 6px' }}>Remove</button>
+                      style={{ background: 'transparent', border: 'none', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)', padding: '2px 6px' }}>Remove</button>
                   ) : isActive ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontSize: '10px', color: theme.accent }}>{progress}%</span>
@@ -1616,12 +1616,12 @@ export function SelfhostedSettings({
                           }
                           setDownloading((p) => { const n = { ...p }; delete n[model.id]; return n })
                         }}
-                        style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '2px 6px', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif' }}
+                        style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '2px 6px', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)' }}
                       >Cancel</button>
                     </div>
                   ) : (
                     <button aria-label={`Get ${model.name}`} onClick={() => { setDownloading((p) => ({ ...p, [model.id]: 0 })); window.api.models.download(model.id) }}
-                      style={{ background: theme.accent, border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: '#fff', cursor: 'pointer', fontWeight: 500, fontFamily: 'IBM Plex Sans, sans-serif' }}>Get</button>
+                      style={{ background: theme.accent, border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.accentInk, cursor: 'pointer', fontWeight: 500, fontFamily: 'var(--wsp-font-sans)' }}>Get</button>
                   )}
                 </div>
               )
@@ -1954,8 +1954,7 @@ function ProvidersTab({
                   borderStyle: 'solid',
                   borderWidth: '1px',
                   borderColor: enabled ? (primary ? tint(theme.accent, 31) : theme.inputBorder) : tint(theme.border, 19),
-                  opacity: enabled ? 1 : 0.45,
-                  transition: 'opacity 0.15s, background 0.15s'
+                  transition: 'background 0.15s'
                 }}>
                   {/* Rank */}
                   <div style={{
@@ -1966,16 +1965,16 @@ function ProvidersTab({
                     color: primary ? theme.accentInk : theme.textMuted,
                     flexShrink: 0
                   }}>
-                    {enabled ? idx + 1 : '-'}
+                    {enabled ? idx + 1 : ''}
                   </div>
 
                   {/* Name + desc */}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: theme.text }}>{provider.label}</span>
+                    <span style={{ fontSize: '13px', fontWeight: enabled ? 600 : 500, color: enabled ? theme.text : theme.textSecondary }}>{provider.label}</span>
                     <span style={{ fontSize: '11px', color: theme.textMuted, marginLeft: '8px' }}>{provider.desc}</span>
                     {primary && (
                       <span style={{
-                        fontFamily: "'JetBrains Mono', monospace", fontSize: '9px', fontWeight: 700,
+                        fontFamily: 'var(--wsp-font-mono)', fontSize: '10px', fontWeight: 700,
                         letterSpacing: '0.1em', textTransform: 'uppercase', color: theme.accentLight, marginLeft: '8px'
                       }}>Primary</span>
                     )}
@@ -1985,9 +1984,9 @@ function ProvidersTab({
                   {enabled && providerChain.length > 1 && (
                     <div style={{ display: 'flex', gap: '1px', flexShrink: 0 }}>
                       <button aria-label={`Move ${provider.label} up`} onClick={() => moveProvider(provider.id, -1)} disabled={idx === 0}
-                        style={{ background: 'transparent', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'IBM Plex Sans, sans-serif' }}>▲</button>
+                        style={{ background: 'transparent', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'var(--wsp-font-sans)' }}>▲</button>
                       <button aria-label={`Move ${provider.label} down`} onClick={() => moveProvider(provider.id, 1)} disabled={idx === providerChain.length - 1}
-                        style={{ background: 'transparent', border: 'none', cursor: idx === providerChain.length - 1 ? 'default' : 'pointer', color: idx === providerChain.length - 1 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'IBM Plex Sans, sans-serif' }}>▼</button>
+                        style={{ background: 'transparent', border: 'none', cursor: idx === providerChain.length - 1 ? 'default' : 'pointer', color: idx === providerChain.length - 1 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'var(--wsp-font-sans)' }}>▼</button>
                     </div>
                   )}
 
@@ -2012,7 +2011,7 @@ function ProvidersTab({
                       background: enabled ? theme.accent : theme.bgTertiary,
                       border: `1px solid ${enabled ? theme.accent : theme.border}`,
                       borderRadius: '5px', padding: '4px 9px', fontSize: '11px', fontWeight: 600, minWidth: '34px',
-                      color: enabled ? '#fff' : theme.textMuted, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0
+                      color: enabled ? theme.accentInk : theme.textMuted, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)', flexShrink: 0
                     }}>{enabled ? 'On' : 'Off'}</button>
                 </div>
 
@@ -2210,11 +2209,11 @@ function VocabularyEditor({
       background: opts.ghost ? 'transparent' : theme.inputBg,
       border: `1px solid ${opts.ghost ? tint(theme.border, 38) : theme.inputBorder}`,
       fontSize: '12px', color: opts.ghost ? theme.textMuted : theme.text,
-      fontFamily: 'IBM Plex Sans, sans-serif', opacity: opts.ghost ? 0.7 : 1
+      fontFamily: 'var(--wsp-font-sans)', opacity: opts.ghost ? 0.7 : 1
     }}>
       {opts.label}
       <button onClick={opts.onAction} title={opts.title} aria-label={opts.title}
-        style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: theme.textMuted, fontSize: '12px', lineHeight: 1, padding: '0 1px', fontFamily: 'IBM Plex Sans, sans-serif' }}>
+        style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: theme.textMuted, fontSize: '12px', lineHeight: 1, padding: '0 1px', fontFamily: 'var(--wsp-font-sans)' }}>
         {opts.symbol}
       </button>
     </span>
@@ -2234,7 +2233,7 @@ function VocabularyEditor({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '12px' }}>
             <div style={s.label}>Removed ({removedDefaults.length})</div>
             <button onClick={restoreAllDefaults}
-              style={{ background: 'transparent', border: `1px solid ${theme.inputBorder}`, borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 600, color: theme.accent, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif' }}>
+              style={{ background: 'transparent', border: `1px solid ${theme.inputBorder}`, borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 600, color: theme.accent, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)' }}>
               Restore defaults
             </button>
           </div>
@@ -2379,7 +2378,7 @@ function AudioTab({
               fontSize: '13px',
               color: theme.accent,
               cursor: 'pointer',
-              fontFamily: 'IBM Plex Sans, sans-serif',
+              fontFamily: 'var(--wsp-font-sans)',
               fontWeight: 500,
               marginTop: '4px',
               transition: 'border-color 0.2s, background 0.2s'
@@ -2410,7 +2409,7 @@ type HotkeyField = 'dictation' | 'send' | 'command' | 'output'
 function Keycaps({ combo, theme }: { combo: string; theme: Theme }): ReactElement {
   if (!combo) {
     return (
-      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', color: theme.textMuted }}>
+      <span style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: '12px', color: theme.textMuted }}>
         Not set
       </span>
     )
@@ -2467,7 +2466,7 @@ function HotkeyInput({
 
       {isRecording ? (
         <span style={{
-          fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', fontWeight: 600,
+          fontFamily: 'var(--wsp-font-mono)', fontSize: '12px', fontWeight: 600,
           color: theme.accent, whiteSpace: 'nowrap'
         }} role="status">
           {liveKeys || 'Press keys…'}
@@ -2488,7 +2487,7 @@ function HotkeyInput({
           fontWeight: 600,
           color: isRecording ? theme.accentInk : theme.textSecondary,
           cursor: 'pointer',
-          fontFamily: 'IBM Plex Sans, sans-serif',
+          fontFamily: 'var(--wsp-font-sans)',
           flexShrink: 0,
           transition: 'background 0.15s, color 0.15s, border-color 0.15s'
         }}
@@ -2514,7 +2513,7 @@ function HotkeyInput({
             cursor: 'pointer',
             color: theme.textMuted,
             fontSize: '15px',
-            fontFamily: 'IBM Plex Sans, sans-serif',
+            fontFamily: 'var(--wsp-font-sans)',
             flexShrink: 0,
             transition: 'color 0.15s, border-color 0.15s'
           }}
@@ -2974,14 +2973,14 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
   }, [flash])
 
   const btnPrimary: React.CSSProperties = {
-    background: theme.accent, color: '#fff', border: 'none', borderRadius: '8px',
+    background: theme.accent, color: theme.accentInk, border: 'none', borderRadius: '8px',
     padding: '9px 18px', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
-    fontFamily: 'IBM Plex Sans, sans-serif'
+    fontFamily: 'var(--wsp-font-sans)'
   }
   const btnGhost: React.CSSProperties = {
     background: 'transparent', color: theme.accent, border: `1px solid ${theme.border}`,
     borderRadius: '8px', padding: '9px 18px', fontSize: '13px', fontWeight: 500,
-    cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif'
+    cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)'
   }
 
   if (!status) {
@@ -3059,7 +3058,7 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
                 come back — Whisperio is waiting.
               </span>
               <div style={{
-                fontFamily: "'JetBrains Mono', monospace", fontSize: '26px', fontWeight: 700,
+                fontFamily: 'var(--wsp-font-mono)', fontSize: '26px', fontWeight: 700,
                 letterSpacing: '0.22em', color: theme.accent, padding: '10px 0'
               }}>{prompt.userCode}</div>
               <span style={{ fontSize: '11px', color: theme.textMuted }}>Waiting for authorization…</span>
@@ -3097,7 +3096,7 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
                     padding: '9px 11px', borderRadius: '8px', cursor: 'pointer',
                     background: r.fullName === status.repo ? tint(theme.accent, 9) : theme.inputBg,
                     border: `1px solid ${r.fullName === status.repo ? tint(theme.accent, 33) : theme.inputBorder}`,
-                    fontFamily: 'IBM Plex Sans, sans-serif'
+                    fontFamily: 'var(--wsp-font-sans)'
                   }}>
                   <span style={{ fontSize: '13px', fontWeight: 500, color: theme.text, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.fullName}</span>
                   <span style={{
@@ -3120,7 +3119,7 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
           <SectionHeader title="Secret store" s={s} theme={theme} />
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
             <span style={s.hint}>Store repo:</span>
-            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', color: theme.text }}>{status.repo}</span>
+            <span style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: '12px', color: theme.text }}>{status.repo}</span>
             <span style={{ fontSize: '11px', color: theme.textMuted }}>({status.branch || 'default'})</span>
             <button onClick={() => { setPicking(true); if (!repos) loadRepos() }} style={{ ...btnGhost, padding: '4px 10px', fontSize: '11px' }}>Change</button>
           </div>
@@ -3172,7 +3171,7 @@ function makeStyles(theme: Theme) {
       background: theme.bgSecondary
     } as React.CSSProperties,
     sidebarLabel: {
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '10px',
       letterSpacing: '0.18em',
       textTransform: 'uppercase' as const,
@@ -3189,7 +3188,7 @@ function makeStyles(theme: Theme) {
       border: 'none',
       borderRadius: '10px',
       padding: '10px 12px',
-      fontFamily: "'IBM Plex Sans', sans-serif",
+      fontFamily: 'var(--wsp-font-sans)',
       fontSize: '13px',
       fontWeight: 600,
       background: 'transparent',
@@ -3210,7 +3209,7 @@ function makeStyles(theme: Theme) {
       borderRadius: '999px',
       background: theme.bg,
       border: `1px solid ${theme.border}`,
-      fontFamily: "'JetBrains Mono', monospace",
+      fontFamily: 'var(--wsp-font-mono)',
       fontSize: '10.5px',
       color: theme.textMuted
     } as React.CSSProperties,
@@ -3225,7 +3224,7 @@ function makeStyles(theme: Theme) {
       boxShadow: theme.e1
     },
     cardTitle: {
-      fontFamily: "'Space Grotesk', sans-serif",
+      fontFamily: 'var(--wsp-font-display)',
       fontSize: '13px',
       fontWeight: 600,
       color: theme.text,
@@ -3248,7 +3247,7 @@ function makeStyles(theme: Theme) {
       fontSize: '13px',
       color: theme.text,
       outline: 'none',
-      fontFamily: 'IBM Plex Sans, sans-serif',
+      fontFamily: 'var(--wsp-font-sans)',
       width: '100%',
       transition: 'border-color 0.15s'
     } as React.CSSProperties,
@@ -3260,7 +3259,7 @@ function makeStyles(theme: Theme) {
       fontSize: '13px',
       color: theme.text,
       outline: 'none',
-      fontFamily: 'IBM Plex Sans, sans-serif',
+      fontFamily: 'var(--wsp-font-sans)',
       width: '100%',
       resize: 'vertical' as const,
       minHeight: '60px',
@@ -3274,7 +3273,7 @@ function makeStyles(theme: Theme) {
       fontSize: '13px',
       color: theme.text,
       outline: 'none',
-      fontFamily: 'IBM Plex Sans, sans-serif',
+      fontFamily: 'var(--wsp-font-sans)',
       width: '100%',
       cursor: 'pointer',
       transition: 'border-color 0.15s'
@@ -3301,7 +3300,7 @@ function makeStyles(theme: Theme) {
       fontSize: '13px',
       fontWeight: 600,
       cursor: 'pointer',
-      fontFamily: "'IBM Plex Sans', sans-serif",
+      fontFamily: 'var(--wsp-font-sans)',
       transition: 'background 0.2s, box-shadow 0.2s'
     } as React.CSSProperties
   }

@@ -122,7 +122,7 @@ export function OnDeviceBadge(): ReactElement {
         display: 'inline-flex',
         alignItems: 'center',
         gap: '5px',
-        fontFamily: "'JetBrains Mono', monospace",
+        fontFamily: 'var(--wsp-font-mono)',
         fontSize: '10px',
         fontWeight: 600,
         letterSpacing: '0.06em',
