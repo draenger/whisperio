@@ -69,13 +69,42 @@ class KeyValidatorTest {
         assertEquals(1, server.requestCount)
     }
 
-    @Test fun selfHostedChecksOnlyThePolicy() = runBlocking<Unit> {
+    @Test fun selfHostedAddressIsCheckedBeforeAnythingIsSent() = runBlocking<Unit> {
         val v = KeyValidator(client)
-        assertEquals(KeyValidation.Valid, v.validate(ProviderId.SELFHOSTED, "192.168.1.5:5000"))
-        assertEquals(KeyValidation.Valid, v.validate(ProviderId.SELFHOSTED, "https://stt.example.com/v1"))
-        assertIs<KeyValidation.InvalidUrl>(v.validate(ProviderId.SELFHOSTED, "http://example.com"))
-        assertEquals(KeyValidation.Unexpected(0), v.validate(ProviderId.SELFHOSTED, "  "))
+        assertIs<KeyValidation.InvalidUrl>(v.validateSelfHosted("http://example.com", "pw"))
+        assertEquals(KeyValidation.Unexpected(0), v.validateSelfHosted("  ", "pw"))
+        assertEquals(KeyValidation.InvalidKey, v.validateSelfHosted(server.base(), "za\u017c"))
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun selfHostedIsReallyAsked() = runBlocking<Unit> {
+        val v = KeyValidator(client)
+        for ((key, header) in listOf(" pw " to "Bearer pw", "" to null, null to null)) {
+            server.enqueueJson("""{"data":[]}""")
+            assertEquals(KeyValidation.Valid, v.validateSelfHosted(server.base(), key))
+            val rec = server.takeRequest()
+            assertEquals("GET /v1/models", "${rec.method} ${rec.path}")
+            assertEquals(header, rec.getHeader("Authorization"))
+        }
+    }
+
+    @Test fun selfHostedSaysValidOnlyWhenTheServerDoes() = runBlocking<Unit> {
+        val v = KeyValidator(client)
+        for (code in listOf(401, 403)) {
+            server.enqueueJson("{}", code)
+            assertEquals(KeyValidation.InvalidKey, v.validateSelfHosted(server.base(), "pw"), "$code")
+        }
+        for (code in listOf(302, 404, 405, 500, 501)) {
+            server.enqueueJson("{}", code)
+            assertEquals(KeyValidation.Unverified, v.validateSelfHosted(server.base(), "pw"), "$code")
+        }
+        for (page in listOf("<html>Router</html>", "")) {
+            server.enqueue(MockResponse().setBody(page))
+            assertEquals(KeyValidation.Unverified, v.validateSelfHosted(server.base(), "pw"), page)
+        }
+        val gone = server.base()
+        server.shutdown()
+        assertIs<KeyValidation.Network>(v.validateSelfHosted(gone, "pw"))
     }
 
     @Test fun defaultsPointAtTheOfficialHosts() {

@@ -23,7 +23,13 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun keyUiText(ui: KeyUi): String? = when (ui) {
     KeyUi.Idle, KeyUi.Validating -> null
-    is KeyUi.Valid -> stringResource(if (ui.serverOnly) R.string.server_valid else R.string.key_valid)
+    is KeyUi.Valid -> stringResource(
+        when {
+            !ui.checked -> R.string.server_unchecked
+            ui.serverOnly -> R.string.server_valid
+            else -> R.string.key_valid
+        },
+    )
     KeyUi.Invalid -> stringResource(R.string.key_invalid)
     KeyUi.Missing -> stringResource(R.string.key_lost)
     KeyUi.BadCharacters -> stringResource(R.string.key_bad_characters)

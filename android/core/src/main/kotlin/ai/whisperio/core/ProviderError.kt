@@ -85,27 +85,36 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
             return Http(provider, status, text + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
         }
 
-        /** Hides [key] in every form in which a server may repeat it. */
+        /** Hides [key] in every form in which a server may repeat it, also when only some characters are encoded. */
         internal fun maskKey(text: String, key: String?): String {
             if (key.isNullOrBlank()) return text
-            // Servers differ in the case of the digits, in the space and in what they leave alone.
-            val url = java.net.URLEncoder.encode(key, "UTF-8")
-            val urls = listOf(url, Regex("%(?:21|27|28|29|7E)").replace(url) { it.value.drop(1).toInt(16).toChar().toString() })
-                .flatMap { listOf(it, it.replace("+", "%20")) }
-                .flatMap { form -> listOf(form, Regex("%[0-9A-F]{2}").replace(form) { it.value.lowercase() }) }
-            val html = key.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            val forms = urls + listOf(
-                html.replace("\"", "&quot;").replace("'", "&#39;"),
-                html.replace("\"", "&#34;").replace("'", "&#x27;"),
-                html,
-                key.replace("\\", "\\\\").replace("\"", "\\\""),
-                key,
+            val whole = key.map(::writtenForms).joinToString("")
+            // One to three characters also occur inside ordinary words: only the whole word is the key.
+            // "%20" before it ends in a digit, but is not part of a word.
+            val pattern =
+                if (key.length >= 4) whole
+                else "(?:(?<![\\p{L}\\p{N}])|(?<=%[0-9A-Fa-f]{2}))$whole(?![\\p{L}\\p{N}])"
+            return Regex(pattern).replace(text, "***")
+        }
+
+        private val htmlNames = mapOf('&' to "&amp;", '<' to "&lt;", '>' to "&gt;", '"' to "&quot;", '\'' to "&apos;")
+
+        /** One character of a key as a pattern: as it is, or as an address, HTML or JSON writes it. */
+        private fun writtenForms(c: Char): String {
+            val plain = Regex.escape(c.toString())
+            if (c.isLetterOrDigit()) return plain
+            val hex = "%02X".format(java.util.Locale.ROOT, c.code)
+            val forms = listOfNotNull(
+                "%(?i:$hex)",
+                "&#0*${c.code};",
+                "&#[xX]0*(?i:$hex);",
+                htmlNames[c],
+                "\\\\u00(?i:$hex)",
+                "\\\\$plain".takeIf { c in "\"\\/" },
+                "\\+".takeIf { c == ' ' },
+                plain,
             )
-            return forms.distinct().sortedByDescending { it.length }.fold(text) { out, form ->
-                // One to three characters also occur inside ordinary words: only the whole word is the key.
-                if (form.length >= 4) out.replace(form, "***")
-                else Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(form) + "(?![\\p{L}\\p{N}])").replace(out, "***")
-            }
+            return forms.joinToString("|", "(?:", ")")
         }
 
         internal fun extractDetail(body: String): String {

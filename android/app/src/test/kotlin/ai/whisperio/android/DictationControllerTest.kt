@@ -306,6 +306,17 @@ class DictationControllerTest {
         }
     }
 
+    @Test fun theTimeToWaitSurvivesALongMessage() = runTest {
+        val long = "ElevenLabs error: HTTP 429: ${"word ".repeat(37)}(retry after 20 s)"
+        assertEquals(true, long.length in 201..300)
+        transcriber.failure = IllegalStateException(long)
+        val c = controller()
+        c.start(StartOptions(RecordingSource.APP))
+        runCurrent(); advance(500)
+        c.stopAndTranscribe(); advance(200)
+        assertEquals(long, (c.state.value as DictationState.Error).detail)
+    }
+
     @Test fun keepAudioOffDeletesClipAfterSuccess() = runTest {
         settings.settings = settings.settings.copy(keepAudio = false)
         val c = controller()

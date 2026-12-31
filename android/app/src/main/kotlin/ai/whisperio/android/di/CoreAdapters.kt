@@ -31,8 +31,8 @@ class CoreTranscriber : Transcriber {
 class CoreKeyChecker : KeyChecker {
     override suspend fun validate(id: ProviderId, key: String?, baseUrl: String?): KeyValidation =
         when {
-            // Self-hosted has no vendor key check: core validates the server URL instead.
-            id == ProviderId.SELFHOSTED -> KeyValidator().validate(id, baseUrl ?: key.orEmpty())
+            // The same transport as the real provider: cleartext only for hosts passing BaseUrlPolicy.
+            id == ProviderId.SELFHOSTED -> KeyValidator(HttpClients.localClient()).validateSelfHosted(baseUrl.orEmpty(), key)
             // A custom OpenAI-compatible base URL is checked against that host, not api.openai.com. It uses the same
             // transport as the real provider (DefaultProviders): cleartext only for hosts passing BaseUrlPolicy.
             !baseUrl.isNullOrBlank() ->

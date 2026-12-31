@@ -3,6 +3,7 @@ package ai.whisperio.core
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -119,12 +120,23 @@ class KeyValidatorEdgeCasesTest {
         assertEquals(KeyValidation.Unexpected(0), v.validate(ProviderId.SELFHOSTED, ""))
     }
 
-    @Test fun selfHostedAcceptsLanAndHttpsWithoutTouchingTheNetwork() = runBlocking<Unit> {
-        val v = KeyValidator(client)
+    @Test fun selfHostedAsksLanAndHttpsAddresses() = runBlocking<Unit> {
+        val asked = mutableListOf<String>()
+        val answering = client.newBuilder().addInterceptor { chain ->
+            asked += chain.request().url.toString()
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(404).message("")
+                .body("".toResponseBody()).build()
+        }.build()
         for (url in listOf("localhost:8000", "http://[::1]:9000/v1", " http://nas.local/v1 ", "https://stt.example.com")) {
-            assertEquals(KeyValidation.Valid, v.validate(ProviderId.SELFHOSTED, url), url)
+            assertEquals(KeyValidation.Unverified, KeyValidator(answering).validate(ProviderId.SELFHOSTED, url), url)
         }
-        assertEquals(0, server.requestCount)
+        assertEquals(
+            listOf(
+                "http://localhost:8000/v1/models", "http://[::1]:9000/v1/models",
+                "http://nas.local/v1/models", "https://stt.example.com/v1/models",
+            ),
+            asked,
+        )
     }
 
     @Test fun networkReasonForRealTransportFailureIsNonEmpty() = runBlocking<Unit> {

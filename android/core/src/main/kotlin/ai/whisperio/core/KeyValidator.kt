@@ -1,15 +1,18 @@
 package ai.whisperio.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
  * Verifies a pasted key with a cheap authenticated GET (port of WhisperioKit/ProviderKeyValidator.swift).
  * 2xx = valid, 401/403 = invalid key, other = unexpected(code), transport failure = network.
- * Self-hosted has no vendor: "the key" is the server URL and only [BaseUrlPolicy] is checked.
+ * Self-hosted has no vendor: see [validateSelfHosted].
  *
  * Test seam: [baseUrls] overrides a provider's API base (including its version prefix).
  */
@@ -20,7 +23,7 @@ class KeyValidator(
     private val client = client.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
 
     suspend fun validate(id: ProviderId, key: String): KeyValidation {
-        if (id == ProviderId.SELFHOSTED) return validateSelfHostedUrl(key)
+        if (id == ProviderId.SELFHOSTED) return validateSelfHosted(key, null)
         val trimmed = key.trim()
         if (trimmed.isEmpty()) return KeyValidation.InvalidKey
         val request = try {
@@ -69,11 +72,38 @@ class KeyValidator(
         return builder.url(url).get().build()
     }
 
-    private fun validateSelfHostedUrl(raw: String): KeyValidation =
-        when (val r = BaseUrlPolicy.validate(raw, assumeHttpForBareHost = true)) {
-            is BaseUrlResult.Ok -> KeyValidation.Valid
-            is BaseUrlResult.Rejected ->
-                if (r.error == BaseUrlError.Empty) KeyValidation.Unexpected(0)
-                else KeyValidation.InvalidUrl(r.error.description)
+    /**
+     * Asks the user's own server for its list of models. Many small servers do not have one, so any answer that
+     * neither confirms nor refuses is [KeyValidation.Unverified].
+     */
+    suspend fun validateSelfHosted(rawUrl: String, key: String?): KeyValidation {
+        val policy = BaseUrlPolicy.validate(rawUrl, assumeHttpForBareHost = true)
+        if (policy is BaseUrlResult.Rejected) {
+            return if (policy.error == BaseUrlError.Empty) KeyValidation.Unexpected(0)
+            else KeyValidation.InvalidUrl(policy.error.description)
         }
+        val base = SelfHostedProvider.normalizedBase(rawUrl) ?: return KeyValidation.Unexpected(0)
+        val bearer = key?.trim()?.ifEmpty { null }
+        if (bearer != null && !isSendableKey(bearer)) return KeyValidation.InvalidKey
+        val request = Request.Builder().url(base.child("models"))
+            .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
+            .get().build()
+        return try {
+            client.newCall(request).await().use { response ->
+                when {
+                    response.code == 401 || response.code == 403 -> KeyValidation.InvalidKey
+                    response.isSuccessful && response.startsLikeJson() -> KeyValidation.Valid
+                    else -> KeyValidation.Unverified
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            KeyValidation.Network(ProviderError.redactSecrets(e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    /** A router's login page is also a "200 OK". */
+    private suspend fun Response.startsLikeJson(): Boolean =
+        withContext(Dispatchers.IO) { peekBody(256).string() }.trimStart().firstOrNull() in setOf('{', '[')
 }

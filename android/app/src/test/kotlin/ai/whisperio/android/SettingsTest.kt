@@ -260,11 +260,28 @@ class KeyEnrollmentTest {
         assertNull(secrets.get(ProviderId.SELFHOSTED))
     }
 
-    @Test fun selfHostedWithKeyUsesKeySuccess() = runBlocking {
-        val (e, secrets, _) = parts(KeyValidation.Valid)
-        assertEquals(KeyUi.Valid(), e.validateAndSave(ProviderId.SELFHOSTED, "  server-key ", "http://nas.local:9000"))
-        assertEquals("server-key", secrets.get(ProviderId.SELFHOSTED))
-        assertEquals(KeyUi.Valid(), e.recheck(ProviderId.SELFHOSTED))
+    @Test fun selfHostedNeverSaysThatTheKeyWorks() = runBlocking {
+        // A server without a password answers just the same, so all that is known is that it answers.
+        for ((answer, ui) in listOf(
+            KeyValidation.Valid to KeyUi.Valid(serverOnly = true),
+            KeyValidation.Unverified to KeyUi.Valid(serverOnly = true, checked = false),
+        )) {
+            val (e, secrets, _) = parts(answer)
+            assertEquals(ui, e.validateAndSave(ProviderId.SELFHOSTED, "  server-key ", "http://nas.local:9000"))
+            assertEquals("server-key", secrets.get(ProviderId.SELFHOSTED))
+            assertEquals(ui, e.recheck(ProviderId.SELFHOSTED))
+        }
+    }
+
+    @Test fun selfHostedThatRefusesOrIsNotThereIsNotSaved() = runBlocking {
+        for ((answer, ui) in listOf(
+            KeyValidation.InvalidKey to KeyUi.Invalid,
+            KeyValidation.Network("refused") to KeyUi.Network("refused"),
+        )) {
+            val (e, secrets, _) = parts(answer)
+            assertEquals(ui, e.validateAndSave(ProviderId.SELFHOSTED, "server-key", "http://nas.local:9000"))
+            assertNull(secrets.get(ProviderId.SELFHOSTED))
+        }
     }
 
     @Test fun recheckReportsValidWithoutWriting() = runBlocking {

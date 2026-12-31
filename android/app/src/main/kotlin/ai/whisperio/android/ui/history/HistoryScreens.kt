@@ -679,23 +679,8 @@ fun HistoryDetailScreen(
             } else {
                 Text(
                     when (rec.status) {
-                        RecordingStatus.FAILED -> rec.error?.takeIf { it.isNotBlank() }?.let {
-                            if (it == EncryptingHistoryStore.UNREADABLE) stringResource(R.string.history_unreadable)
-                            else {
-                                // Failures without a provider message are stored as the enum name.
-                                val known = DictationError.entries.find { e -> e.name == it }
-                                val lost = rec.audioPath == null && (known == null || known == DictationError.TOO_LARGE)
-                                listOfNotNull(
-                                    // The provider's own words only when there is nothing better to say.
-                                    when {
-                                        known != null -> errorText(known, null)
-                                        it == HistoryStore.INTERRUPTED -> stringResource(R.string.history_interrupted)
-                                        else -> providerFailureText(it, justNow = false) ?: it
-                                    },
-                                    stringResource(R.string.error_audio_lost).takeIf { lost },
-                                ).joinToString("\n")
-                            }
-                        } ?: stringResource(R.string.history_failed)
+                        RecordingStatus.FAILED -> rec.error?.takeIf { it.isNotBlank() }?.let { historyErrorText(it, rec.audioPath != null) }
+                            ?: stringResource(R.string.history_failed)
                         RecordingStatus.TRANSCRIBING -> stringResource(R.string.history_transcribing)
                         else -> stringResource(R.string.history_recording)
                     },
@@ -752,4 +737,22 @@ fun HistoryDetailScreen(
             },
         )
     }
+}
+
+/** Why a recording has no text, in the user's language. [error] is what [Recording.error] holds. */
+@Composable
+internal fun historyErrorText(error: String, audioKept: Boolean): String {
+    if (error == EncryptingHistoryStore.UNREADABLE) return stringResource(R.string.history_unreadable)
+    // Failures without a provider message are stored as the enum name.
+    val known = DictationError.entries.find { it.name == error }
+    val lost = !audioKept && (known == null || known == DictationError.TOO_LARGE)
+    return listOfNotNull(
+        // The provider's own words only when there is nothing better to say.
+        when {
+            known != null -> errorText(known, null)
+            error == HistoryStore.INTERRUPTED -> stringResource(R.string.history_interrupted)
+            else -> providerFailureText(error, justNow = false) ?: error
+        },
+        stringResource(R.string.error_audio_lost).takeIf { lost },
+    ).joinToString("\n")
 }

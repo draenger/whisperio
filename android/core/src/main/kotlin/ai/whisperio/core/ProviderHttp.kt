@@ -103,8 +103,11 @@ internal suspend fun OkHttpClient.executeText(
     }
 
 /** The key this request was sent with; the generic patterns of [ProviderError.redactSecrets] miss a short password. */
-private fun Request.sentKey(): String? =
-    (header("Authorization") ?: header("xi-api-key"))?.removePrefix("Bearer ")?.removePrefix("Token ")
+private fun Request.sentKey(): String? {
+    val auth = header("Authorization") ?: return header("xi-api-key")
+    // Only the word this app put there: a password may start with the other one.
+    return if (auth.startsWith("Bearer ")) auth.removePrefix("Bearer ") else auth.removePrefix("Token ")
+}
 
 /** `Retry-After` in seconds; the date form is rare here and ignored. */
 private fun Response.retryAfterSeconds(): Int? = header("Retry-After")?.trim()?.toIntOrNull()?.takeIf { it > 0 }

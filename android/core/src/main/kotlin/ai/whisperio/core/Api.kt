@@ -58,6 +58,9 @@ interface TranscriptionProvider {
 sealed class KeyValidation {
     data object Valid : KeyValidation()
     data object InvalidKey : KeyValidation()
+
+    /** The user's own server answers, but not in a way that tells whether it will transcribe. */
+    data object Unverified : KeyValidation()
     data class Unexpected(val status: Int) : KeyValidation()
     data class Network(val message: String) : KeyValidation()
     data class InvalidUrl(val message: String) : KeyValidation()
