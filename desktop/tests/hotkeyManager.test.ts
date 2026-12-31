@@ -1,4 +1,11 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { pathToFileURL } from 'url'
+import { resolve } from 'path'
+
+/** IPC event as sent by one of the app's own windows. */
+const OWN_FRAME = {
+  senderFrame: { url: pathToFileURL(resolve(__dirname, '../src/renderer/dictation/overlay.html')).href }
+}
 
 // --- Electron mocks ---
 const mockRegister = vi.fn()
@@ -198,7 +205,7 @@ describe('hotkeyManager', () => {
     let resolveAutoPaste!: () => void
     mockAutoPaste.mockImplementation(() => new Promise<void>((r) => (resolveAutoPaste = r)))
 
-    const resultPromise = handleResult({}, 'text')
+    const resultPromise = handleResult(OWN_FRAME, 'text')
     // setState('pasting') runs synchronously before await autoPaste
     expect(mod.getState()).toBe('pasting')
 
@@ -218,8 +225,8 @@ describe('hotkeyManager', () => {
 
     const cancelFn = (
       mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:cancel') as unknown[]
-    )[1] as () => void
-    cancelFn()
+    )[1] as (e: unknown) => void
+    cancelFn(OWN_FRAME)
 
     expect(mod.getState()).toBe('idle')
     expect(mockHideOverlay).toHaveBeenCalled()
@@ -235,7 +242,7 @@ describe('hotkeyManager', () => {
     await activate() // -> recording
     await activate() // -> transcribing
 
-    await handleResult({}, '')
+    await handleResult(OWN_FRAME, '')
     expect(mod.getState()).toBe('idle')
     expect(mockAutoPaste).not.toHaveBeenCalled()
   })
@@ -250,7 +257,7 @@ describe('hotkeyManager', () => {
     await activate() // -> recording
     await activate() // -> transcribing
 
-    await handleResult({}, 'Hello world')
+    await handleResult(OWN_FRAME, 'Hello world')
     expect(mockAutoPaste).toHaveBeenCalledWith('Hello world')
     expect(mod.getState()).toBe('idle')
   })
@@ -269,7 +276,7 @@ describe('hotkeyManager', () => {
     ) as unknown[]
     const sessionId = deactivateCall[1] as number
 
-    await handleResult({}, 'Hello', sessionId)
+    await handleResult(OWN_FRAME, 'Hello', sessionId)
     expect(mockAutoPaste).toHaveBeenCalledWith('Hello')
     expect(mod.getState()).toBe('idle')
   })
@@ -292,7 +299,7 @@ describe('hotkeyManager', () => {
     expect(mod.getState()).toBe('idle')
 
     // The abandoned transcription finally resolves carrying the OLD session id.
-    await handleResult({}, 'sensitive dictated text', staleSessionId)
+    await handleResult(OWN_FRAME, 'sensitive dictated text', staleSessionId)
 
     // Must be dropped — never pasted into whatever window now has focus.
     expect(mockAutoPaste).not.toHaveBeenCalled()
@@ -466,7 +473,7 @@ describe('hotkeyManager', () => {
     await activateAndSend() // -> recording
     await activateAndSend() // -> transcribing
 
-    const resultPromise = handleResult({}, 'send me')
+    const resultPromise = handleResult(OWN_FRAME, 'send me')
     // flush the 100ms delay before Enter
     await vi.runAllTimersAsync()
     await resultPromise
@@ -486,7 +493,7 @@ describe('hotkeyManager', () => {
 
     await activate() // -> recording
     await activate() // -> transcribing
-    await handleResult({}, 'plain text')
+    await handleResult(OWN_FRAME, 'plain text')
 
     expect(mockSendEnter).not.toHaveBeenCalled()
   })
@@ -507,7 +514,7 @@ describe('hotkeyManager', () => {
       expect(mod.getState()).toBe('idle')
       await mod.cliToggle()
       await mod.cliToggle()
-      await resultHandler()({}, 'normal')
+      await resultHandler()(OWN_FRAME, 'normal')
       expect(mockAutoPaste).toHaveBeenCalledWith('normal')
       expect(mockSendEnter).not.toHaveBeenCalled()
     })
@@ -521,7 +528,7 @@ describe('hotkeyManager', () => {
       expect(mod.getState()).toBe('idle')
       await mod.cliToggle()
       await mod.cliToggle()
-      await resultHandler()({}, 'after watchdog')
+      await resultHandler()(OWN_FRAME, 'after watchdog')
       await vi.runAllTimersAsync()
       expect(mockAutoPaste).toHaveBeenCalledWith('after watchdog')
       expect(mockSendEnter).not.toHaveBeenCalled()
@@ -534,7 +541,7 @@ describe('hotkeyManager', () => {
       mod.cliCancel()
       await mod.cliToggle()
       await mod.cliToggle()
-      await resultHandler()({}, 'after cancel')
+      await resultHandler()(OWN_FRAME, 'after cancel')
       expect(mockSendEnter).not.toHaveBeenCalled()
     })
 
@@ -543,7 +550,7 @@ describe('hotkeyManager', () => {
       mod.registerHotkey()
       await mod.cliSend()
       await mod.cliToggle()
-      const p = resultHandler()({}, 'go')
+      const p = resultHandler()(OWN_FRAME, 'go')
       await vi.runAllTimersAsync()
       await p
       expect(mockSendEnter).toHaveBeenCalledTimes(1)
@@ -561,7 +568,7 @@ describe('hotkeyManager', () => {
 
     await activate() // -> recording
     await activate() // -> transcribing
-    await handleResult({}, 'will fail')
+    await handleResult(OWN_FRAME, 'will fail')
 
     expect(mod.getState()).toBe('idle')
   })
@@ -621,7 +628,7 @@ describe('hotkeyManager', () => {
 
     // The cancel handler registered for Escape
     const escCall = mockRegister.mock.calls.find((c) => c[0] === 'Escape') as unknown[]
-    const cancelFn = escCall[1] as () => void
+    const cancelFn = escCall[1] as (e: unknown) => void
 
     mockIsRegistered.mockReturnValue(true) // Escape is registered
     cancelFn()
@@ -703,7 +710,7 @@ describe('hotkeyManager', () => {
         (c) => c[0] === 'dictation:deactivate'
       )![1] as number
       await vi.advanceTimersByTimeAsync(60_000)
-      await handleResult({}, 'late text', sid)
+      await handleResult(OWN_FRAME, 'late text', sid)
       expect(mockAutoPaste).not.toHaveBeenCalled()
       vi.useRealTimers()
     })
@@ -824,7 +831,7 @@ describe('hotkeyManager', () => {
     await activateCommand() // -> command
     await activateCommand() // -> transcribing
 
-    await handleResult({}, 'make this more formal')
+    await handleResult(OWN_FRAME, 'make this more formal')
 
     expect(mockRewriteClipboardForCommand).toHaveBeenCalledWith(
       'Dear team, we ship tomorrow.',
@@ -834,6 +841,72 @@ describe('hotkeyManager', () => {
     expect(mockAutoPaste).toHaveBeenCalledWith('Dear team, we will ship tomorrow.')
     expect(mockAutoPaste).not.toHaveBeenCalledWith('make this more formal')
     expect(mod.getState()).toBe('idle')
+  })
+
+  it('drops a command rewrite that finishes after the user reset the session, and leaves the new session alone', async () => {
+    mockSettings.commandHotkey = 'Ctrl+Shift+C'
+    mockClipboardReadText.mockReturnValue('Dear team, we ship tomorrow.')
+    let finishRewrite: (r: { text: string; ok: boolean }) => void = () => {}
+    mockRewriteClipboardForCommand.mockReturnValue(new Promise((r) => { finishRewrite = r }))
+    mod.registerHotkey()
+    const activateCommand = (mockRegister.mock.calls.find((c) => c[0] === 'Ctrl+Shift+C') as unknown[])[1] as () => Promise<void>
+    const activateFn = mockRegister.mock.calls[0][1] as () => Promise<void>
+    const handleResult = (
+      mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[]
+    )[1] as (event: unknown, text: string) => Promise<void>
+
+    await activateCommand() // -> command
+    await activateCommand() // -> transcribing
+    const pending = handleResult(OWN_FRAME, 'make this more formal') // -> pasting, waiting for the model
+    await activateFn() // the user gives up: force-reset to idle
+    await activateFn() // ...and starts a new dictation in another window
+    expect(mod.getState()).toBe('recording')
+
+    finishRewrite({ text: 'late rewrite', ok: true })
+    await pending
+
+    expect(mockAutoPaste).not.toHaveBeenCalled()
+    expect(mod.getState()).toBe('recording')
+  })
+
+  it('does not press Enter when dictate-and-send was reset while pasting', async () => {
+    vi.useFakeTimers()
+    try {
+      mockSettings.dictateAndSendHotkey = 'Ctrl+Shift+E'
+      mod.registerHotkey()
+      const activateFn = mockRegister.mock.calls[0][1] as () => Promise<void>
+      const activateSend = (mockRegister.mock.calls.find((c) => c[0] === 'Ctrl+Shift+E') as unknown[])[1] as () => Promise<void>
+      const handleResult = (
+        mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[]
+      )[1] as (event: unknown, text: string) => Promise<void>
+      await activateSend()
+      await activateSend()
+      const pending = handleResult(OWN_FRAME, 'send me')
+      await activateFn() // force-reset
+      await vi.advanceTimersByTimeAsync(500)
+      await pending
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ignores results and cancels sent from a frame that is not ours', async () => {
+    mod.registerHotkey()
+    const activateFn = mockRegister.mock.calls[0][1] as () => Promise<void>
+    const handleResult = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (
+      event: unknown,
+      text: string
+    ) => unknown
+    const cancelFn = (mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:cancel') as unknown[])[1] as (e: unknown) => void
+    const foreign = { senderFrame: { url: 'file:///home/me/Downloads/evil.html' } }
+
+    await activateFn()
+    cancelFn(foreign)
+    expect(mod.getState()).toBe('recording')
+    await activateFn()
+    expect(() => handleResult(foreign, 'rm -rf ~')).toThrow(/untrusted/)
+    expect(mockAutoPaste).not.toHaveBeenCalled()
   })
 
   it('command mode surfaces an error and leaves the clipboard untouched when the clipboard is empty', async () => {
@@ -848,7 +921,7 @@ describe('hotkeyManager', () => {
 
     await activateCommand()
     await activateCommand()
-    await handleResult({}, 'make this more formal')
+    await handleResult(OWN_FRAME, 'make this more formal')
 
     expect(mockRewriteClipboardForCommand).not.toHaveBeenCalled()
     expect(mockAutoPaste).not.toHaveBeenCalled()
@@ -871,7 +944,7 @@ describe('hotkeyManager', () => {
 
     await activateCommand()
     await activateCommand()
-    await handleResult({}, 'make this more formal')
+    await handleResult(OWN_FRAME, 'make this more formal')
 
     expect(mockAutoPaste).not.toHaveBeenCalled()
     expect(mockHandleCommandError).toHaveBeenCalledWith(notConfigured)
@@ -891,7 +964,7 @@ describe('hotkeyManager', () => {
 
     await activateCommand()
     await activateCommand()
-    await handleResult({}, 'make this more formal')
+    await handleResult(OWN_FRAME, 'make this more formal')
 
     expect(mockAutoPaste).not.toHaveBeenCalled()
     expect(mockHandleCommandError).toHaveBeenCalled()
@@ -909,7 +982,7 @@ describe('hotkeyManager', () => {
 
     await activateFn() // -> recording (NOT command)
     await activateFn() // -> transcribing
-    await handleResult({}, 'hello world')
+    await handleResult(OWN_FRAME, 'hello world')
 
     expect(mockRewriteClipboardForCommand).not.toHaveBeenCalled()
     expect(mockAutoPaste).toHaveBeenCalledWith('hello world')
@@ -970,7 +1043,7 @@ describe('hotkeyManager', () => {
       await mod.cliSend()
       expect(mod.getState()).toBe('recording')
       await mod.cliToggle()
-      await handleResult({}, 'hello')
+      await handleResult(OWN_FRAME, 'hello')
       expect(mockSendEnter).toHaveBeenCalled()
     })
 
@@ -1000,7 +1073,7 @@ describe('hotkeyManager', () => {
       ) => Promise<void>
       let finishPaste: () => void = () => {}
       mockAutoPaste.mockImplementation(() => new Promise<void>((r) => { finishPaste = r }))
-      const p = h({}, 'hello')
+      const p = h(OWN_FRAME, 'hello')
       await Promise.resolve()
       expect(mod.getState()).toBe('pasting')
       await mod.cliStop()
@@ -1027,12 +1100,12 @@ describe('hotkeyManager', () => {
       ) => Promise<void>
       await mod.cliSend()
       await mod.cliToggle()
-      await h({}, 'one')
+      await h(OWN_FRAME, 'one')
       expect(mockSendEnter).toHaveBeenCalledTimes(1)
       mockSendEnter.mockClear()
       await mod.cliToggle()
       await mod.cliToggle()
-      await h({}, 'two')
+      await h(OWN_FRAME, 'two')
       expect(mockSendEnter).not.toHaveBeenCalled()
     })
 
@@ -1159,8 +1232,8 @@ describe('hotkeyManager', () => {
     it('cancels the watcher on cancel()', async () => {
       const activate = await setup()
       await activate()
-      const cancelFn = (mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:cancel') as unknown[])[1] as () => void
-      cancelFn()
+      const cancelFn = (mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:cancel') as unknown[])[1] as (e: unknown) => void
+      cancelFn(OWN_FRAME)
       expect(cancelWatch).toHaveBeenCalled()
       expect(mod.getState()).toBe('idle')
     })
@@ -1207,8 +1280,8 @@ describe('hotkeyManager', () => {
       await activate()
       const staleRelease = release
       vi.advanceTimersByTime(600)
-      const cancelFn = (mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:cancel') as unknown[])[1] as () => void
-      cancelFn()
+      const cancelFn = (mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:cancel') as unknown[])[1] as (e: unknown) => void
+      cancelFn(OWN_FRAME)
       expect(mod.getState()).toBe('idle')
       await activate()
       expect(mod.getState()).toBe('recording')

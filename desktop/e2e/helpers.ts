@@ -99,12 +99,14 @@ export async function launchApp(opts: {
   settings?: SeedSettings
   recordings?: SeedRecording[]
   usage?: SeedUsage
+  /** Extra Chromium/Electron command-line switches. */
+  args?: string[]
 } = {}): Promise<LaunchedApp> {
   const userDataDir = mkdtempSync(join(tmpdir(), 'whisperio-e2e-'))
   seedUserDataDir(userDataDir, opts)
 
   const app = await electron.launch({
-    args: [MAIN_ENTRY],
+    args: [...(opts.args ?? []), MAIN_ENTRY],
     env: {
       ...process.env,
       WHISPERIO_USER_DATA_DIR: userDataDir

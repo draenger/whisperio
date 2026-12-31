@@ -1,11 +1,38 @@
-// Pure helpers (no electron import) that validate renderer-supplied IPC input.
+import { resolve, sep } from 'path'
+import { fileURLToPath } from 'url'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+
+// Helpers (no electron import at runtime) that validate renderer-supplied IPC input.
 // Defense in depth: a compromised renderer must not be able to steer file paths
 // or call sensitive handlers from a foreign frame.
 
-/** True for our own renderer origins: bundled file:// pages, or the Vite dev server. */
-export function isTrustedAppUrl(url: string | undefined | null, devUrl?: string | undefined): boolean {
+/** Folder with our bundled pages: out/renderer, next to the out/main bundle this runs from. */
+const RENDERER_ROOT = resolve(__dirname, '../renderer')
+
+/** True when a file:// URL points inside `root`. Compares decoded paths, so spaces and accents in the install path are fine. */
+function isFileInside(url: string, root: string): boolean {
+  let file: string
+  try {
+    file = resolve(fileURLToPath(url)) // throws on malformed URLs and encoded slashes
+  } catch {
+    return false
+  }
+  const norm = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p)
+  return norm(file).startsWith(norm(resolve(root) + sep))
+}
+
+/**
+ * True for our own renderer pages: the bundled files, or the Vite dev server.
+ * Not every file:// URL is ours: an HTML file dropped on a window navigates there
+ * and would otherwise get the preload bridge, including the user's API keys.
+ */
+export function isTrustedAppUrl(
+  url: string | undefined | null,
+  devUrl?: string | undefined,
+  rendererRoot: string = RENDERER_ROOT
+): boolean {
   if (!url) return false
-  if (url.startsWith('file://')) return true
+  if (url.startsWith('file:')) return isFileInside(url, rendererRoot)
   if (devUrl) {
     // Compare on a boundary so http://localhost:5173.evil.com does not match http://localhost:5173.
     if (url === devUrl) return true
@@ -30,6 +57,33 @@ export function assertTrustedSender(event: SenderLike, devUrl: string | undefine
   }
   if (!isTrustedAppUrl(url, devUrl)) {
     throw new Error('IPC call rejected: untrusted sender')
+  }
+}
+
+// Wrap an ipcMain.handle callback so it only runs for calls from our own frames
+// (rejects with 'untrusted sender' otherwise). Generic in the argument tuple so
+// handler parameter types are preserved.
+export function guard<A extends unknown[], R>(
+  fn: (event: IpcMainInvokeEvent, ...args: A) => R
+): (event: IpcMainInvokeEvent, ...args: A) => R {
+  return (event, ...args) => {
+    assertTrustedSender(event)
+    return fn(event, ...args)
+  }
+}
+
+// Same for fire-and-forget ipcMain.on listeners: untrusted senders are dropped.
+export function guardOn<A extends unknown[]>(
+  fn: (event: IpcMainEvent, ...args: A) => void
+): (event: IpcMainEvent, ...args: A) => void {
+  return (event, ...args) => {
+    try {
+      assertTrustedSender(event)
+    } catch (err) {
+      console.warn(`[Whisperio] ${(err as Error).message}`)
+      return
+    }
+    fn(event, ...args)
   }
 }
 

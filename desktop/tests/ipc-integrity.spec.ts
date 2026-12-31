@@ -224,6 +224,15 @@ describe('IPC integrity (P0.4 — static parity guard)', () => {
     expect(rendererUsages.size).toBeGreaterThan(10)
   })
 
+  it('every ipcMain.handle/on registration checks the sender via guard()/guardOn()', () => {
+    const unguarded = mainSources.flatMap(({ file, content }) =>
+      [...content.matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'\s*,\s*(guard\(|guardOn\(|guarded\w+\))?/g)]
+        .filter((m) => !m[3])
+        .map((m) => `${m[2]}  (${path.relative(DESKTOP_ROOT, file)})`)
+    )
+    expect(unguarded, `these channels accept calls from any frame:\n${unguarded.join('\n')}`).toEqual([])
+  })
+
   it('every ipcRenderer.invoke(...) channel in preload has a matching ipcMain.handle(...) in main', () => {
     const missing = [...preloadInvokeChannels].filter((ch) => !handleChannels.has(ch))
     expect(missing, `preload invokes these channels but no ipcMain.handle exists:\n${missing.join('\n')}`).toEqual([])

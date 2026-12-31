@@ -106,7 +106,8 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false
+      nodeIntegration: false,
+      sandbox: true
     }
   })
 

@@ -21,6 +21,7 @@ import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 import { rewriteClipboardForCommand } from '../transcribe'
 import { handleCommandError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
+import { guard, guardOn } from '../ipcValidation'
 
 setKeyHoldNotifier((title, body) => notifyInfo(title, body))
 
@@ -364,6 +365,9 @@ function cancel(): void {
   restoreTargetWindow()
 }
 
+// Kept in a variable because removeListener() needs the same function again.
+const guardedCancel = guardOn(cancel)
+
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---
 // Thin wrappers over the same handlers the hotkeys use; no logic duplicated.
 // A null accelerator means the hold-to-talk release watcher is never started.
@@ -427,6 +431,10 @@ async function handleResult(
     await handleCommandResult(text.trim())
     return
   }
+  // The user can reset (or start a new dictation) while we are still pasting.
+  // From then on this result may not press Enter or touch the state.
+  const pastingSession = currentSessionId
+  const superseded = (): boolean => pastingSession !== currentSessionId
   try {
     setState('pasting')
     hideOverlay()
@@ -435,13 +443,14 @@ async function handleResult(
     if (shouldSend) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))
+      if (superseded()) return
       sendEnter()
       console.log('[Whisperio] Sent Enter after paste (dictate-and-send)')
     }
   } catch (err) {
     console.error('[Whisperio] Error during paste:', err)
   } finally {
-    setState('idle')
+    if (!superseded()) setState('idle')
   }
 }
 
@@ -454,6 +463,10 @@ async function handleResult(
  * REWRITTEN result — never the spoken words themselves.
  */
 async function handleCommandResult(spokenInstruction: string): Promise<void> {
+  // The rewrite is a network call: by the time it returns the user may have
+  // cancelled and moved to another window, so a late answer must be dropped.
+  const commandSession = currentSessionId
+  const superseded = (): boolean => commandSession !== currentSessionId
   try {
     setState('pasting')
     hideOverlay()
@@ -467,6 +480,10 @@ async function handleCommandResult(spokenInstruction: string): Promise<void> {
     }
 
     const result = await rewriteClipboardForCommand(clipboardText, spokenInstruction)
+    if (superseded()) {
+      console.warn('[Whisperio] Command mode: dropping a rewrite the user already cancelled')
+      return
+    }
     if (!result.ok) {
       // Fail-soft, same discipline as transcript cleanup: never paste
       // something the model didn't actually produce. The clipboard is left
@@ -481,9 +498,9 @@ async function handleCommandResult(spokenInstruction: string): Promise<void> {
     // NotConfiguredError (no LLM provider set up) lands here — surfaced to
     // the overlay/user via errorHandler.ts's handleCommandError rather than
     // silently pasting the spoken words or the untouched clipboard.
-    handleCommandError(err instanceof Error ? err : new Error(String(err)))
+    if (!superseded()) handleCommandError(err instanceof Error ? err : new Error(String(err)))
   } finally {
-    setState('idle')
+    if (!superseded()) setState('idle')
   }
 }
 
@@ -559,8 +576,8 @@ export function registerHotkey(): void {
     }
   }
 
-  ipcMain.on('dictation:cancel', cancel)
-  ipcMain.handle('dictation:result', handleResult)
+  ipcMain.on('dictation:cancel', guardedCancel)
+  ipcMain.handle('dictation:result', guard(handleResult))
 }
 
 function registerFromCandidates(): void {
@@ -603,7 +620,7 @@ export function unregisterHotkey(): void {
     activeCommandHotkey = null
   }
   unregisterEscape()
-  ipcMain.removeListener('dictation:cancel', cancel)
+  ipcMain.removeListener('dictation:cancel', guardedCancel)
   ipcMain.removeHandler('dictation:result')
 }
 

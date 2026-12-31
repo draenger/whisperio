@@ -1,5 +1,6 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { join } from 'path'
+import { join, resolve } from 'path'
+import { pathToFileURL } from 'url'
 import { mkdirSync, rmSync, writeFileSync, existsSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
 
@@ -49,10 +50,21 @@ describe('sanitizeRecordingUpdate', () => {
 })
 
 describe('trusted sender', () => {
-  it('accepts file:// and the dev server origin', () => {
-    expect(isTrustedAppUrl('file:///C:/app/renderer/settings/settings.html')).toBe(true)
+  const root = resolve('/Users/Zoë B/My App (x)/out/renderer')
+  const page = pathToFileURL(join(root, 'settings/settings.html')).href
+
+  it('accepts our own bundled pages and the dev server origin', () => {
+    expect(isTrustedAppUrl(page, undefined, root)).toBe(true)
+    expect(isTrustedAppUrl(`${page}#recordings`, undefined, root)).toBe(true)
     expect(isTrustedAppUrl('http://localhost:5173/settings/settings.html', 'http://localhost:5173')).toBe(true)
     expect(isTrustedAppUrl('http://localhost:5173', 'http://localhost:5173')).toBe(true)
+  })
+  it('rejects local files that are not part of the app (e.g. an HTML file dropped on a window)', () => {
+    expect(isTrustedAppUrl('file:///home/me/Downloads/evil.html', undefined, root)).toBe(false)
+    expect(isTrustedAppUrl(pathToFileURL(root + '-evil/settings.html').href, undefined, root)).toBe(false)
+    expect(isTrustedAppUrl(pathToFileURL(root).href + '/../../evil.html', undefined, root)).toBe(false)
+    expect(isTrustedAppUrl(pathToFileURL(root).href + '/..%2F..%2Fevil.html', undefined, root)).toBe(false)
+    expect(isTrustedAppUrl('file://', undefined, root)).toBe(false)
   })
   it('rejects foreign / empty / lookalike origins', () => {
     expect(isTrustedAppUrl('https://evil.com/')).toBe(false)
@@ -62,10 +74,13 @@ describe('trusted sender', () => {
     expect(isTrustedAppUrl(undefined)).toBe(false)
   })
   it('assertTrustedSender throws for untrusted frames and passes for app frames', () => {
-    expect(() => assertTrustedSender({ senderFrame: { url: 'file:///app/index.html' } }, undefined)).not.toThrow()
+    // Default root: the renderer folder next to the main bundle.
+    const own = pathToFileURL(resolve(__dirname, '../src/renderer/settings/settings.html')).href
+    expect(() => assertTrustedSender({ senderFrame: { url: own } }, undefined)).not.toThrow()
+    expect(() => assertTrustedSender({ senderFrame: null, sender: { getURL: () => own } }, undefined)).not.toThrow()
+    expect(() => assertTrustedSender({ senderFrame: { url: 'file:///tmp/evil.html' } }, undefined)).toThrow(/untrusted/)
     expect(() => assertTrustedSender({ senderFrame: { url: 'https://evil.com' } }, undefined)).toThrow(/untrusted/)
     expect(() => assertTrustedSender({ senderFrame: null }, undefined)).toThrow(/untrusted/)
-    expect(() => assertTrustedSender({ senderFrame: null, sender: { getURL: () => 'file:///a.html' } }, undefined)).not.toThrow()
   })
 })
 

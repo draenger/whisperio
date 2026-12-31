@@ -1,4 +1,11 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { pathToFileURL } from 'url'
+import { resolve } from 'path'
+
+/** IPC event as sent by one of the app's own windows. */
+const OWN_FRAME = {
+  senderFrame: { url: pathToFileURL(resolve(__dirname, '../src/renderer/dictation/overlay.html')).href }
+}
 
 // --- Electron mocks ---
 const mockRegister = vi.fn()
@@ -262,7 +269,7 @@ describe('hotkeyManager edge branches', () => {
       let release!: () => void
       mockAutoPaste.mockImplementation(() => new Promise<void>((r) => (release = r)))
       const sid = mockSendToPrimaryOverlay.mock.calls.find((c) => c[0] === 'dictation:deactivate')![1] as number
-      const pending = resultHandler()({}, 'text', sid)
+      const pending = resultHandler()(OWN_FRAME, 'text', sid)
       await Promise.resolve()
       expect(mod.getState()).toBe('pasting')
       await registered('F9')()
@@ -294,7 +301,7 @@ describe('hotkeyManager edge branches', () => {
       await activate()
       await activate()
       const sid = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
-      await resultHandler()({}, 'spoken', sid)
+      await resultHandler()(OWN_FRAME, 'spoken', sid)
       expect(mockAutoPaste).toHaveBeenCalledWith('spoken')
       expect(mockRewriteClipboardForCommand).not.toHaveBeenCalled()
     })
@@ -332,7 +339,7 @@ describe('hotkeyManager edge branches', () => {
       mockClipboardReadText.mockReturnValue('some text')
       mockRewriteClipboardForCommand.mockRejectedValue('llm exploded')
       const sid = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
-      await resultHandler()({}, 'make it formal', sid)
+      await resultHandler()(OWN_FRAME, 'make it formal', sid)
       expect(mockHandleCommandError).toHaveBeenCalledWith(expect.objectContaining({ message: 'llm exploded' }))
       expect(mockAutoPaste).not.toHaveBeenCalled()
       expect(mod.getState()).toBe('idle')
@@ -350,7 +357,7 @@ describe('hotkeyManager edge branches', () => {
 
     it('tells the user when the recording was silent', async () => {
       const sid = await transcribingSid()
-      await resultHandler()({}, '', sid, 'silent')
+      await resultHandler()(OWN_FRAME, '', sid, 'silent')
       expect(mockNotifyInfo).toHaveBeenCalledWith('Whisperio', 'Nothing heard — recording was silent')
       expect(mod.getState()).toBe('idle')
       expect(mockAutoPaste).not.toHaveBeenCalled()
@@ -358,7 +365,7 @@ describe('hotkeyManager edge branches', () => {
 
     it('stays quiet for a whitespace-only result without the silent reason', async () => {
       const sid = await transcribingSid()
-      await resultHandler()({}, '   ', sid)
+      await resultHandler()(OWN_FRAME, '   ', sid)
       expect(mockNotifyInfo).not.toHaveBeenCalled()
       expect(mod.getState()).toBe('idle')
     })

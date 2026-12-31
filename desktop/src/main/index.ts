@@ -1,6 +1,6 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell, type IpcMainInvokeEvent, type IpcMainEvent } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell } from 'electron'
 import path from 'path'
-import { assertTrustedSender, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
+import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel } from './dictation'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray } from './tray'
@@ -249,39 +249,12 @@ async function saveConversationRecording(audioBuffer: Buffer, filename: string, 
   }
 }
 
-// Whisperio only ever loads its own bundled renderer HTML: a file:// URL in a
-// packaged build, or the Vite dev-server URL (ELECTRON_RENDERER_URL) in dev.
+// Whisperio only ever loads its own bundled renderer HTML: a file:// URL inside
+// out/renderer, or the Vite dev-server URL (ELECTRON_RENDERER_URL) in dev.
 // Anything else (remote http(s), an injected iframe, an OAuth redirect) is
 // untrusted and must NOT silently receive microphone/device permissions.
 function isInternalUrl(url: string | undefined | null): boolean {
   return isTrustedAppUrl(url, process.env['ELECTRON_RENDERER_URL'])
-}
-
-// Wrap an ipcMain.handle callback so it only runs for calls from our own frames
-// (rejects with 'untrusted sender' otherwise). Generic in the argument tuple so
-// handler parameter types are preserved.
-function guard<A extends unknown[], R>(
-  fn: (event: IpcMainInvokeEvent, ...args: A) => R
-): (event: IpcMainInvokeEvent, ...args: A) => R {
-  return (event, ...args) => {
-    assertTrustedSender(event)
-    return fn(event, ...args)
-  }
-}
-
-// Same for fire-and-forget ipcMain.on listeners: untrusted senders are dropped.
-function guardOn<A extends unknown[]>(
-  fn: (event: IpcMainEvent, ...args: A) => void
-): (event: IpcMainEvent, ...args: A) => void {
-  return (event, ...args) => {
-    try {
-      assertTrustedSender(event)
-    } catch (err) {
-      console.warn(`[Whisperio] ${(err as Error).message}`)
-      return
-    }
-    fn(event, ...args)
-  }
 }
 
 app.whenReady().then(() => {
