@@ -1,4 +1,5 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell } from 'electron'
+import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel } from './dictation'
@@ -258,6 +259,9 @@ function isInternalUrl(url: string | undefined | null): boolean {
 }
 
 app.whenReady().then(() => {
+  // Checked before anything below can create the file.
+  const firstRun = !existsSync(path.join(app.getPath('userData'), 'settings.json'))
+
   // Screen-lock state for URL gating (start-class URL commands are ignored while locked).
   powerMonitor.on('lock-screen', () => { screenLocked = true })
   powerMonitor.on('unlock-screen', () => { screenLocked = false })
@@ -681,6 +685,9 @@ app.whenReady().then(() => {
 
   // Create system tray icon (replaces anchor window)
   createTray()
+
+  // A tray icon alone does not tell a new user what to do next.
+  if (firstRun) openSettingsWindow()
 
   // Auto-update from GitHub releases
   initAutoUpdater(loadSettings().checkForUpdates !== false)

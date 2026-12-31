@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, type CSSProperties, type ReactElement
 import type { Theme } from '../../theme'
 import { OnDeviceBadge } from './CleanupPanel'
 import { SectionHeader } from './SettingsForm'
+import { providerName } from '../../providerNames'
 
 /*
  * Usage panel (v1.5 PACZKA UI), wired to `window.api.usage` from the
@@ -26,16 +27,6 @@ type UsageMonthly = Awaited<ReturnType<Window['api']['usage']['get']>>[string][s
  * used here only to decide whether to show the on-device badge next to the
  * (already-zeroed) cost, never to override a real number. */
 const FREE_PROVIDERS = new Set(['local', 'selfhosted', 'parakeet'])
-
-const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  replicate: 'Replicate',
-  elevenlabs: 'ElevenLabs',
-  local: 'Local',
-  selfhosted: 'On-Device',
-  parakeet: 'Parakeet (experimental)'
-}
 
 /** "YYYY-MM" (local time) for right now — mirrors usageTracker.ts's `monthKey()`
  * default. Kept in sync by hand (preload doesn't re-export that helper). */
@@ -183,7 +174,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
                 return (
                   <tr key={r.provider}>
                     <td style={{ ...TABLE_BODY_CELL, color: theme.text, fontWeight: 500, borderBottom: `1px solid ${theme.border}` }}>
-                      {PROVIDER_DISPLAY_NAMES[r.provider] ?? r.provider}
+                      {providerName(r.provider)}
                     </td>
                     <td style={{ ...TABLE_BODY_CELL, color: theme.textSecondary, borderBottom: `1px solid ${theme.border}` }}>
                       {r.requests}

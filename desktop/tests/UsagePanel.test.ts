@@ -90,7 +90,7 @@ describe('UsagePanel', () => {
       local: usageMonthly({ requests: 5, audioSeconds: 300, estimatedCostUsd: 0 })
     })
     render(createElement(UsagePanel, { s: FAKE_STYLES, theme: darkTheme }))
-    await waitFor(() => expect(screen.getByText('Local')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Local Model')).toBeTruthy())
     expect(screen.getByText('$0.00')).toBeTruthy()
     expect(screen.getByTestId('ondevice-badge')).toBeTruthy()
     expect(screen.getByText('5.0')).toBeTruthy() // 300s -> 5.0 audio minutes

@@ -219,6 +219,22 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
   })
 
+  it('a fresh install says it needs setup and leads to Providers; with a key it is ready', async () => {
+    mockCoreApi()
+    const api = window.api as unknown as Record<string, unknown>
+    api.parakeet = { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) }
+    const view = render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('Choose a provider'))
+    expect(screen.getByText('Provider Chain')).toBeTruthy()
+    expect(screen.getByText('Needs setup')).toBeTruthy()
+    view.unmount()
+
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test' }) })
+    render(createElement(SettingsForm))
+    expect(await screen.findByText('Ready')).toBeTruthy()
+    expect(screen.queryByText('Get started')).toBeNull()
+  })
+
   it('every switch can take keyboard focus and has a name and a description', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

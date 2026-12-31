@@ -11,6 +11,8 @@ import { SnippetsPanel, type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
 import { ApiKeyField } from './ApiKeyField'
+import { isSetUp } from './setupState'
+import { providerName } from '../../providerNames'
 
 // Derived from the global window.api typings (preload) without a cross-project import
 type UpdaterState = Awaited<ReturnType<Window['api']['updater']['getStatus']>>
@@ -105,6 +107,14 @@ function UpdateBanner({ state, theme }: { state: UpdaterState | null; theme: The
 // above.
 type RecentError = Awaited<ReturnType<Window['api']['errors']['getRecent']>>[number]
 
+const ERROR_LABELS: Record<string, string> = {
+  API_KEY_MISSING: 'API key problem',
+  QUOTA_EXCEEDED: 'Out of credits',
+  RATE_LIMITED: 'Too many requests',
+  NETWORK_ERROR: 'No connection',
+  TRANSCRIPTION_FAILED: 'Transcription failed'
+}
+
 /** Coarse "Xm ago" / "Xh ago" / "Xd ago" relative timestamp — good enough for
  * a short-lived ring buffer of recent errors; no need for Intl.RelativeTimeFormat
  * ceremony here. */
@@ -158,7 +168,7 @@ function RecentErrorsPanel({ s, theme }: { s: ReturnType<typeof makeStyles>; the
             >
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px' }}>
                 <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>
-                  {err.category} · {err.provider}
+                  {ERROR_LABELS[err.category] ?? 'Something went wrong'} · {providerName(err.provider)}
                 </span>
                 <span style={{ fontSize: '11px', color: theme.textMuted, flexShrink: 0 }}>
                   {relativeTime(err.timestamp)}
@@ -207,19 +217,6 @@ interface MediaDeviceOption {
 
 /* ─── Status header strip (under the title bar) ─── */
 
-/** Provider ids → short display labels for the engine chain. */
-const CHAIN_LABELS: Record<string, string> = {
-  openai: 'OpenAI',
-  elevenlabs: 'ElevenLabs',
-  selfhosted: 'On-Device',
-  replicate: 'Replicate',
-  groq: 'Groq',
-  deepgram: 'Deepgram',
-  assemblyai: 'AssemblyAI',
-  mistral: 'Mistral',
-  parakeet: 'Parakeet'
-}
-
 function MicroLabel({ children, theme }: { children: ReactNode; theme: Theme }): ReactElement {
   return (
     <span style={{
@@ -257,11 +254,16 @@ function StatusHeader({
   dictationHotkey,
   providerChain,
   cleanupEnabled,
+  ready,
+  onSetUp,
   theme
 }: {
   dictationHotkey: string
   providerChain: string[]
   cleanupEnabled: boolean
+  /** False until one provider in the chain has what it needs to transcribe. */
+  ready: boolean
+  onSetUp: () => void
   theme: Theme
 }): ReactElement {
   const keys = (dictationHotkey || 'Ctrl+Shift+Space').split('+')
@@ -285,10 +287,21 @@ function StatusHeader({
       {/* STATUS */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
         <MicroLabel theme={theme}>Status</MicroLabel>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: theme.success, boxShadow: `0 0 6px ${theme.success}`, flexShrink: 0 }} />
-          <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>Ready</span>
-        </span>
+        {ready ? (
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: theme.success, boxShadow: `0 0 6px ${theme.success}`, flexShrink: 0 }} />
+            <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>Ready</span>
+          </span>
+        ) : (
+          <button
+            onClick={onSetUp}
+            title="No provider can transcribe yet. Open Providers."
+            style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', padding: 0, height: '24px', cursor: 'pointer' }}
+          >
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: 'var(--wsp-warning)', flexShrink: 0 }} />
+            <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>Needs setup</span>
+          </button>
+        )}
       </div>
 
       <Divider />
@@ -310,7 +323,7 @@ function StatusHeader({
           {chain.map((id, i) => (
             <span key={id} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
               {i > 0 && <span style={{ color: theme.textMuted, fontWeight: 400 }}>→</span>}
-              <span style={{ color: i === 0 ? theme.accent : theme.textSecondary }}>{CHAIN_LABELS[id] ?? id}</span>
+              <span style={{ color: i === 0 ? theme.accent : theme.textSecondary }}>{providerName(id)}</span>
             </span>
           ))}
         </span>
@@ -822,6 +835,13 @@ export function SettingsForm(): ReactElement {
   }, [handleSave, loading])
 
   const s = makeStyles(theme)
+  const ready = isSetUp({
+    providerChain,
+    credentials: {
+      openai: apiKey, elevenlabs: elevenlabsApiKey, selfhosted: openaiBaseUrl, replicate: replicateApiKey,
+      groq: groqApiKey, deepgram: deepgramApiKey, assemblyai: assemblyaiApiKey, mistral: mistralApiKey
+    }
+  })
 
   if (loading) {
     return (
@@ -860,6 +880,8 @@ export function SettingsForm(): ReactElement {
           dictationHotkey={dictationHotkey}
           providerChain={providerChain}
           cleanupEnabled={cleanupEnabled}
+          ready={ready}
+          onSetUp={() => setActiveTab('providers')}
           theme={theme}
         />
       )}
@@ -954,6 +976,16 @@ export function SettingsForm(): ReactElement {
             <>
               <div style={s.scrollArea}>
                 <div style={s.container}>
+                  {activeTab === 'general' && !ready && (
+                    <GetStartedCard
+                      hotkey={dictationHotkey || 'Ctrl+Shift+Space'}
+                      hold={hotkeyMode === 'hold'}
+                      onOpenProviders={() => setActiveTab('providers')}
+                      s={s}
+                      theme={theme}
+                    />
+                  )}
+
                   {activeTab === 'general' && (
                     <GeneralTab
                       launchAtStartup={launchAtStartup}
@@ -1118,6 +1150,32 @@ export function SettingsForm(): ReactElement {
   )
 }
 
+/** The way from a fresh install to the first dictation. Gone once a provider is usable. */
+function GetStartedCard({ hotkey, hold, onOpenProviders, s, theme }: {
+  hotkey: string
+  hold: boolean
+  onOpenProviders: () => void
+  s: ReturnType<typeof makeStyles>
+  theme: Theme
+}): ReactElement {
+  const step = { fontSize: '13px', lineHeight: 1.6, color: theme.textSecondary } as const
+  return (
+    <div style={{ ...s.card, borderColor: tint(theme.accent, 33) }}>
+      <SectionHeader title="Get started" s={s} theme={theme} />
+      <ol style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingLeft: '20px', margin: 0 }}>
+        <li style={step}>Choose what turns your speech into text: a cloud provider with your own API key, or a model on your computer.</li>
+        <li style={step}>Put the cursor where the text should go.</li>
+        <li style={step}>
+          {hold ? 'Hold' : 'Press'}{' '}
+          <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
+          {hold ? ', speak, and let go.' : ', speak, and press it again.'}
+        </li>
+      </ol>
+      <button onClick={onOpenProviders} style={{ ...s.button, alignSelf: 'flex-start' }}>Choose a provider</button>
+    </div>
+  )
+}
+
 /* ─── Tab: General ─── */
 
 /* Theme mode picker (Segmented, per docs/design/wz-parts.jsx). Module-level
@@ -1221,10 +1279,8 @@ function GeneralTab({
       <div style={s.card}>
         <SectionHeader title="Startup" s={s} theme={theme} />
         <ToggleRow
-          label={navigator.platform.toLowerCase().includes('mac')
-            ? 'Launch at login'
-            : 'Launch at Windows startup'}
-          description="Automatically start Whisperio when you log in"
+          label="Start with the computer"
+          description="Whisperio starts in the background when you log in"
           checked={launchAtStartup}
           onChange={setLaunchAtStartup}
           theme={theme}
@@ -1877,7 +1933,7 @@ function ProvidersTab({
       {parakeetAvailable && <ExperimentalParakeetCard enabled={parakeetOn} onEnabledChange={(v) => { setParakeetOn(v); if (!v) { const c = providerChain.filter((p) => p !== 'parakeet'); setProviderChain(c.length ? c : ['openai']) } }} s={s} theme={theme} />}
       <div style={s.card}>
         <SectionHeader title="Provider Chain" s={s} theme={theme} />
-        <span style={s.hint}>First = primary. If it fails, the next one kicks in. Drag order with arrows.</span>
+        <span style={s.hint}>The first provider is used. If it fails, the next one takes over. Change the order with the arrows.</span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '10px' }}>
           {orderedProviders.map((provider) => {
             const enabled = providerChain.includes(provider.id)
@@ -2641,7 +2697,7 @@ function HotkeysTab({
             <option value="toggle">Toggle (press to start, press again to stop)</option>
             <option value="hold">Hold to talk</option>
           </select>
-          <span style={s.hint}>Hold the hotkey while speaking, release to transcribe</span>
+          {hotkeyMode === 'hold' && <span style={s.hint}>Hold the hotkey while speaking, release to transcribe</span>}
         </div>
 
         <HotkeyInput
@@ -2941,7 +2997,7 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
         <SectionHeader title="Encrypted secret store" s={s} theme={theme} />
         <span style={s.hint}>
           Connect a GitHub repo to back up your API keys. Everything is encrypted on THIS device
-          with AES-256-GCM before it leaves the app — the key is held in your macOS Keychain and is
+          with AES-256-GCM before it leaves the app — the key stays in this system&apos;s secure storage and is
           never uploaded. Only unreadable ciphertext is committed to the repo, so GitHub and any
           collaborators can never see your keys.
         </span>
@@ -2961,7 +3017,7 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
 
       {!status.vaultAvailable && (
         <div style={s.card}>
-          <span style={{ fontSize: '13px', color: theme.danger, fontWeight: 600 }}>OS Keychain unavailable</span>
+          <span style={{ fontSize: '13px', color: theme.danger, fontWeight: 600 }}>Secure storage unavailable</span>
           <span style={s.hint}>
             Secure storage isn’t available on this system, so Whisperio will not sync secrets
             (it refuses to store them unencrypted). Sync is disabled.
@@ -3077,8 +3133,8 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
             </button>
           </div>
           <span style={{ ...s.hint, marginTop: '6px' }}>
-            Push seals your current API keys and commits the ciphertext. Pull restores them on another
-            machine (that machine needs its own Keychain key — see note above).
+            Push encrypts your current API keys and commits the result. Pull restores them on this
+            computer. Another computer cannot read them, because the encryption key never leaves this one.
           </span>
         </div>
       )}

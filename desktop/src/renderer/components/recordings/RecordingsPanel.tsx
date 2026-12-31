@@ -5,6 +5,7 @@ import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
 import { formatClock } from '../../formatClock'
+import { providerName } from '../../providerNames'
 import { micErrorMessage } from '../../audio/micError'
 import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
 
@@ -863,7 +864,7 @@ export function RecordingsView(): ReactElement {
                     <span style={s.recordingHeader}>
                       <span style={s.recordingDate}>{formatDate(rec.timestamp)}</span>
                       <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
-                      <span style={s.recordingMeta}>{rec.provider}</span>
+                      <span style={s.recordingMeta}>{providerName(rec.provider)}</span>
                       {rec.segments && rec.segments.length > 0 && (
                         <span
                           style={{
@@ -1207,7 +1208,7 @@ function RecordingDetail({
   }
   const meta: Array<[string, string]> = [
     ['Duration', formatDuration(rec.duration)],
-    ['Provider', rec.provider],
+    ['Provider', providerName(rec.provider)],
     ['Status', STATUS_LABELS[rec.status]],
     ['Size', formatSize(rec.size)]
   ]
