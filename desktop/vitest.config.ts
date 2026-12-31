@@ -8,7 +8,7 @@ export default defineConfig({
     // exclude, vitest's default include glob (`**/*.{test,spec}.*`) would also
     // try to collect and run those specs as plain node tests, where
     // `_electron.launch()` has no business executing (see e2e/helpers.ts).
-    exclude: [...configDefaults.exclude, 'e2e/**'],
+    exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-shots/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'text', 'html'],

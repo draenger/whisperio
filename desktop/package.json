@@ -29,6 +29,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "npm run build && playwright test",
     "test:e2e:fast": "playwright test",
+    "shots": "npm run build && playwright test --config playwright.shots.config.ts",
     "test:reachability": "vitest run tests/reachability.spec.ts",
     "build:lab:win": "npm run build && electron-builder --win --config ../.devops/electron-builder.lab.cjs",
     "build:lab:linux": "npm run build && electron-builder --linux --config ../.devops/electron-builder.lab.cjs",
