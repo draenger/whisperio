@@ -397,7 +397,7 @@ export function useDictation(): UseDictationReturn {
         }
       }
       const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer)
-      console.log(`[Whisperio] Transcription result: "${text}"`)
+      console.log(`[Whisperio] Transcription result: ${text.length} chars`) // never log what was said
 
       // Real word count of the actual transcript — consumed by the overlay's
       // post-paste "done" confirmation (docs/design/wz-overlay.jsx phase 'done').

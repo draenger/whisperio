@@ -91,6 +91,7 @@ import {
   __resetCleanupCandidatesCacheForTests,
   CLEANUP_TIMEOUT_MS
 } from '../src/main/transcribe'
+import { getDefaultModel } from '../src/main/llm/models'
 
 const baseSettings = {
   sttProvider: 'openai',
@@ -150,6 +151,12 @@ describe('cleanup isolated from the STT chain', () => {
     const ids = cands.map((c) => c.id)
     expect(ids).not.toContain('openai')
     expect(ids).toContain('anthropic')
+  })
+
+  it('uses the Claude model the picker shows as default when none is chosen', () => {
+    const cands = buildCleanupCandidates({ ...baseSettings, anthropicApiKey: 'ak' } as never)
+    const anthropic = cands.find((c) => c.id === 'anthropic') as unknown as { model: string }
+    expect(anthropic.model).toBe(getDefaultModel('anthropic')!.id)
   })
 
   it('cleanup that hangs is cut off after the timeout and raw text is used', async () => {
