@@ -97,6 +97,8 @@ const DEFAULT_SETTINGS = {
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
   restoreClipboard: false,
+  lockTargetWindow: true,
+  dictateAlwaysSends: false,
   clipboardRestoreDelayMs: 700,
   outputRecordingHotkey: '',
   fallbackEnabled: false,

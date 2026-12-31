@@ -2,6 +2,9 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 
+const OVERLAY_WIDTH = 420
+const OVERLAY_HEIGHT = 100
+
 /** One overlay window per display, keyed by display ID */
 const overlayWindows: Map<number, BrowserWindow> = new Map()
 /** Track which windows have finished loading */
@@ -51,6 +54,11 @@ export function sendToPrimaryOverlay(channel: string, ...args: unknown[]): void 
 function recordingWindow(): BrowserWindow | null {
   if (!recorder || recorder.isDestroyed()) recorder = getOverlayWindow()
   return recorder
+}
+
+/** True for the native handle of one of the bars. */
+export function isOverlayHandle(hwnd: number): boolean {
+  return [...overlayWindows.values()].some((w) => !w.isDestroyed() && w.getNativeWindowHandle().readUInt32LE(0) === hwnd >>> 0)
 }
 
 export function isRecorder(sender: Electron.WebContents): boolean {
@@ -112,8 +120,8 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
   overlayReadyState.set(display.id, false)
 
   const win = new BrowserWindow({
-    width: 420,
-    height: 100,
+    width: OVERLAY_WIDTH,
+    height: OVERLAY_HEIGHT,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -207,10 +215,10 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
  */
 function positionOverlayOnDisplay(win: BrowserWindow, display: Electron.Display): void {
   const { x: wx, y: wy, width, height } = display.workArea
-  const overlayWidth = 420
-  const x = Math.round(wx + (width - overlayWidth) / 2)
+  const x = Math.round(wx + (width - OVERLAY_WIDTH) / 2)
   const y = wy + height - 140
-  win.setPosition(x, y)
+  // With the size: a window that moves to a display with another scale can keep the wrong one.
+  win.setBounds({ x, y, width: OVERLAY_WIDTH, height: OVERLAY_HEIGHT })
 }
 
 /**

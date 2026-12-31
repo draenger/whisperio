@@ -184,7 +184,7 @@ describe('hotkeyManager edge branches', () => {
     mockIsRegistered.mockReturnValue(false)
     mockGetOverlayWindow.mockReturnValue(mockOverlayWin)
     mockEnsureOverlayReady.mockResolvedValue(mockOverlayWin)
-    mockAutoPaste.mockResolvedValue(undefined)
+    mockAutoPaste.mockResolvedValue(true)
     mockSendToPrimaryOverlay.mockReset()
     mockSettings = {
       dictationHotkey: '',
@@ -246,14 +246,14 @@ describe('hotkeyManager edge branches', () => {
       expect(mockBroadcastToOverlays).not.toHaveBeenCalledWith('dictation:overlay-info', expect.anything())
     })
 
-    it('uses a "hotkey" placeholder when the main dictation hotkey never registered', async () => {
+    it('names no key when the main dictation hotkey never registered', async () => {
       // All dictation candidates fail; only dictate-and-send registers.
       mockSettings.dictateAndSendHotkey = 'F8'
       mockRegister.mockImplementation((accel: string) => accel === 'F8')
       mod.registerHotkey()
       await registered('F8')() // -> recording via send hotkey (hold watch on F8)
       fallback()
-      expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: 'hotkey', hold: false }))
+      expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: '', hold: false }))
     })
   })
 
@@ -267,12 +267,12 @@ describe('hotkeyManager edge branches', () => {
   })
 
   describe('activateOutput', () => {
-    it('uses a "hotkey" placeholder when the output hotkey failed to register', async () => {
+    it('names no key when the output hotkey failed to register', async () => {
       mockRegister.mockImplementation((accel: string) => accel !== 'F9')
       mod.registerHotkey()
       await registered('F9')()
       expect(mod.getState()).toBe('recording')
-      expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: 'hotkey', recordingType: 'output' }))
+      expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: '', recordingType: 'output' }))
     })
 
     it('force-resets a command session in progress', async () => {
@@ -325,15 +325,15 @@ describe('hotkeyManager edge branches', () => {
       await activate()
       const sid = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
       await resultHandler()(OWN_FRAME, 'spoken', sid)
-      expect(mockAutoPaste).toHaveBeenCalledWith('spoken')
+      expect(mockAutoPaste).toHaveBeenCalledWith('spoken', expect.anything())
       expect(mockRewriteClipboardForCommand).not.toHaveBeenCalled()
     })
 
-    it('uses a "hotkey" placeholder when the command hotkey failed to register', async () => {
+    it('names no key when the command hotkey failed to register', async () => {
       mockRegister.mockImplementation((accel: string) => accel !== 'F10')
       mod.registerHotkey()
       await registered('F10')()
-      expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: 'hotkey' }))
+      expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: '' }))
     })
 
     it.each(['recording', 'transcribing'] as const)('force-resets a %s dictation', async (target) => {

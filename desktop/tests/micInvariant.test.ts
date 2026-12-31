@@ -82,6 +82,7 @@ let maxOpen = 0
 let openedWithoutSign = 0
 let micDelay = 0
 let tracks: { stop: () => void; end: () => void }[] = []
+const named = vi.fn(() => 'Default - Yeti Nano')
 const mic = async (): Promise<unknown> => {
   if (!bus.tray || !bus.visible) openedWithoutSign++
   if (micDelay) await new Promise((r) => setTimeout(r, micDelay))
@@ -91,6 +92,8 @@ const mic = async (): Promise<unknown> => {
   maxOpen = Math.max(maxOpen, open)
   const kill = (): void => { if (live) { live = false; open-- } }
   const track = {
+    get label() { return named() },
+    getSettings: () => ({ deviceId: 'default' }),
     stop: kill,
     end: () => { kill(); onended?.() },
     addEventListener: (_: string, fn: () => void) => { onended = fn }
@@ -315,6 +318,29 @@ describe('no microphone before the bar is on screen', () => {
     await EVENTS.dictate()
     await flush(300)
     expect(open).toBe(1)
+  })
+})
+
+describe('the bar', () => {
+  it('names the microphone only once it is open, and the keys from the start', async () => {
+    named.mockClear()
+    micDelay = 200
+    const text = (id: string): string | undefined => view.container.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\u00a0/g, ' ')
+    await EVENTS.dictate()
+    await flush(100)
+    expect(named).not.toHaveBeenCalled()
+    expect(text('overlay-hint')).toBe('F1 to finish · Esc to cancel')
+    await flush(400)
+    expect(text('overlay-source')).toBe('Yeti Nano')
+    expect(tracks).toHaveLength(1)
+    await EVENTS.escape()
+    await EVENTS.send()
+    await flush(400)
+    expect(text('overlay-hint')).toBe('F1 to finish, then Enter · Esc to cancel')
+    await EVENTS.escape()
+    await EVENTS.output()
+    await flush(400)
+    expect(text('overlay-source')).toBe('System audio')
   })
 })
 

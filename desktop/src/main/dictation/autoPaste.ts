@@ -1,6 +1,9 @@
 import { clipboard, systemPreferences, Notification, app } from 'electron'
 import { execFile } from 'child_process'
 import { loadSettings } from '../settingsManager'
+import { nativeWindows } from './nativeWindows'
+import { isOverlayHandle } from './overlayWindow'
+import { notPastedText, reachWindow, windowInFront, type PasteTarget } from './pasteTarget'
 import {
   ClipboardRestoreCoordinator,
   setSharedCoordinator,
@@ -107,9 +110,26 @@ export function ensureAccessibilityPermission(prompt = false): boolean {
   return systemPreferences.isTrustedAccessibilityClient(prompt)
 }
 
-export function captureTargetWindow(): void {
-  // No-op — overlay uses showInactive() so the user's window keeps focus.
+/** The window the user is in now. Null where the system does not say (only Windows does). */
+export function captureTargetWindow(): PasteTarget | null {
+  try {
+    return windowInFront(nativeWindows(), isOverlayHandle)
+  } catch (err) {
+    console.warn('[Whisperio] The window in front could not be read:', (err as Error)?.message)
+    return null
+  }
 }
+
+function staysInStartWindow(): boolean {
+  try {
+    return loadSettings().lockTargetWindow !== false
+  } catch {
+    return true
+  }
+}
+
+/** The window that got the last text; Enter may only follow it there. */
+let pastedInto = 0
 
 export function restoreTargetWindow(): void {
   // No-op — focus was never stolen, nothing to restore.
@@ -143,7 +163,16 @@ setSharedCoordinator(coordinator)
 /** Resolves to false when the text only reached the clipboard. */
 export async function autoPaste(
   text: string,
-  opts: { restoreClipboard?: boolean; restoreDelayMs?: number } = {}
+  opts: {
+    restoreClipboard?: boolean
+    restoreDelayMs?: number
+    /** The window the dictation started in (captureTargetWindow). */
+    target?: PasteTarget | null
+    /** The recording is in the history, so the message may say so. */
+    inHistory?: boolean
+    /** True once the user has given this text up. */
+    cancelled?: () => boolean
+  } = {}
 ): Promise<boolean> {
   // Never log dictated content in production (privacy); log length only.
   if (isDev()) {
@@ -171,6 +200,29 @@ export async function autoPaste(
 
   // Wait for modifier keys from hotkey to release
   await new Promise((r) => setTimeout(r, 300))
+  if (opts.cancelled?.()) {
+    if (handle) coordinator.cancel(handle)
+    return false
+  }
+
+  const native = nativeWindows()
+  if (native) {
+    let reached: Awaited<ReturnType<typeof reachWindow>>
+    try {
+      reached = await reachWindow(native, staysInStartWindow() ? opts.target ?? null : undefined)
+    } catch (err) {
+      console.warn('[Whisperio] The target window could not be checked:', (err as Error)?.message)
+      reached = { problem: 'unreachable' }
+    }
+    if ('problem' in reached) {
+      // Better nowhere than in the wrong place.
+      console.warn(`[Whisperio] Not pasted: ${reached.problem}`)
+      if (handle) coordinator.cancel(handle)
+      new Notification({ title: 'Not pasted', body: notPastedText(reached.problem, opts.inHistory === true) }).show()
+      return false
+    }
+    pastedInto = reached.hwnd
+  }
 
   // await: resolves when osascript (macOS) or xdotool (Linux) finished.
   if (!(await sendKeystroke('paste'))) {
@@ -195,6 +247,14 @@ export async function autoPaste(
   return true
 }
 
-export function sendEnter(): void {
+/**
+ * Press Enter in the window that has just got the text, and nowhere else. `onlyIn` also asks for the window
+ * the dictation started in. False = not pressed.
+ */
+export function sendEnter(opts: { onlyIn?: PasteTarget | null } = {}): boolean {
+  const native = nativeWindows()
+  if (native && native.getForeground() !== pastedInto) return false
+  if (opts.onlyIn && (!native || opts.onlyIn.hwnd !== pastedInto)) return false
   void sendKeystroke('enter')
+  return true
 }

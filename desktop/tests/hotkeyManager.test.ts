@@ -159,7 +159,7 @@ describe('hotkeyManager', () => {
     mockIsRegistered.mockReturnValue(false)
     mockGetOverlayWindow.mockReturnValue(mockOverlayWin)
     mockEnsureOverlayReady.mockResolvedValue(mockOverlayWin)
-    mockAutoPaste.mockResolvedValue(undefined)
+    mockAutoPaste.mockResolvedValue(true)
     mockOverlayWin.isDestroyed.mockReturnValue(false)
 
     // Default: no custom hotkeys configured (falls back to candidates)
@@ -283,7 +283,7 @@ describe('hotkeyManager', () => {
     await activate() // -> transcribing
 
     await handleResult(OWN_FRAME, 'Hello world')
-    expect(mockAutoPaste).toHaveBeenCalledWith('Hello world')
+    expect(mockAutoPaste).toHaveBeenCalledWith('Hello world', expect.anything())
     expect(mod.getState()).toBe('idle')
   })
 
@@ -302,7 +302,7 @@ describe('hotkeyManager', () => {
     const sessionId = deactivateCall[1] as number
 
     await handleResult(OWN_FRAME, 'Hello', sessionId)
-    expect(mockAutoPaste).toHaveBeenCalledWith('Hello')
+    expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.anything())
     expect(mod.getState()).toBe('idle')
   })
 
@@ -503,7 +503,7 @@ describe('hotkeyManager', () => {
     await vi.runAllTimersAsync()
     await resultPromise
 
-    expect(mockAutoPaste).toHaveBeenCalledWith('send me')
+    expect(mockAutoPaste).toHaveBeenCalledWith('send me', expect.anything())
     expect(mockSendEnter).toHaveBeenCalled()
     expect(mod.getState()).toBe('idle')
     vi.useRealTimers()
@@ -523,6 +523,111 @@ describe('hotkeyManager', () => {
     expect(mockSendEnter).not.toHaveBeenCalled()
   })
 
+  describe('"always press Enter"', () => {
+    const TARGET = { hwnd: 7, pid: 8 }
+    const result = (text: string): Promise<void> =>
+      ((mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (e: unknown, t: string) => Promise<void>)(OWN_FRAME, text)
+    const press = (n = 0): Promise<void> => (mockRegister.mock.calls[n][1] as () => Promise<void>)()
+    const always = (on = true): void => { Object.assign(mockSettings, { dictateAlwaysSends: on }) }
+    beforeEach(() => { mockCaptureTargetWindow.mockReturnValue(TARGET); mockSendEnter.mockReturnValue(true) })
+    afterEach(() => { mockCaptureTargetWindow.mockReset(); mockSendEnter.mockReset() })
+
+    it('presses it after an ordinary dictation, only in the window it started in', async () => {
+      always()
+      mod.registerHotkey()
+      await press()
+      await press()
+      await result('hi')
+      expect(mockAutoPaste).toHaveBeenCalledWith('hi', expect.objectContaining({ target: TARGET }))
+      expect(mockSendEnter.mock.calls).toEqual([[{ onlyIn: TARGET }]])
+    })
+
+    it.each([
+      ['the setting is off', () => always(false)],
+      ['the window is not known', () => { always(); mockCaptureTargetWindow.mockReturnValue(null) }],
+      ['nothing was pasted', () => { always(); mockAutoPaste.mockResolvedValue(false) }]
+    ])('presses nothing when %s', async (_n, set) => {
+      set()
+      mod.registerHotkey()
+      await press()
+      await press()
+      await result('hi')
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('a link or a command line that starts or ends the dictation never presses Enter', async () => {
+      always()
+      mod.registerHotkey()
+      await mod.cliToggle()
+      await press()
+      await result('started by a link')
+      await press()
+      await mod.cliStop()
+      await result('ended by a link')
+      expect(mockAutoPaste).toHaveBeenCalledTimes(2)
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('system audio and spoken commands are left alone', async () => {
+      always()
+      Object.assign(mockSettings, { outputRecordingHotkey: 'F7', commandHotkey: 'F8' })
+      mockClipboardReadText.mockReturnValue('old')
+      mockRewriteClipboardForCommand.mockResolvedValue({ ok: true, text: 'new' })
+      mod.registerHotkey()
+      for (const key of ['F7', 'F8']) {
+        const n = mockRegister.mock.calls.findIndex((c) => c[0] === key)
+        await press(n)
+        await press(n)
+        await result('words')
+      }
+      expect(mockAutoPaste).toHaveBeenCalledTimes(2)
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it('says so when Enter was held back', async () => {
+      always()
+      mockSendEnter.mockReturnValue(false)
+      mod.registerHotkey()
+      await press()
+      await press()
+      await result('hi')
+      expect(mockNotifyInfo).toHaveBeenCalledWith('Not sent', expect.stringContaining('Enter was not pressed'))
+    })
+  })
+
+  it('the hotkey pressed twice at once does not change the window the text goes to', async () => {
+    mockCaptureTargetWindow.mockReturnValueOnce({ hwnd: 1, pid: 1 }).mockReturnValueOnce({ hwnd: 2, pid: 2 })
+    mod.registerHotkey()
+    const press = mockRegister.mock.calls[0][1] as () => Promise<void>
+    await Promise.all([press(), press()])
+    await press()
+    const h = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (e: unknown, t: string) => Promise<void>
+    await h(OWN_FRAME, 'x')
+    expect(mockAutoPaste).toHaveBeenCalledWith('x', expect.objectContaining({ target: { hwnd: 1, pid: 1 } }))
+  })
+
+  it('the bar names the microphone that is really open, and never stores or logs the name', async () => {
+    const log = vi.spyOn(console, 'log')
+    mod.registerHotkey()
+    await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
+    const live = mockIpcOn.mock.calls.find((c) => c[0] === 'dictation:mic-live')![1] as (e: unknown, on: unknown, name?: unknown) => void
+    const shown = (): string => (mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:overlay-info').at(-1)![1] as { sourceName: string }).sourceName
+    expect(shown()).toBe('Microphone')
+    live(OWN_FRAME, true, { evil: 1 })
+    expect(shown()).toBe('Microphone')
+    live(OWN_FRAME, true, `Yeti Nano${'x'.repeat(500)}`)
+    expect(shown()).toMatch(/^Yeti Nano/)
+    expect(shown().length).toBeLessThanOrEqual(120)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('Yeti')
+  })
+
+  it('the bar offers Escape only when Escape works', async () => {
+    mockRegister.mockImplementation((key: string) => key !== 'Escape')
+    mod.registerHotkey()
+    await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
+    expect(mockBroadcastToOverlays).toHaveBeenCalledWith('dictation:overlay-info', expect.objectContaining({ canCancel: false }))
+  })
+
   describe('dictate-and-send Enter flag does not leak across sessions', () => {
     function resultHandler(): (event: unknown, text: string) => Promise<void> {
       return (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (
@@ -540,7 +645,7 @@ describe('hotkeyManager', () => {
       await mod.cliToggle()
       await mod.cliToggle()
       await resultHandler()(OWN_FRAME, 'normal')
-      expect(mockAutoPaste).toHaveBeenCalledWith('normal')
+      expect(mockAutoPaste).toHaveBeenCalledWith('normal', expect.anything())
       expect(mockSendEnter).not.toHaveBeenCalled()
     })
 
@@ -555,7 +660,7 @@ describe('hotkeyManager', () => {
       await mod.cliToggle()
       await resultHandler()(OWN_FRAME, 'after watchdog')
       await vi.runAllTimersAsync()
-      expect(mockAutoPaste).toHaveBeenCalledWith('after watchdog')
+      expect(mockAutoPaste).toHaveBeenCalledWith('after watchdog', expect.anything())
       expect(mockSendEnter).not.toHaveBeenCalled()
       vi.useRealTimers()
     })
@@ -888,8 +993,8 @@ describe('hotkeyManager', () => {
       'make this more formal'
     )
     // The REWRITTEN text is pasted — never the spoken instruction itself.
-    expect(mockAutoPaste).toHaveBeenCalledWith('Dear team, we will ship tomorrow.')
-    expect(mockAutoPaste).not.toHaveBeenCalledWith('make this more formal')
+    expect(mockAutoPaste).toHaveBeenCalledWith('Dear team, we will ship tomorrow.', expect.anything())
+    expect(mockAutoPaste).not.toHaveBeenCalledWith('make this more formal', expect.anything())
     expect(mod.getState()).toBe('idle')
   })
 
@@ -1035,7 +1140,7 @@ describe('hotkeyManager', () => {
     await handleResult(OWN_FRAME, 'hello world')
 
     expect(mockRewriteClipboardForCommand).not.toHaveBeenCalled()
-    expect(mockAutoPaste).toHaveBeenCalledWith('hello world')
+    expect(mockAutoPaste).toHaveBeenCalledWith('hello world', expect.anything())
   })
 
   it('pauseHotkeys/resumeHotkeys include the command hotkey', () => {

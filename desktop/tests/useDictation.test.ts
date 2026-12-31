@@ -300,7 +300,7 @@ describe('useDictation — start race and device fallback', () => {
     await act(async () => { await result.current.startRecording() })
     expect(gum).toHaveBeenCalledTimes(2)
     expect(gum.mock.calls[1][0].audio.deviceId).toBeUndefined()
-    expect(reportMicLive).toHaveBeenLastCalledWith(true)
+    expect(reportMicLive).toHaveBeenLastCalledWith(true, expect.any(String))
   })
 
   it('reports an error and resets main when no mic can be opened', async () => {

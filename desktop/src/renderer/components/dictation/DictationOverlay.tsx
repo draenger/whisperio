@@ -5,6 +5,7 @@ import { Ghost } from '../common/Ghost'
 import { formatClock } from '../../formatClock'
 import { playCue } from '../../audio/cue'
 import { runsOnDevice } from '../../../shared/onDevice'
+import { barHint } from '../../../shared/barHint'
 
 /** State as broadcast by the main process (hotkeyManager.ts's DictationState). */
 type MainState = 'idle' | 'recording' | 'transcribing' | 'pasting' | 'command'
@@ -23,6 +24,8 @@ interface OverlayInfo {
   recordingType: 'input' | 'output'
   /** A multi-speaker recording: saved to the history, not pasted. Escape does not cancel it. */
   conversation?: boolean
+  sends?: boolean
+  canCancel?: boolean
 }
 
 const OVL_ICONS = {
@@ -30,11 +33,6 @@ const OVL_ICONS = {
   lock: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
   bolt: 'M13 2 3 14h9l-1 8 10-12h-9l1-8z',
   check: 'M20 6L9 17l-5-5'
-}
-
-function truncate(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text
-  return text.slice(0, maxLen - 3) + '...'
 }
 
 function Icon({ d, size = 12, style }: { d: string; size?: number; style?: React.CSSProperties }): JSX.Element {
@@ -89,7 +87,6 @@ function useTokenColor(varName: string, fallback: string): string {
 export function DictationOverlay(): JSX.Element {
   const [mainState, setMainState] = useState<MainState>('idle')
   const [overlayInfo, setOverlayInfo] = useState<OverlayInfo | null>(null)
-  const [hovered, setHovered] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
   const [isLocalProvider, setIsLocalProvider] = useState(false)
   const [doneWordCount, setDoneWordCount] = useState<number | null>(null)
@@ -106,7 +103,6 @@ export function DictationOverlay(): JSX.Element {
       setMainState(state as MainState)
       if (state === 'idle') {
         setOverlayInfo(null)
-        setHovered(false)
       }
     })
     return unsub
@@ -253,43 +249,26 @@ export function DictationOverlay(): JSX.Element {
       ? 'rgba(59, 130, 246, 0.1)'
       : 'rgba(28, 200, 180, 0.1)'
 
-  const sourceName = overlayInfo ? truncate(overlayInfo.sourceName, 20) : 'System Default'
-  const stopHotkey = overlayInfo?.stopHotkey || 'hotkey'
-
-  const showHint = phase === 'recording' || phase === 'command'
-  const hintText = overlayInfo?.conversation ? (
-    <>Stop saves the conversation to your recordings</>
-  ) : isCommand ? (
-    <>Speak a transform — it rewrites, doesn&rsquo;t insert &middot; Esc to cancel</>
-  ) : overlayInfo?.hold ? (
-    <>Release {stopHotkey} to transcribe &middot; Escape to cancel</>
-  ) : (
-    <>Press {stopHotkey} to stop &middot; Escape to cancel</>
-  )
+  const sourceName = overlayInfo?.sourceName ?? 'Microphone'
+  // Also while the microphone opens: the keys work from the first moment.
+  const hint = capturing && overlayInfo ? barHint({ ...overlayInfo, command: mainState === 'command' }) : null
 
   return (
     <div style={styles.container}>
-      {/* Tooltip shown on hover — positioned above the pill */}
-      {hovered && showHint && (
-        <div style={styles.tooltip}>
-          <span style={styles.tooltipText}>{hintText}</span>
-        </div>
-      )}
       <div
         style={{
           ...styles.pill,
-          padding: phase === 'armed' ? '8px 14px' : '12px 20px',
           border: `1px solid ${borderColor}`,
           boxShadow: `0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px ${shadowColor}`,
           opacity: phase === 'armed' ? 0.85 : 1
         }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        data-testid="overlay-pill"
       >
+        <div style={styles.row}>
         {phase === 'armed' && (
           <>
             <Icon d={OVL_ICONS.mic} size={14} style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
-            <span style={styles.armedHotkey}>{stopHotkey}</span>
+            <span style={styles.armedText}>Starting...</span>
             {isLocalProvider && <OnDeviceBadge />}
             <StopButton />
           </>
@@ -304,7 +283,7 @@ export function DictationOverlay(): JSX.Element {
                 boxShadow: `0 0 8px ${dotGlow}`
               }}
             />
-            <span style={styles.text}>{sourceName}</span>
+            <span style={{ ...styles.text, ...styles.source }} title={sourceName} data-testid="overlay-source">{sourceName}</span>
             <WaveformBars accentColor={accentColor} />
             <span style={styles.timer}>{formatClock(elapsedSec)}</span>
             {isLocalProvider && <OnDeviceBadge />}
@@ -356,6 +335,13 @@ export function DictationOverlay(): JSX.Element {
               {doneWordCount} word{doneWordCount === 1 ? '' : 's'}
             </span>
           </>
+        )}
+        </div>
+        {hint && (
+          <div style={styles.hint} data-testid="overlay-hint">
+            <span style={styles.hintFinish}>{hint.finish}</span>
+            {hint.cancel && <span style={styles.hintCancel}>&nbsp;&middot; {hint.cancel}</span>}
+          </div>
         )}
       </div>
     </div>
@@ -410,35 +396,56 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'flex-end',
     background: 'transparent'
   },
-  tooltip: {
-    marginBottom: '6px',
-    padding: '6px 12px',
-    borderRadius: '8px',
-    background: 'rgba(10, 10, 15, 0.95)',
-    border: '1px solid rgba(255, 255, 255, 0.1)',
-    backdropFilter: 'blur(12px)',
-    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.4)'
-  },
-  tooltipText: {
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: '11px',
-    fontFamily: 'var(--wsp-font-sans)',
-    fontWeight: 400,
-    letterSpacing: '0.02em',
-    whiteSpace: 'nowrap'
-  },
   pill: {
     display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: '10px',
-    borderRadius: '50px',
+    gap: '4px',
+    // The window is 420 px wide; the rest is for the shadow.
+    maxWidth: '396px',
+    boxSizing: 'border-box',
+    padding: '10px 20px',
+    borderRadius: '30px',
     // Cool-dark pill, theme-invariant (docs/design/tokens.css).
     background: 'var(--wsp-pill-bg)',
     backdropFilter: 'blur(20px)',
     cursor: 'default',
-    transition: 'opacity 0.2s, padding 0.2s'
+    transition: 'opacity 0.2s'
+  },
+  row: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '10px',
+    maxWidth: '100%',
+    whiteSpace: 'nowrap'
+  },
+  // The name gives way first: the time, the badge and Stop always stay whole.
+  source: {
+    flex: '0 1 auto',
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+  hint: {
+    display: 'flex',
+    maxWidth: '100%',
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: '11px',
+    lineHeight: '14px',
+    fontFamily: 'var(--wsp-font-sans)',
+    whiteSpace: 'nowrap'
+  },
+  hintFinish: {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+  hintCancel: {
+    flexShrink: 0
   },
   dot: {
+    flexShrink: 0,
     width: '10px',
     height: '10px',
     borderRadius: '50%',
@@ -475,7 +482,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: '11.5px',
     fontFamily: 'var(--wsp-font-mono)'
   },
-  armedHotkey: {
+  armedText: {
     fontSize: '12px',
     fontWeight: 500,
     color: 'rgba(255, 255, 255, 0.6)',
@@ -545,6 +552,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   waveform: {
     display: 'flex',
+    flexShrink: 0,
     alignItems: 'center',
     gap: '3px',
     height: '20px'

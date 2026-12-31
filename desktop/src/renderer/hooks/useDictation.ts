@@ -7,6 +7,7 @@ import { shouldUseTrimmed } from '../../shared/trimDecision'
 import { planAudioFormats } from '../audio/formatPlan'
 import { webmToWav } from '../audio/webmToWav'
 import { micErrorMessage } from '../audio/micError'
+import { micLabel } from '../audio/micLabel'
 import { StartGuard, decideAfterGetUserMediaFailure } from '../audio/startGuard'
 
 /** Decode a recording and report whether it contains speech. Fails OPEN:
@@ -184,7 +185,7 @@ export function useDictation(): UseDictationReturn {
       const chunks: Blob[] = []
       const capture: Capture = { source, stream, recorder: null, chunks, startedAt: Date.now() }
       captureRef.current = capture
-      window.api.dictation.reportMicLive?.(true)
+      window.api.dictation.reportMicLive?.(true, source === 'output' ? undefined : micLabel(stream.getAudioTracks()[0]))
       if (source === 'output') {
         // We only need the audio tracks — drop any video tracks
         stream.getVideoTracks().forEach((t) => t.stop())

@@ -177,6 +177,10 @@ export interface AppSettings {
   // Opt-in: after auto-paste, put the user's previous clipboard back (only if
   // the clipboard still holds the dictated text). See dictation/clipboardRestore.ts.
   restoreClipboard: boolean
+  /** Windows: paste into the window the dictation started in, or nowhere. */
+  lockTargetWindow: boolean
+  /** Windows: press Enter after every dictation that was pasted into the window it started in. */
+  dictateAlwaysSends: boolean
   // Minimum wait (ms, clamped 300..3000) after the paste keystroke before the
   // previous clipboard is restored. Restore is a heuristic: there is no OS
   // "paste happened" event. Ignored while restoreClipboard is off (default).
@@ -354,6 +358,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
   restoreClipboard: false,
+  lockTargetWindow: true,
+  dictateAlwaysSends: false,
   clipboardRestoreDelayMs: 700,
   outputRecordingHotkey: '',
   fallbackEnabled: false,

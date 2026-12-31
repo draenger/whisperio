@@ -5,6 +5,10 @@ export interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** Enter follows the text. */
+  sends?: boolean
+  /** Escape works. */
+  canCancel?: boolean
   recordingType: 'input' | 'output'
   /** A multi-speaker recording: saved to the history, not pasted. */
   conversation?: boolean
@@ -19,7 +23,8 @@ export interface DictationAPI {
   onMicLive: (callback: (live: boolean) => void) => () => void
   /** Word count to confirm after a paste; null takes the confirmation away. */
   onPasted: (callback: (words: number | null) => void) => () => void
-  reportMicLive: (live: boolean) => void
+  /** With the name of the open microphone, for the bar only. */
+  reportMicLive: (live: boolean, name?: string) => void
   /** The bar page listens now: ask for the state it may have missed. */
   reportReady: () => void
   /** The bar with Stop is in the page for this session; the microphone never opens without this. */
@@ -137,6 +142,10 @@ export interface AppSettings {
   commandHotkey: string
   hotkeyMode: 'toggle' | 'hold'
   restoreClipboard: boolean
+  /** Windows: paste into the window the dictation started in, or nowhere. */
+  lockTargetWindow: boolean
+  /** Windows: press Enter after every dictation that was pasted into the window it started in. */
+  dictateAlwaysSends: boolean
   clipboardRestoreDelayMs: number
   theme: 'dark' | 'light'
   /** Internal: app version the Linux basic_text warning was last shown for (no UI control). */
@@ -534,7 +543,7 @@ const dictationApi: DictationAPI = {
   onActivateConversation: (callback) => listen('dictation:activate-conversation', callback),
   onMicLive: (callback) => listen('dictation:mic-live', callback),
   onPasted: (callback) => listen('dictation:pasted', callback),
-  reportMicLive: (live) => ipcRenderer.send('dictation:mic-live', live),
+  reportMicLive: (live, name) => ipcRenderer.send('dictation:mic-live', live, name),
   reportReady: () => ipcRenderer.send('dictation:overlay-ready'),
   reportBarReady: (sessionId) => ipcRenderer.send('dictation:bar-ready', sessionId),
   reportBarVisible: (visible) => ipcRenderer.send('dictation:bar-visible', visible),

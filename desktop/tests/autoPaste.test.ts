@@ -37,6 +37,7 @@ vi.mock('electron', () => ({
   app: h.app
 }))
 vi.mock('child_process', () => ({ execFile: h.execFile }))
+vi.mock('../src/main/dictation/overlayWindow', () => ({ isOverlayHandle: () => false }))
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: h.loadSettings }))
 
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -268,8 +269,10 @@ describe('ensureAccessibilityPermission', () => {
     expect(h.isTrusted).toHaveBeenLastCalledWith(true)
   })
 
-  it('captureTargetWindow / restoreTargetWindow are inert no-ops', async () => {
+  it('off Windows no target window is known', async () => {
     const m = await load('linux')
-    expect(() => { m.captureTargetWindow(); m.restoreTargetWindow() }).not.toThrow()
+    expect(m.captureTargetWindow()).toBeNull()
+    expect(m.sendEnter({ onlyIn: { hwnd: 1, pid: 1 } })).toBe(false)
+    expect(h.execFile).not.toHaveBeenCalled()
   })
 })

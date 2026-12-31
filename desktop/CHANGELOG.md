@@ -15,6 +15,11 @@
 - Updated build tools with known vulnerabilities.
 
 ### New
+- Windows: the text goes to the window you started in, even if you go to another one while you speak. If that window is
+  closed or cannot be reached, nothing is pasted, the text stays on the clipboard and the app says so. You can switch
+  this off in Settings, General. Text is never pasted into a password field that Windows reports as one.
+- Windows: "Always press Enter after pasting", off by default.
+- The recording bar shows the name of the microphone in use, and the keys that finish and cancel.
 - The first start opens the settings with three short steps, and the status says "Needs setup" until a
   provider can transcribe.
 - After the first key the settings offer a field to try a dictation in.

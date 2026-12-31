@@ -68,6 +68,10 @@ export function GeneralTab({
   checkForUpdates,
   setCheckForUpdates,
   restoreClipboard,
+  lockTargetWindow,
+  setLockTargetWindow,
+  dictateAlwaysSends,
+  setDictateAlwaysSends,
   setRestoreClipboard,
   clipboardRestoreDelayMs,
   setClipboardRestoreDelayMs,
@@ -83,6 +87,10 @@ export function GeneralTab({
   checkForUpdates: boolean
   setCheckForUpdates: (v: boolean) => void
   restoreClipboard: boolean
+  lockTargetWindow: boolean
+  setLockTargetWindow: (v: boolean) => void
+  dictateAlwaysSends: boolean
+  setDictateAlwaysSends: (v: boolean) => void
   setRestoreClipboard: (v: boolean) => void
   clipboardRestoreDelayMs: number
   setClipboardRestoreDelayMs: (v: number) => void
@@ -133,6 +141,24 @@ export function GeneralTab({
 
       <div style={s.card}>
         <SectionHeader title="Pasting" s={s} theme={theme} />
+        {/Win/i.test(navigator.platform) && (
+          <>
+            <ToggleRow
+              label="Paste into the window where I started"
+              description="Even if you go to another window while you speak. If that window is closed, nothing is pasted and the text stays on the clipboard. When off, the text goes to the window you are in at the end."
+              checked={lockTargetWindow}
+              onChange={setLockTargetWindow}
+              theme={theme}
+            />
+            <ToggleRow
+              label="Always press Enter after pasting"
+              description="Warning: in a chat this sends the message before you can read it, and in a terminal it runs the text. Works for your dictation hotkey, and only in the window where you started."
+              checked={dictateAlwaysSends}
+              onChange={setDictateAlwaysSends}
+              theme={theme}
+            />
+          </>
+        )}
         <ToggleRow
           label="Restore my previous clipboard after pasting"
           description="Put back the text, image, HTML or RTF you had copied before dictating, if nothing new was copied in the meantime. Files and app-specific formats are not restored. Best-effort timing; off by default."

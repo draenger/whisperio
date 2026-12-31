@@ -1,0 +1,47 @@
+import { test, expect } from '@playwright/test'
+import { launchApp, closeApp } from './helpers'
+
+// The bar lives in a fixed 420 x 100 window: whatever does not fit is cut off without a word.
+const NAME = 'Microphone Array (Intel Smart Sound Technology for Digital Microphones)'
+const CASES = [
+  { name: 'short', sourceName: 'Yeti Nano', stopHotkey: 'F9' },
+  { name: 'long', sourceName: NAME, stopHotkey: 'Ctrl+Alt+Shift+Backspace', hold: true, sends: true }
+]
+
+for (const scale of [1, 1.5]) {
+  test(`name, keys and Stop fit on the bar at ${scale * 100} %`, async () => {
+    const l = await launchApp({ args: [`--force-device-scale-factor=${scale}`] })
+    try {
+      const bar = await l.app.firstWindow()
+      await bar.waitForLoadState('load')
+      expect(await bar.evaluate(() => [devicePixelRatio, innerWidth])).toEqual([scale, 420])
+      for (const [i, info] of CASES.entries()) {
+        for (const state of ['recording', 'command']) {
+          await l.app.evaluate(({ BrowserWindow }, [s, o]) => {
+            const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay'))!
+            win.showInactive()
+            win.webContents.send('dictation:state-changed', s)
+            win.webContents.send('dictation:overlay-info', o)
+            win.webContents.send('dictation:mic-live', true)
+          }, [state, { ...info, sessionId: 1000 + i, recordingType: 'input', canCancel: true }] as const)
+          await expect(bar.getByTestId('overlay-hint')).toContainText(info.stopHotkey)
+          const boxes = await bar.evaluate(() => {
+            const cancel = document.querySelector('[data-testid="overlay-hint"]')!.lastElementChild as HTMLElement
+            const all = ['overlay-pill', 'overlay-stop', 'overlay-hint'].map((id) => document.querySelector(`[data-testid="${id}"]`)!)
+            return {
+              boxes: [...all, cancel].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom] }),
+              cancelCut: cancel.scrollWidth > Math.ceil(cancel.getBoundingClientRect().width),
+              stop: document.querySelector('[data-testid="overlay-stop"]')!.getBoundingClientRect().width
+            }
+          })
+          expect(boxes.boxes.flat().every((n) => n >= 0), `${info.name} ${state}: ${JSON.stringify(boxes)}`).toBe(true)
+          expect(boxes.cancelCut).toBe(false)
+          expect(boxes.stop).toBeGreaterThanOrEqual(24)
+        }
+      }
+      await expect(bar.getByTestId('overlay-hint')).toContainText('Esc to cancel')
+    } finally {
+      await closeApp(l)
+    }
+  })
+}

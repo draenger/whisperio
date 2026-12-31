@@ -3,6 +3,10 @@ export interface OverlayInfo {
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
+  /** Enter follows the text. */
+  sends?: boolean
+  /** Escape works. */
+  canCancel?: boolean
   recordingType: 'input' | 'output'
   /** A multi-speaker recording: saved to the history, not pasted. */
   conversation?: boolean
@@ -17,7 +21,8 @@ export interface DictationAPI {
   onMicLive: (callback: (live: boolean) => void) => () => void
   /** Word count to confirm after a paste; null takes the confirmation away. */
   onPasted: (callback: (words: number | null) => void) => () => void
-  reportMicLive: (live: boolean) => void
+  /** With the name of the open microphone, for the bar only. */
+  reportMicLive: (live: boolean, name?: string) => void
   /** The bar page listens now: ask for the state it may have missed. */
   reportReady: () => void
   /** The bar with Stop is in the page for this session; the microphone never opens without this. */
@@ -143,6 +148,10 @@ export interface AppSettings {
   silenceGateThresholdDbfs: number
   trimSilence: boolean
   restoreClipboard: boolean
+  /** Windows: paste into the window the dictation started in, or nowhere. */
+  lockTargetWindow: boolean
+  /** Windows: press Enter after every dictation that was pasted into the window it started in. */
+  dictateAlwaysSends: boolean
   clipboardRestoreDelayMs: number
   outputRecordingHotkey: string
   fallbackEnabled: boolean

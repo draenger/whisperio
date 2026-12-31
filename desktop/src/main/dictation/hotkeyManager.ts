@@ -11,6 +11,7 @@ import {
   replaceRecorder
 } from './overlayWindow'
 import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
+import type { PasteTarget } from './pasteTarget'
 import { loadSettings } from '../settingsManager'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // COMMAND mode (v1.7): rewrite the clipboard per a spoken instruction instead
@@ -135,7 +136,15 @@ export function getState(): DictationState {
 
 /** What the open microphone is for. Null when nothing is being recorded. */
 type CaptureKind = 'dictation' | 'command' | 'output' | 'conversation'
-let capture: { kind: CaptureKind; sessionId: number; startedAt: number } | null = null
+let capture: {
+  kind: CaptureKind
+  sessionId: number
+  startedAt: number
+  /** The window the user was in when it started. */
+  target: PasteTarget | null
+  /** "Always press Enter" is on, and so far only the user's own keys and clicks ran this dictation. */
+  alwaysSend: boolean
+} | null = null
 
 /** The two states in which the overlay holds an open audio stream. */
 const isCapturing = (s: DictationState): boolean => s === 'recording' || s === 'command'
@@ -270,13 +279,17 @@ function setState(newState: DictationState): void {
 }
 
 /** Open the microphone for one session. Every kind of recording starts here. False = something else is running. */
-async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promise<boolean> {
+async function beginCapture(
+  kind: CaptureKind,
+  stopHotkey: string | null,
+  { byHotkey = false, send = false } = {}
+): Promise<boolean> {
   // Say it before the user talks to nobody. (Conversations check their own providers.)
   if (kind !== 'conversation' && !canTranscribe()) {
     notifyError('Set up a provider first', 'Whisperio needs an API key or a local model to turn speech into text. Click to choose one.')
     return false
   }
-  captureTargetWindow()
+  const target = captureTargetWindow()
   const overlay = await ensureOverlayReady()
   if (!overlay) {
     console.error('[Whisperio] Overlay window not available — cannot record')
@@ -286,7 +299,8 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
   if (state !== 'idle') return false
   const sessionId = startSession()
   const settings = loadSettings()
-  capture = { kind, sessionId, startedAt: Date.now() }
+  const alwaysSend = kind === 'dictation' && byHotkey && !!target && settings.dictateAlwaysSends === true
+  capture = { kind, sessionId, startedAt: Date.now(), target, alwaysSend }
   // Conversations are always kept; dictations only when the user keeps recordings.
   if (kind === 'conversation' || settings.saveRecordings) {
     startDraft(sessionId, kind === 'conversation' ? 'conversation' : 'dictation', settings.providerChain?.[0] ?? settings.sttProvider)
@@ -294,21 +308,22 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
   activeSessionIsCommand = kind === 'command'
   opening = { sessionId, kind, ready: false, timer: setTimeout(barDidNotShow, PAGE_TIMEOUT_MS) }
   setState(kind === 'command' ? 'command' : 'recording')
+  // Escape cancels a dictation. A conversation can last an hour while the user works
+  // in other programs, so there Escape must keep its usual meaning.
+  const canCancel = kind !== 'conversation' && (globalShortcut.isRegistered('Escape') || globalShortcut.register('Escape', cancel))
   overlayInfo = {
     sessionId,
-    sourceName: kind === 'output' ? 'System Audio' : kind === 'conversation' ? 'Conversation' : 'System Default',
-    stopHotkey: stopHotkey || 'hotkey',
+    // The real name follows once the microphone is open (guardedMicLive).
+    sourceName: kind === 'output' ? 'System audio' : 'Microphone',
+    stopHotkey: stopHotkey ?? '',
+    canCancel,
+    sends: send || alwaysSend,
     hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform),
     recordingType: kind === 'output' ? 'output' : 'input',
     conversation: kind === 'conversation'
   }
   showOverlay()
   broadcastToOverlays('dictation:overlay-info', overlayInfo)
-  // Escape cancels a dictation. A conversation can last an hour while the user works
-  // in other programs, so there Escape must keep its usual meaning.
-  if (kind !== 'conversation' && !globalShortcut.isRegistered('Escape')) {
-    globalShortcut.register('Escape', cancel)
-  }
   return true
 }
 
@@ -430,11 +445,12 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
     if (holdCancel && !holdDegraded && state === 'recording') return
     if (state === 'transcribing' && holdReleasedAt && pressedAt - holdReleasedAt < POST_RELEASE_IGNORE_MS) return
     if (state === 'idle') {
-      if (!(await beginCapture('dictation', activeHotkey))) return
+      if (!(await beginCapture('dictation', activeHotkey, { byHotkey: accel !== null, send: sendEnter }))) return
       if (sendEnter) sendEnterForSession = currentSessionId
       startHoldWatch(accel, pressedAt)
     } else if (state === 'recording') {
       if (sendEnter) sendEnterForSession = currentSessionId
+      if (accel === null && capture) capture.alwaysSend = false // ended by a link or a command line
       stopCapture()
     } else {
       forceReset()
@@ -496,8 +512,12 @@ function cancel(): void {
 const guardedCancel = guardOn(cancel)
 const guardedStop = guardOn(stopRecording)
 /** The overlay reports when its stream opens and closes. Every display shows it. */
-const guardedMicLive = guardOn((_event, live: unknown) => {
+const guardedMicLive = guardOn((_event, live: unknown, name: unknown) => {
   micLive = live === true
+  if (live === true && overlayInfo && capture?.kind !== 'output' && typeof name === 'string' && name.trim()) {
+    overlayInfo.sourceName = name.trim().slice(0, 120)
+    broadcastToOverlays('dictation:overlay-info', overlayInfo)
+  }
   updateMicSign()
   broadcastToOverlays('dictation:mic-live', live === true)
   // Must not happen; if it ever does, nobody can see that microphone, so close it.
@@ -581,6 +601,8 @@ async function handleResult(
   sendEnterForSession = null
   const isCommand = activeSessionIsCommand
   activeSessionIsCommand = false
+  const target = capture?.target ?? null
+  const alwaysSend = capture?.alwaysSend === true
   unregisterEscape()
   if (!text || !text.trim()) {
     if (reason === 'silent') notifyInfo('Whisperio', 'Nothing heard — recording was silent')
@@ -591,7 +613,7 @@ async function handleResult(
     return
   }
   if (isCommand) {
-    await handleCommandResult(text.trim())
+    await handleCommandResult(text.trim(), target)
     return
   }
   // The user can reset (or start a new dictation) while we are still pasting.
@@ -603,13 +625,13 @@ async function handleResult(
     setState('pasting')
     hideOverlay()
     restoreTargetWindow()
-    pasted = await autoPaste(text.trim())
-    if (shouldSend) {
+    pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: loadSettings().saveRecordings !== false })
+    if (pasted && (shouldSend || alwaysSend)) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))
       if (superseded()) return
-      sendEnter()
-      console.log('[Whisperio] Sent Enter after paste (dictate-and-send)')
+      if (sendEnter(shouldSend ? {} : { onlyIn: target })) console.log('[Whisperio] Sent Enter after paste')
+      else notifyInfo('Not sent', 'The text was pasted, but another window came to the front, so Enter was not pressed.')
     }
   } catch (err) {
     console.error('[Whisperio] Error during paste:', err)
@@ -629,7 +651,7 @@ async function handleResult(
  * reuses the same provider chain as transcript cleanup) and pastes the
  * REWRITTEN result — never the spoken words themselves.
  */
-async function handleCommandResult(spokenInstruction: string): Promise<void> {
+async function handleCommandResult(spokenInstruction: string, target: PasteTarget | null): Promise<void> {
   // The rewrite is a network call: by the time it returns the user may have
   // cancelled and moved to another window, so a late answer must be dropped.
   const commandSession = currentSessionId
@@ -661,7 +683,7 @@ async function handleCommandResult(spokenInstruction: string): Promise<void> {
       return
     }
 
-    pasted = (await autoPaste(result.text)) ? result.text.trim() : ''
+    pasted = (await autoPaste(result.text, { target, cancelled: superseded })) ? result.text.trim() : ''
   } catch (err) {
     // NotConfiguredError (no LLM provider set up) lands here — surfaced to
     // the overlay/user via errorHandler.ts's handleCommandError rather than

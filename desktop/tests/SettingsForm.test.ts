@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement, type CSSProperties } from 'react'
 import { act, render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { GeneralTab } from '../src/renderer/components/settings/GeneralTab'
 import { SettingsForm } from '../src/renderer/components/settings/SettingsForm'
 import { SelfhostedSettings, type SelfhostedSettingsProps } from '../src/renderer/components/settings/SelfhostedSettings'
 import { darkTheme } from '../src/renderer/theme'
@@ -513,4 +514,31 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
       { timeout: 3000 }
     )
   }, 15_000)
+})
+
+describe('GeneralTab: where the text goes', () => {
+  const show = (platform: string, more: object = {}): void => {
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform)
+    const fn = vi.fn()
+    render(createElement(GeneralTab, {
+      launchAtStartup: false, setLaunchAtStartup: fn, checkForUpdates: false, setCheckForUpdates: fn, restoreClipboard: false, setRestoreClipboard: fn,
+      lockTargetWindow: true, setLockTargetWindow: fn, dictateAlwaysSends: false, setDictateAlwaysSends: fn, clipboardRestoreDelayMs: 500, setClipboardRestoreDelayMs: fn,
+      allowUrlControl: false, setAllowUrlControl: fn, allowUrlStart: false, setAllowUrlStart: fn, s: {} as never, theme: {} as never, ...more
+    }))
+  }
+  it('Windows: both settings are there, and Enter comes with a warning', () => {
+    const setDictateAlwaysSends = vi.fn()
+    show('Win32', { setDictateAlwaysSends })
+    expect((screen.getByLabelText(/Paste into the window where I started/, { selector: 'input' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByText(/Warning: in a chat this sends the message/)).toBeTruthy()
+    const always = screen.getByLabelText(/Always press Enter/, { selector: 'input' }) as HTMLInputElement
+    expect(always.checked).toBe(false)
+    fireEvent.click(always)
+    expect(setDictateAlwaysSends).toHaveBeenCalledWith(true)
+  })
+  it.each(['MacIntel', 'Linux x86_64'])('%s: not offered, because they would do nothing', (platform) => {
+    show(platform)
+    expect(screen.queryByText(/Paste into the window/)).toBeNull()
+    expect(screen.queryByText(/Always press Enter/)).toBeNull()
+  })
 })
