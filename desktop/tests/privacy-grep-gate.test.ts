@@ -86,3 +86,15 @@ describe('privacy grep-gate: screenshot APIs (src/)', () => {
     }
   })
 })
+
+// Opening a window must not contact anyone: everything a page needs ships with the app.
+describe('privacy grep-gate: no third-party resources in our pages', () => {
+  const root = join(__dirname, '..', 'src/renderer')
+  for (const page of ['settings/settings.html', 'recordings/recordings.html', 'dictation/overlay.html']) {
+    it(`${page} loads nothing from, and allows nothing to, an external host`, () => {
+      const html = readFileSync(join(root, page), 'utf-8')
+      const external = [...html.matchAll(/(?:https?|wss?):\/\/([^/\s;"':*]+)/g)].map((m) => m[1])
+      expect(external.filter((host) => host !== 'localhost')).toEqual([])
+    })
+  }
+})

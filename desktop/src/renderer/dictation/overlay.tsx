@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 // signal colors are theme-invariant by design — see tokens.css header), but
 // loading tokens.css here makes --wsp-* available to this window too.
 import '../../../docs/design/tokens.css'
+import '../fonts/fonts.css'
 import { DictationOverlay } from '../components/dictation/DictationOverlay'
 
 const root = document.getElementById('root')

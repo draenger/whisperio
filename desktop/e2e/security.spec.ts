@@ -66,3 +66,18 @@ test('every window runs sandboxed, isolated from Node and from the preload', asy
     expect(p).toEqual({ sandbox: true, contextIsolation: true, nodeIntegration: false })
   }
 })
+
+test('opening the settings window makes no network request and uses the bundled fonts', async () => {
+  const requests: string[] = []
+  launched.app.context().on('request', (r) => requests.push(r.url()))
+  const page = await openSettingsWindow(launched.app)
+  const loaded = await page.evaluate(async () => {
+    const faces = await Promise.all(
+      ['Space Grotesk', 'IBM Plex Sans', 'JetBrains Mono'].map((f) => document.fonts.load(`600 16px "${f}"`, 'Aą'))
+    )
+    return faces.map((f) => f.length > 0 && f.every((face) => face.status === 'loaded'))
+  })
+  expect(loaded).toEqual([true, true, true])
+  expect(requests.length).toBeGreaterThan(0)
+  expect(requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:'))).toEqual([])
+})
