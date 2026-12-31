@@ -127,6 +127,15 @@ const VAR_THEME: Theme = {
   e1: 'var(--wsp-e1)'
 }
 
+/**
+ * A theme color at the given opacity. Theme colors are var() references, so
+ * the hex habit of appending an alpha pair (`${theme.accent}33`) is invalid
+ * CSS and silently drops the whole declaration.
+ */
+export function tint(color: string, percent: number): string {
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function buildTheme(mode: ThemeMode, accent: AccentColor): Theme {
   return { ...VAR_THEME }

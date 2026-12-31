@@ -3,7 +3,8 @@ import { isIndexUnavailable as isIndexUnavailableError, HISTORY_UNREADABLE_MESSA
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
-import type { Theme } from '../../theme'
+import { tint, type Theme } from '../../theme'
+import { formatClock } from '../../formatClock'
 import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
 
 // Group-conversation mode (multi-speaker transcription) — mirrors
@@ -487,7 +488,7 @@ export function RecordingsView(): ReactElement {
               borderRadius: 8,
               fontSize: 12,
               color: theme.danger,
-              background: 'rgba(239, 68, 68, 0.1)',
+              background: tint(theme.danger, 10),
               border: `1px solid ${theme.danger}`
             }}
           >
@@ -576,7 +577,7 @@ export function RecordingsView(): ReactElement {
             {captureBusy
               ? 'Transcribing…'
               : isCapturing
-                ? `Stop · ${Math.floor(captureElapsed / 60)}:${Math.floor(captureElapsed % 60).toString().padStart(2, '0')}`
+                ? `Stop · ${formatClock(captureElapsed)}`
                 : 'New Conversation'}
           </button>
           <button
@@ -609,7 +610,7 @@ export function RecordingsView(): ReactElement {
               title="Delete all recordings"
               onMouseEnter={(e) => {
                 if (!deleteAllConfirm) {
-                  e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'
+                  e.currentTarget.style.background = tint(theme.danger, 15)
                   e.currentTarget.style.borderColor = theme.danger
                 }
               }}
@@ -635,7 +636,7 @@ export function RecordingsView(): ReactElement {
             borderRadius: 8,
             fontSize: 12,
             color: theme.danger,
-            background: 'rgba(239, 68, 68, 0.1)',
+            background: tint(theme.danger, 10),
             border: `1px solid ${theme.danger}`
           }}
         >
@@ -720,7 +721,7 @@ export function RecordingsView(): ReactElement {
                 borderRadius: 8,
                 fontSize: 12,
                 color: theme.danger,
-                background: 'rgba(239, 68, 68, 0.1)',
+                background: tint(theme.danger, 10),
                 border: `1px solid ${theme.danger}`,
                 display: 'flex',
                 alignItems: 'center',
@@ -801,7 +802,7 @@ export function RecordingsView(): ReactElement {
                           title="Delete all recordings from this day"
                           onMouseEnter={(e) => {
                             if (!dayConfirming) {
-                              e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'
+                              e.currentTarget.style.background = tint(theme.danger, 15)
                               e.currentTarget.style.borderColor = theme.danger
                             }
                           }}
@@ -842,7 +843,7 @@ export function RecordingsView(): ReactElement {
                           style={{
                             ...s.recordingMeta,
                             color: theme.accent,
-                            border: `1px solid ${theme.accent}40`,
+                            border: `1px solid ${tint(theme.accent, 25)}`,
                             borderRadius: 999,
                             padding: '1px 8px'
                           }}
@@ -920,7 +921,7 @@ export function RecordingsView(): ReactElement {
                       style={s.actionButton}
                       title="Delete"
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'
+                        e.currentTarget.style.background = tint(theme.danger, 15)
                         e.currentTarget.style.color = theme.danger
                       }}
                       onMouseLeave={(e) => {
@@ -1158,11 +1159,6 @@ function RecordingDetail({
     return 7 + ((seed * (i + 3)) % 24)
   })
   const progress = rec.duration > 0 ? current / rec.duration : 0
-  const fmtTime = (s: number): string => {
-    const m = Math.floor(s / 60)
-    const sec = Math.floor(s % 60)
-    return `${m}:${sec.toString().padStart(2, '0')}`
-  }
 
   const ghostBtn: React.CSSProperties = {
     display: 'flex',
@@ -1220,8 +1216,8 @@ function RecordingDetail({
             width: '34px',
             height: '34px',
             borderRadius: '10px',
-            background: `${si.color}18`,
-            border: `1px solid ${si.color}30`,
+            background: tint(si.color, 9),
+            border: `1px solid ${tint(si.color, 19)}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1237,8 +1233,8 @@ function RecordingDetail({
         </div>
         <span style={{
           ...s.metaPill,
-          background: `${si.color}12`,
-          borderColor: `${si.color}30`,
+          background: tint(si.color, 7),
+          borderColor: tint(si.color, 19),
           color: si.color
         }}>
           {rec.status}
@@ -1281,7 +1277,7 @@ function RecordingDetail({
             ))}
           </div>
           <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: theme.textMuted, flexShrink: 0 }}>
-            {fmtTime(current)} / {formatDuration(rec.duration)}
+            {formatClock(current)} / {formatDuration(rec.duration)}
           </span>
           {audioUrl && (
             <audio
@@ -1350,7 +1346,7 @@ function RecordingDetail({
         <button
           onClick={onDelete}
           style={{ ...ghostBtn, color: theme.danger }}
-          onMouseEnter={(e) => { e.currentTarget.style.borderColor = theme.danger; e.currentTarget.style.background = 'rgba(240,85,107,.08)' }}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = theme.danger; e.currentTarget.style.background = tint(theme.danger, 8) }}
           onMouseLeave={(e) => { e.currentTarget.style.borderColor = theme.border; e.currentTarget.style.background = 'none' }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>

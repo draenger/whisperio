@@ -3,7 +3,7 @@ import { chainWithoutParakeet } from '../../../shared/providerFormat'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
 import type { Theme, ThemeMode } from '../../theme'
-import { ACCENTS, ACCENT_ORDER, ACCENT_LABELS } from '../../theme'
+import { tint, ACCENTS, ACCENT_ORDER, ACCENT_LABELS } from '../../theme'
 import { RecordingsView } from '../recordings/RecordingsPanel'
 import { CleanupPanel, type CleanupMode, type AiProvider, type CleanupTemplate } from './CleanupPanel'
 import { ContextTonePanel, type ToneProfileId } from './ContextTonePanel'
@@ -53,8 +53,8 @@ function UpdateBanner({ state, theme }: { state: UpdaterState | null; theme: The
       alignItems: 'center',
       gap: '12px',
       padding: '11px 16px',
-      background: `${accent}12`,
-      borderBottom: `1px solid ${accent}33`,
+      background: tint(accent, 7),
+      borderBottom: `1px solid ${tint(accent, 20)}`,
       flexShrink: 0
     }}>
       <div style={{
@@ -323,8 +323,8 @@ function StatusHeader({
         <span style={{
           display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0,
           padding: '4px 10px', borderRadius: '999px',
-          background: `${theme.accent}14`,
-          border: `1px solid ${theme.accent}40`,
+          background: tint(theme.accent, 8),
+          border: `1px solid ${tint(theme.accent, 25)}`,
           color: theme.accent,
           fontSize: '11px', fontWeight: 600, whiteSpace: 'nowrap'
         }}>
@@ -1532,7 +1532,7 @@ export function SelfhostedSettings({
                   display: 'flex', alignItems: 'center', gap: '8px',
                   padding: '6px 8px', borderRadius: '6px',
                   background: theme.bgTertiary,
-                  border: `1px solid ${isDown ? theme.accent + '30' : 'transparent'}`
+                  border: `1px solid ${isDown ? tint(theme.accent, 19) : 'transparent'}`
                 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ fontSize: '12px', fontWeight: 500, color: theme.text }}>{model.name}</span>
@@ -1891,8 +1891,9 @@ function ProvidersTab({
                   padding: '8px 10px',
                   borderRadius: expanded ? '8px 8px 0 0' : '8px',
                   background: enabled ? (primary ? `rgba(${theme.accentRgb}, 0.06)` : theme.inputBg) : 'transparent',
-                  border: `1px solid ${enabled ? (primary ? theme.accent + '50' : theme.inputBorder) : theme.border + '30'}`,
-                  borderBottom: expanded ? `1px solid ${theme.inputBorder}` : undefined,
+                  borderStyle: 'solid',
+                  borderWidth: '1px',
+                  borderColor: enabled ? (primary ? tint(theme.accent, 31) : theme.inputBorder) : tint(theme.border, 19),
                   opacity: enabled ? 1 : 0.45,
                   transition: 'opacity 0.15s, background 0.15s'
                 }}>
@@ -2190,7 +2191,7 @@ function VocabularyEditor({
       display: 'inline-flex', alignItems: 'center', gap: '5px',
       padding: '3px 6px 3px 9px', borderRadius: '6px',
       background: opts.ghost ? 'transparent' : theme.inputBg,
-      border: `1px solid ${opts.ghost ? theme.border + '60' : theme.inputBorder}`,
+      border: `1px solid ${opts.ghost ? tint(theme.border, 38) : theme.inputBorder}`,
       fontSize: '12px', color: opts.ghost ? theme.textMuted : theme.text,
       fontFamily: 'IBM Plex Sans, sans-serif', opacity: opts.ghost ? 0.7 : 1
     }}>
@@ -2366,7 +2367,7 @@ function AudioTab({
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.borderColor = theme.accent
-              e.currentTarget.style.background = `${theme.accent}15`
+              e.currentTarget.style.background = tint(theme.accent, 8)
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.borderColor = theme.border
@@ -2955,7 +2956,7 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
   return (
     <>
       {/* Security explainer — always visible */}
-      <div style={{ ...s.card, background: `${theme.accent}0d`, border: `1px solid ${theme.accent}33`, borderRadius: '10px', padding: '14px 16px' }}>
+      <div style={{ ...s.card, background: tint(theme.accent, 5), border: `1px solid ${tint(theme.accent, 20)}`, borderRadius: '10px', padding: '14px 16px' }}>
         <SectionHeader title="Encrypted secret store" s={s} theme={theme} />
         <span style={s.hint}>
           Connect a GitHub repo to back up your API keys. Everything is encrypted on THIS device
@@ -2968,8 +2969,8 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
       {message && (
         <div style={{
           ...s.card, padding: '10px 14px', borderRadius: '8px',
-          background: message.kind === 'ok' ? `color-mix(in srgb, ${theme.success} 9%, transparent)` : `color-mix(in srgb, ${theme.danger} 9%, transparent)`,
-          border: `1px solid ${message.kind === 'ok' ? `color-mix(in srgb, ${theme.success} 33%, transparent)` : `color-mix(in srgb, ${theme.danger} 33%, transparent)`}`
+          background: message.kind === 'ok' ? tint(theme.success, 9) : tint(theme.danger, 9),
+          border: `1px solid ${message.kind === 'ok' ? tint(theme.success, 33) : tint(theme.danger, 33)}`
         }}>
           <span style={{ fontSize: '12.5px', color: message.kind === 'ok' ? theme.success : theme.danger, fontWeight: 500 }}>
             {message.text}
@@ -3057,14 +3058,14 @@ function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme: Theme 
                   style={{
                     display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left',
                     padding: '9px 11px', borderRadius: '8px', cursor: 'pointer',
-                    background: r.fullName === status.repo ? `${theme.accent}18` : theme.inputBg,
-                    border: `1px solid ${r.fullName === status.repo ? theme.accent + '55' : theme.inputBorder}`,
+                    background: r.fullName === status.repo ? tint(theme.accent, 9) : theme.inputBg,
+                    border: `1px solid ${r.fullName === status.repo ? tint(theme.accent, 33) : theme.inputBorder}`,
                     fontFamily: 'IBM Plex Sans, sans-serif'
                   }}>
                   <span style={{ fontSize: '13px', fontWeight: 500, color: theme.text, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.fullName}</span>
                   <span style={{
                     fontSize: '10px', fontWeight: 600, padding: '2px 7px', borderRadius: '999px',
-                    background: r.private ? `${theme.accent}22` : theme.bgTertiary, color: r.private ? theme.accent : theme.textMuted
+                    background: r.private ? tint(theme.accent, 13) : theme.bgTertiary, color: r.private ? theme.accent : theme.textMuted
                   }}>{r.private ? 'private' : 'public'}</span>
                 </button>
               ))}

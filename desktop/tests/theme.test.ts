@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest'
+import { readdirSync, readFileSync } from 'fs'
+import { join } from 'path'
 import {
   ACCENTS,
   ACCENT_ORDER,
   ACCENT_LABELS,
   DEFAULT_ACCENT,
   buildTheme,
+  tint,
   darkTheme,
   lightTheme,
   type Theme,
@@ -195,5 +198,21 @@ describe('default theme exports', () => {
     // resolved by tokens.css's :root vs :root[data-theme='light'] blocks.
     expect(darkTheme).toEqual(lightTheme)
     expect(darkTheme.bg).toBe('var(--wsp-bg)')
+  })
+})
+
+describe('tint', () => {
+  it('keeps the variable reference intact', () => {
+    expect(tint(darkTheme.accent, 20)).toBe('color-mix(in srgb, var(--wsp-accent) 20%, transparent)')
+  })
+
+  it('no component appends a hex alpha pair to a color variable (invalid CSS)', () => {
+    const root = join(__dirname, '../src/renderer')
+    const files = readdirSync(root, { recursive: true, encoding: 'utf-8' }).filter((f) => f.endsWith('.tsx'))
+    expect(files.length).toBeGreaterThan(5)
+    const bad = files.flatMap((f) =>
+      (readFileSync(join(root, f), 'utf-8').match(/\$\{(?:\w+\.)?\w+\}[0-9a-f]{2}`|(?:theme|si)\.\w+ \+ '[0-9a-f]{2}'/g) ?? []).map((m) => `${f}: ${m}`)
+    )
+    expect(bad).toEqual([])
   })
 })
