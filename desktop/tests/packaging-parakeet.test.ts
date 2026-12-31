@@ -11,6 +11,7 @@ const release = yaml.load(readFileSync(join(devops, 'electron-builder.yml'), 'ut
   files: string[]
   asarUnpack: string[]
   publish: unknown
+  electronFuses: Record<string, boolean>
 }
 const lab = createRequire(__filename)(join(devops, 'electron-builder.lab.cjs')) as {
   files: string[]
@@ -36,5 +37,17 @@ describe('Parakeet packaging', () => {
   it('lab keeps every other release setting (only the addon differs)', () => {
     expect(lab.files).toEqual(release.files.filter((p) => !p.includes('sherpa')))
     expect(lab.asarUnpack.filter((p) => !p.includes('sherpa'))).toEqual(release.asarUnpack)
+  })
+})
+
+describe('Hardened Electron binary', () => {
+  it('release and lab builds switch off the ways to run other code inside the signed app', () => {
+    for (const cfg of [release, lab as unknown as typeof release]) {
+      expect(cfg.electronFuses).toEqual({
+        runAsNode: false,
+        enableNodeCliInspectArguments: false,
+        onlyLoadAppFromAsar: true
+      })
+    }
   })
 })
