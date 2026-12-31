@@ -3,6 +3,7 @@ package ai.whisperio.android.ui.common
 import ai.whisperio.android.R
 import ai.whisperio.android.dictation.DictationError
 import ai.whisperio.android.dictation.DictationState
+import ai.whisperio.core.ProviderFailure
 import ai.whisperio.core.ProviderId
 import android.content.Context
 import androidx.compose.foundation.Canvas
@@ -70,7 +71,19 @@ fun errorText(error: DictationError, detail: String?): String = when (error) {
     DictationError.TOO_LARGE -> stringResource(R.string.error_too_large)
     DictationError.RECORDER_FAILED -> stringResource(R.string.error_recorder)
     DictationError.NO_AUDIO -> stringResource(R.string.error_no_audio)
-    DictationError.PROVIDER -> detail?.takeIf { it.isNotBlank() } ?: stringResource(R.string.error_provider)
+    DictationError.PROVIDER -> detail?.takeIf { it.isNotBlank() }?.let { providerFailureText(it) ?: it }
+        ?: stringResource(R.string.error_provider)
+}
+
+/** What to do about a provider's message, in the user's language; null when the message itself says it best. */
+@Composable
+fun providerFailureText(message: String): String? = when (ProviderFailure.of(message)) {
+    ProviderFailure.KEY_REJECTED -> stringResource(R.string.error_key_rejected)
+    ProviderFailure.NO_CREDIT -> stringResource(R.string.error_no_credit)
+    ProviderFailure.TOO_MANY_REQUESTS -> stringResource(R.string.error_too_many_requests)
+    ProviderFailure.SERVER_DOWN -> stringResource(R.string.error_server_down)
+    ProviderFailure.UNREACHABLE -> stringResource(R.string.error_unreachable)
+    null -> null
 }
 
 /** Spoken status for TalkBack live regions; shared by the IME panel, the Dictate sheet and Home. */

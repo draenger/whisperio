@@ -148,6 +148,7 @@ fun OnboardingScreen(state: OnboardingState, actions: OnboardingActions, modifie
                     FlowRow(
                         Modifier.padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ProviderId.entries.forEach { id ->
                             FilterChip(
@@ -173,6 +174,7 @@ fun OnboardingScreen(state: OnboardingState, actions: OnboardingActions, modifie
                     FlowRow(
                         Modifier.padding(top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Languages.onboarding.forEach { code ->
                             FilterChip(

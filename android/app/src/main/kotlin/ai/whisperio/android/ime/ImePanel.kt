@@ -147,7 +147,7 @@ fun ImePanel(
 
             if (picking && languageEditable) {
                 val closeDesc = stringResource(R.string.ime_language_picker_close)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Languages.settings.forEach { code ->
                         FilterChip(
                             selected = state.language == code,

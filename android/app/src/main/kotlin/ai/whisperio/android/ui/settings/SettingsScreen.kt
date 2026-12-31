@@ -197,7 +197,7 @@ fun SettingsScreen(
 
             SectionTitle(stringResource(R.string.settings_dictation))
             Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Languages.settings.forEach { code ->
                     FilterChip(
                         selected = s.language == code,
@@ -260,7 +260,7 @@ fun SettingsScreen(
             )
             SwitchRow(stringResource(R.string.settings_keep_audio), stringResource(R.string.settings_keep_audio_hint), s.keepAudio, actions::onKeepAudio)
             Text(stringResource(R.string.settings_auto_delete), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppSettings.AUTO_DELETE_CHOICES.forEach { days ->
                     FilterChip(
                         selected = s.autoDeleteDays == days,
@@ -454,7 +454,7 @@ private fun ProviderCard(
             }
             val choices = if (model in models || model.isBlank()) models else listOf(model) + models
             if (choices.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     choices.forEach { m ->
                         FilterChip(
                             selected = m == model,
@@ -486,7 +486,7 @@ private fun ProviderCard(
                 )
             }
             // FlowRow: at large font scales the three key actions wrap instead of squeezing Remove to zero width.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 OutlinedButton(onClick = { actions.onOpenKeyDialog(id) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(if (hasKey) R.string.key_replace else R.string.key_add))
                 }

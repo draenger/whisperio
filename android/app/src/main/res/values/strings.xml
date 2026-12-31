@@ -39,6 +39,11 @@
     <string name="error_too_large">The recording is too large for this provider.</string>
     <string name="error_recorder">Could not start recording. Another app may be using the microphone.</string>
     <string name="error_no_audio">The audio file is no longer available.</string>
+    <string name="error_key_rejected">The provider did not accept this API key. Check it in Whisperio settings.</string>
+    <string name="error_no_credit">The account at this provider has no credit left.</string>
+    <string name="error_too_many_requests">Too many requests at once. Wait a moment and try again.</string>
+    <string name="error_server_down">The provider has a problem right now. Try again later.</string>
+    <string name="error_unreachable">Could not reach the provider. Check your internet connection.</string>
     <string name="error_provider">Transcription failed.</string>
     <string name="ime_mic_start">Start dictation</string>
     <string name="ime_mic_stop">Stop and transcribe</string>

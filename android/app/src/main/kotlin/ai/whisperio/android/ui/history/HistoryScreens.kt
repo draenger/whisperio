@@ -6,6 +6,7 @@ import ai.whisperio.android.history.Recording
 import ai.whisperio.android.history.RecordingStatus
 import ai.whisperio.android.history.RecordingSource
 import ai.whisperio.android.settings.CustomCategory
+import ai.whisperio.android.ui.common.providerFailureText
 import ai.whisperio.android.ui.common.CategoryUi
 import ai.whisperio.android.ui.common.SectionTitle
 import ai.whisperio.android.ui.common.rememberCategoryOptions
@@ -676,7 +677,9 @@ fun HistoryDetailScreen(
                 Text(
                     when (rec.status) {
                         RecordingStatus.FAILED -> rec.error?.takeIf { it.isNotBlank() }?.let {
-                            if (it == EncryptingHistoryStore.UNREADABLE) stringResource(R.string.history_unreadable) else it
+                            if (it == EncryptingHistoryStore.UNREADABLE) stringResource(R.string.history_unreadable)
+                            // The provider's own words stay below: they help when asking for support.
+                            else listOfNotNull(providerFailureText(it), it).joinToString("\n")
                         } ?: stringResource(R.string.history_failed)
                         RecordingStatus.TRANSCRIBING -> stringResource(R.string.history_transcribing)
                         else -> stringResource(R.string.history_recording)
