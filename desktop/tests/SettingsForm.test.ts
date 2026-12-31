@@ -343,6 +343,38 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText('OpenAI accepts this key.')).toBeNull()
   })
 
+  it('a key the provider refused is not "Ready", and there is nothing to try', async () => {
+    mockCoreApi()
+    window.api.settings.checkKey = vi.fn().mockResolvedValueOnce({ ok: null, message: 'OpenAI is busy.' }).mockResolvedValue({ ok: false, message: 'OpenAI does not accept this key.' })
+    Object.assign(window.api, { parakeet: { status: async () => ({ available: false }), onProgress: () => () => {}, onChanged: () => () => {} } })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    const field = screen.getByLabelText('OpenAI API Key')
+    fireEvent.change(field, { target: { value: 'bad' } })
+    fireEvent.click(screen.getByText('Check key'))
+    await screen.findByText('OpenAI is busy.')
+    expect(screen.getByText('Ready')).toBeTruthy()
+    expect(field.getAttribute('aria-invalid')).toBe('false')
+    fireEvent.click(screen.getByText('Check key'))
+    await screen.findByText('OpenAI does not accept this key.')
+    expect(screen.getByText('Key refused')).toBeTruthy()
+    expect(screen.queryByText('Ready')).toBeNull()
+    expect(screen.queryByText('Try it now')).toBeNull()
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(field, { target: { value: 'better' } })
+    expect(screen.getByText('Ready')).toBeTruthy()
+  })
+
+  it('says that there is no hotkey instead of naming one that does nothing', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test', dictationHotkey: 'Ctrl+Alt+J' }) })
+    window.api.settings.hotkeyStatus = vi.fn().mockResolvedValue({ dictation: { wanted: 'Ctrl+Alt+J', active: null } })
+    render(createElement(SettingsForm))
+    expect(await screen.findByText('No hotkey')).toBeTruthy()
+    expect(screen.queryByText('Ctrl')).toBeNull()
+    expect(screen.getByText('None')).toBeTruthy()
+  })
+
   it('an answer about a key that was changed meanwhile is not shown', async () => {
     mockCoreApi()
     let answer!: (r: { ok: boolean; message: string }) => void

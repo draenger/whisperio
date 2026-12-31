@@ -26,6 +26,7 @@ const ALL_PROVIDERS: { id: string; label: string; desc: string }[] = [
 
 export function ProvidersTab({
   credentials,
+  onKeyChecked,
   providerChain, setProviderChain,
   apiKey, setApiKey,
   openaiBaseUrl, setOpenaiBaseUrl,
@@ -58,6 +59,7 @@ export function ProvidersTab({
 }: {
   /** Provider id -> its key, or the server address for the local model. */
   credentials: Record<string, string>
+  onKeyChecked: (provider: string, key: string, ok: boolean | null) => void
   providerChain: string[]
   setProviderChain: (v: string[]) => void
   apiKey: string
@@ -274,14 +276,14 @@ export function ProvidersTab({
                   }}>
                     {provider.id === 'openai' && (
                       <>
-                        <ApiKeyField check="openai" provider="OpenAI" value={apiKey} onChange={setApiKey} placeholder="sk-..." s={s} />
+                        <ApiKeyField check="openai" onChecked={(key, ok) => onKeyChecked("openai", key, ok)} provider="OpenAI" value={apiKey} onChange={setApiKey} placeholder="sk-..." s={s} />
                         <label htmlFor="transcription-prompt" style={{ ...s.label, marginTop: '8px' }}>Transcription Prompt</label>
                         <textarea id="transcription-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} style={s.textarea} />
                       </>
                     )}
                     {provider.id === 'elevenlabs' && (
                       <>
-                        <ApiKeyField check="elevenlabs" provider="ElevenLabs" value={elevenlabsApiKey} onChange={setElevenlabsApiKey} placeholder="xi-..." s={s} />
+                        <ApiKeyField check="elevenlabs" onChecked={(key, ok) => onKeyChecked("elevenlabs", key, ok)} provider="ElevenLabs" value={elevenlabsApiKey} onChange={setElevenlabsApiKey} placeholder="xi-..." s={s} />
                       </>
                     )}
                     {provider.id === 'selfhosted' && (
@@ -298,7 +300,7 @@ export function ProvidersTab({
                     )}
                     {provider.id === 'replicate' && (
                       <>
-                        <ApiKeyField check="replicate" provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Shared with the AI Cleanup Replicate provider below — one key, both uses." s={s} />
+                        <ApiKeyField check="replicate" onChecked={(key, ok) => onKeyChecked("replicate", key, ok)} provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Also used by AI Cleanup below, if you choose Replicate there." s={s} />
                         <label htmlFor="replicate-stt-model" style={{ ...s.label, marginTop: '8px' }}>Model</label>
                         <input id="replicate-stt-model"
                           type="text"
@@ -312,22 +314,22 @@ export function ProvidersTab({
                     )}
                     {provider.id === 'groq' && (
                       <>
-                        <ApiKeyField check="groq" provider="Groq" value={groqApiKey} onChange={setGroqApiKey} placeholder="gsk_..." s={s} />
+                        <ApiKeyField check="groq" onChecked={(key, ok) => onKeyChecked("groq", key, ok)} provider="Groq" value={groqApiKey} onChange={setGroqApiKey} placeholder="gsk_..." s={s} />
                       </>
                     )}
                     {provider.id === 'deepgram' && (
                       <>
-                        <ApiKeyField check="deepgram" provider="Deepgram" value={deepgramApiKey} onChange={setDeepgramApiKey} placeholder="dg_..." s={s} />
+                        <ApiKeyField check="deepgram" onChecked={(key, ok) => onKeyChecked("deepgram", key, ok)} provider="Deepgram" value={deepgramApiKey} onChange={setDeepgramApiKey} placeholder="dg_..." s={s} />
                       </>
                     )}
                     {provider.id === 'assemblyai' && (
                       <>
-                        <ApiKeyField check="assemblyai" provider="AssemblyAI" value={assemblyaiApiKey} onChange={setAssemblyaiApiKey} placeholder="aai_..." s={s} />
+                        <ApiKeyField check="assemblyai" onChecked={(key, ok) => onKeyChecked("assemblyai", key, ok)} provider="AssemblyAI" value={assemblyaiApiKey} onChange={setAssemblyaiApiKey} placeholder="aai_..." s={s} />
                       </>
                     )}
                     {provider.id === 'mistral' && (
                       <>
-                        <ApiKeyField check="mistral" provider="Mistral" value={mistralApiKey} onChange={setMistralApiKey} placeholder="api key..." s={s} />
+                        <ApiKeyField check="mistral" onChecked={(key, ok) => onKeyChecked("mistral", key, ok)} provider="Mistral" value={mistralApiKey} onChange={setMistralApiKey} placeholder="api key..." s={s} />
                       </>
                     )}
                   </div>
@@ -400,7 +402,7 @@ export function ProvidersTab({
           <option value="ar">Arabic</option>
           <option value="hi">Hindi</option>
         </select>
-        <span style={s.hint}>Expected language of speech. Auto-detect works but setting it explicitly improves accuracy.</span>
+        <span style={s.hint}>If you always speak one language, choose it: fewer words come out wrong.</span>
       </div>
 
       <div style={s.card}>

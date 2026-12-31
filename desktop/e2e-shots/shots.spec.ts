@@ -6,6 +6,7 @@ import { join } from 'path'
 import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp, type SeedRecording } from '../e2e/helpers'
 import { auditPage } from './audit'
 import { isBlankPng } from './png'
+import { ownDisplay } from './display'
 import { OUT, emptyReport, savePart } from './output'
 
 // Screenshots of every screen plus a few measurements, always the same set, so
@@ -18,6 +19,11 @@ import { OUT, emptyReport, savePart } from './output'
 const THEMES = ['dark', 'light'] as const
 const SCALES = [1, 1.5] as const
 const TABS = ['General', 'Providers', 'Audio', 'Hotkeys', 'Sync', 'Recordings', 'Privacy', 'Usage', 'Updates']
+
+// Apps on one screen share the clipboard and the keyboard focus, so text pasted by one could land in another.
+const display = { env: {} as Record<string, string>, close: () => {} }
+test.beforeAll(async ({}, info) => { Object.assign(display, await ownDisplay(info.parallelIndex)) })
+test.afterAll(() => display.close())
 
 let report = emptyReport()
 test.beforeEach(() => { report = emptyReport() })
@@ -91,7 +97,7 @@ for (const theme of THEMES) {
   for (const scale of SCALES) {
     test(`settings ${theme} ${scale * 100}%`, async () => {
       const suffix = `${theme}-${scale * 100}`
-      const l = await launchApp({
+      const l = await launchApp({ env: display.env,
         args: [`--force-device-scale-factor=${scale}`, '--use-fake-device-for-media-stream'],
         settings: { theme, providerChain: ['openai', 'selfhosted', 'groq'], dictationHotkey: 'Ctrl+Shift+Space' },
         recordings: RECORDINGS,
@@ -144,7 +150,7 @@ for (const theme of THEMES) {
 
   test(`first run ${theme}`, async () => {
     // Nothing saved yet except the theme: what a new user sees.
-    const l = await launchApp({ args: ['--use-fake-device-for-media-stream'], settings: { theme } })
+    const l = await launchApp({ env: display.env, args: ['--use-fake-device-for-media-stream'], settings: { theme } })
     try {
       await l.app.evaluate(() => new Promise((r) => setTimeout(r, 2500)))
       report.measures[`first-run-opens-a-window-${theme}`] = l.app.windows().some((w) => w.url().includes('settings.html'))
@@ -193,7 +199,7 @@ test.describe('recording bar', () => {
   for (const scale of SCALES) {
     test(`states ${scale * 100}%`, async () => {
       const s = scale * 100
-      const l = await launchApp({
+      const l = await launchApp({ env: display.env,
         args: [`--force-device-scale-factor=${scale}`, '--use-fake-device-for-media-stream'],
         settings: { providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }
       })
@@ -258,7 +264,7 @@ test.describe('errors', () => {
   ]
   for (const c of cases) {
     test(c.name, async () => {
-      const l = await launchApp({ args: c.args, settings: c.settings })
+      const l = await launchApp({ env: display.env, args: c.args, settings: c.settings })
       try {
         await captureNotifications(l)
         await (await l.app.firstWindow()).waitForLoadState('domcontentloaded')

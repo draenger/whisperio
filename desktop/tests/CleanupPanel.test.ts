@@ -108,7 +108,7 @@ describe('CleanupPanel', () => {
     expect(screen.queryByText('Cleanup level')).toBeNull()
     expect(screen.queryByText('AI Provider')).toBeNull()
     // Fail-soft hint is always visible, enabled or not.
-    expect(screen.getByText(/raw transcription is pasted/i)).toBeTruthy()
+    expect(screen.getByText(/your words are pasted as they were heard/i)).toBeTruthy()
   })
 
   it('emits a change when the master toggle is clicked', () => {
@@ -190,6 +190,12 @@ describe('CleanupPanel', () => {
     expect(screen.getByTestId('model-freetext')).toBeTruthy()
     expect(screen.queryByTestId('model-select')).toBeNull()
   })
+
+  it.each([['openai', '', false], ['anthropic', '', false], ['local', '', true], ['openai', 'https://gateway.example.com', true]] as const)(
+    'asks for a server address only where it is used: %s "%s"', (aiProvider, aiBaseUrl, shown) => {
+      render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, aiProvider, aiBaseUrl })))
+      expect(!!screen.queryByLabelText('Server address')).toBe(shown)
+    })
 
   it('renders the model picker as free text when aiBaseUrl is on-device, even for a hosted provider', () => {
     render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, aiProvider: 'openai', aiBaseUrl: 'http://127.0.0.1:11434' })))

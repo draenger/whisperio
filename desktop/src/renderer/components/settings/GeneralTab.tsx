@@ -6,7 +6,8 @@ import { Keycaps, Segmented, ToggleRow, SectionHeader } from './controls'
 
 /** The way from a fresh install to the first dictation. Gone once a provider is usable. */
 export function GetStartedCard({ hotkey, hold, onOpenProviders, s, theme }: {
-  hotkey: string
+  /** Null when no hotkey works. */
+  hotkey: string | null
   hold: boolean
   onOpenProviders: () => void
   s: ReturnType<typeof makeStyles>
@@ -20,9 +21,13 @@ export function GetStartedCard({ hotkey, hold, onOpenProviders, s, theme }: {
         <li style={step}>Choose what turns your speech into text: a cloud provider with your own API key, or a model on your computer.</li>
         <li style={step}>Put the cursor where the text should go.</li>
         <li style={step}>
-          {hold ? 'Hold' : 'Press'}{' '}
-          <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
-          {hold ? ', speak, and let go.' : ', speak, and press it again.'}
+          {hotkey ? (
+            <>
+              {hold ? 'Hold' : 'Press'}{' '}
+              <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
+              {hold ? ', speak, and let go.' : ', speak, and press it again.'}
+            </>
+          ) : 'Choose a hotkey in Hotkeys: none works at the moment.'}
         </li>
       </ol>
       <button onClick={onOpenProviders} style={{ ...s.button, alignSelf: 'flex-start' }}>Choose a provider</button>
@@ -32,7 +37,8 @@ export function GetStartedCard({ hotkey, hold, onOpenProviders, s, theme }: {
 
 /** Right after the first provider was set up: a field to try the hotkey in. */
 export function TryItCard({ hotkey, hold, onDone, s, theme }: {
-  hotkey: string
+  /** Null when no hotkey works. */
+  hotkey: string | null
   hold: boolean
   onDone: () => void
   s: ReturnType<typeof makeStyles>
@@ -42,9 +48,13 @@ export function TryItCard({ hotkey, hold, onDone, s, theme }: {
     <div style={{ ...s.card, borderColor: tint(theme.accent, 33) }} role="status">
       <SectionHeader title="Try it now" s={s} theme={theme} />
       <div style={{ fontSize: '13px', lineHeight: 1.6, color: theme.textSecondary }}>
-        Click in the field, {hold ? 'hold' : 'press'}{' '}
-        <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
-        {hold ? ', say a sentence, and let go.' : ', say a sentence, and press it again.'}
+        {hotkey ? (
+          <>
+            Click in the field, {hold ? 'hold' : 'press'}{' '}
+            <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
+            {hold ? ', say a sentence, and let go.' : ', say a sentence, and press it again.'}
+          </>
+        ) : 'Choose a hotkey in Hotkeys first: none works at the moment.'}
       </div>
       <textarea aria-label="Your first dictation" rows={2} style={s.textarea} />
       <button onClick={onDone} style={{ ...s.button, alignSelf: 'flex-start' }}>Done</button>

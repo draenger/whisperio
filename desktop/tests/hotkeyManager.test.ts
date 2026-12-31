@@ -861,6 +861,7 @@ describe('hotkeyManager', () => {
   })
 
   it('a single letter saved by an older version is not registered, and the user is told once', () => {
+    vi.useFakeTimers()
     mockSettings = { dictationHotkey: 'A', dictateAndSendHotkey: 'Shift+B', outputRecordingHotkey: '', commandHotkey: 'F9' }
     mod.registerHotkey()
     mod.reRegisterHotkeys()
@@ -869,6 +870,9 @@ describe('hotkeyManager', () => {
     expect(keys).not.toContain('Shift+B')
     expect(keys).toContain('F9')
     expect(mod.getHotkeyStatus().dictation).toEqual({ wanted: 'A', active: 'Ctrl+Shift+Space' })
+    // Not in the first moment, where the greeting of the tray icon would cover it.
+    expect(mockNotifyError).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(10_000)
     expect(mockNotifyError).toHaveBeenCalledTimes(1)
     expect(mockNotifyError.mock.calls[0]).toEqual(['Hotkey switched off', expect.stringContaining('A and Shift+B'), 'hotkeys'])
   })

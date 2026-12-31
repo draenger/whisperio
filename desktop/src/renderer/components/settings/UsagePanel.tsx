@@ -205,7 +205,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
       )}
 
       <span style={{ ...s.hint, fontStyle: 'italic' }}>
-        Estimates based on public pricing — check your provider dashboard for billing truth.
+        Estimates from public prices. What you really pay is on your provider's website.
       </span>
     </div>
   )

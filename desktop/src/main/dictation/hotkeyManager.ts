@@ -727,7 +727,8 @@ function withoutTypingKeys(settings: ReturnType<typeof loadSettings>): ReturnTyp
   }
   if (off.length > 0 && !toldAboutTypingKeys) {
     toldAboutTypingKeys = true
-    notifyError('Hotkey switched off', `${off.join(' and ')} could not be typed in any other program, so Whisperio does not use it. Click to choose another hotkey.`, 'hotkeys')
+    // Right after the start the greeting of the tray icon would cover it.
+    setTimeout(() => notifyError('Hotkey switched off', `${off.join(' and ')} could not be typed in any other program, so Whisperio does not use it. Click to choose another hotkey.`, 'hotkeys'), 3000)
   }
   return safe
 }

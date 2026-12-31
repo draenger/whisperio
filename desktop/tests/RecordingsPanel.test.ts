@@ -31,6 +31,9 @@ const RECORDING = {
 
 const TEMPLATES = [{ id: 't1', name: 'Notes', prompt: 'Reformat as bullet notes.' }]
 
+URL.createObjectURL = () => 'blob:test'
+URL.revokeObjectURL = () => {}
+
 function mockApi(overrides: Partial<Record<string, unknown>> = {}): {
   cleanup: ReturnType<typeof vi.fn>
   deleteByDate: ReturnType<typeof vi.fn>
@@ -40,7 +43,7 @@ function mockApi(overrides: Partial<Record<string, unknown>> = {}): {
   const api = {
     recordings: {
       list: vi.fn().mockResolvedValue([{ ...RECORDING }]),
-      getAudio: vi.fn().mockResolvedValue(null),
+      getAudio: vi.fn().mockResolvedValue(new Uint8Array(4)),
       delete: vi.fn().mockResolvedValue(true),
       deleteAll: vi.fn().mockResolvedValue(undefined),
       deleteByDate,
@@ -332,7 +335,52 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, transcription: long }]) } })
     render(createElement(RecordingsView))
     const text = await screen.findByText(long)
-    expect(text.style.textOverflow).toBe('ellipsis')
+    expect(text.style.overflow).toBe('hidden')
+  })
+
+  it.each(['completed', 'failed'])('a %s recording without its audio file cannot be transcribed again, and says why', async (status) => {
+    const reprocess = vi.fn()
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status, error: status === 'failed' ? 'we need to finish the report' : undefined }]), getAudio: vi.fn().mockResolvedValue(null), reprocess } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(/we need to finish the report/))
+    expect(await screen.findByText(/audio file is not on this computer/)).toBeTruthy()
+    const button = screen.getByText('Re-transcribe').closest('button')!
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(reprocess).not.toHaveBeenCalled()
+  })
+
+  it('Escape closes the details wherever the focus is, but not while text is typed or a menu is open', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Clean up'))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByTestId('cleanup-menu')).toBeNull()
+    expect(screen.getByText('Recording detail')).toBeTruthy()
+    fireEvent.click(screen.getByText('Clean up'))
+    fireEvent.click(screen.getByText('Custom instruction…'))
+    fireEvent.keyDown(screen.getByLabelText('Custom instruction'), { key: 'Escape' })
+    expect(screen.getByText('Recording detail')).toBeTruthy()
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByText('Recording detail')).toBeNull()
+  })
+
+  it('a row shows the time only, because the day is in the heading, and up to two lines of text', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    const text = await screen.findByText(/we need to finish the report/)
+    expect(text.style.webkitLineClamp || text.style.getPropertyValue('-webkit-line-clamp')).toBe('2')
+    expect(text.closest('button')!.textContent).toMatch(/^\d\d:\d\d(?!:)/)
+    expect(text.closest('button')!.textContent).not.toContain('2024-')
+  })
+
+  it('does not explain rows that are not there', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([]) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('No recordings yet')
+    expect(screen.queryByText(/any row/)).toBeNull()
   })
 
   it('still knows what it is transcribing after the tab was changed and opened again', async () => {
@@ -355,11 +403,11 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
   it('a failed row shows the whole message, also the part that says what to do', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: 'OpenAI API error 401' }]) } })
     render(createElement(RecordingsView))
-    expect((await screen.findByText(/Check it in Settings, Providers/)).style.whiteSpace).toBe('normal')
+    expect((await screen.findByText(/Check it in Settings, Providers/)).style.display).toBe('block')
   })
 
   it('shows no made-up sound wave, and says when there is no audio', async () => {
-    mockApi()
+    mockApi({ recordings: { getAudio: vi.fn().mockResolvedValue(null) } })
     render(createElement(RecordingsView))
     await openDetail()
     expect(await screen.findByText(/audio file is not on this computer/)).toBeTruthy()

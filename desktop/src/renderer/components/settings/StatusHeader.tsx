@@ -26,7 +26,8 @@ export function StatusHeader({
   onFix,
   theme
 }: {
-  dictationHotkey: string
+  /** Null when no hotkey works. */
+  dictationHotkey: string | null
   providerChain: string[]
   cleanupEnabled: boolean
   /** What stands in the way of the next dictation; null = ready. */
@@ -34,7 +35,7 @@ export function StatusHeader({
   onFix: () => void
   theme: Theme
 }): ReactElement {
-  const keys = dictationHotkey.split('+')
+  const keys = dictationHotkey?.split('+') ?? []
   const chain = providerChain.length ? providerChain : ['openai']
 
   const Divider = (): ReactElement => (
@@ -78,6 +79,7 @@ export function StatusHeader({
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
         <MicroLabel theme={theme}>Dictate</MicroLabel>
         <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {keys.length === 0 && <span style={{ fontSize: '12px', color: theme.textMuted }}>None</span>}
           {keys.map((k, i) => <Keycap key={i} theme={theme}>{k}</Keycap>)}
         </span>
       </div>

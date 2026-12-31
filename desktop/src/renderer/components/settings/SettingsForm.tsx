@@ -8,6 +8,7 @@ import { type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
 import { isSetUp } from './setupState'
+import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
 import { StatusHeader } from './StatusHeader'
 import { useUpdater, UpdateBanner, UpdatesTab } from './UpdatesTab'
@@ -430,21 +431,28 @@ export function SettingsForm(): ReactElement {
     openai: apiKey, elevenlabs: elevenlabsApiKey, selfhosted: openaiBaseUrl, replicate: replicateApiKey,
     groq: groqApiKey, deepgram: deepgramApiKey, assemblyai: assemblyaiApiKey, mistral: mistralApiKey
   }
-  const ready = isSetUp({ providerChain, credentials })
+  /** Provider id -> the key it refused. Another key in the field is a new chance. */
+  const [refused, setRefused] = useState<Record<string, string>>({})
+  const refusedName = providerChain.find((id) => !!refused[id] && refused[id] === (credentials as Record<string, string>)[id])
+  const usable = Object.fromEntries(Object.entries(credentials).map(([id, key]) => [id, !!key && refused[id] === key ? '' : key]))
+  const ready = isSetUp({ providerChain, credentials: usable })
   const [hotkeys, setHotkeys] = useState<HotkeyStatus | null>(null)
   useEffect(() => {
     window.api.settings.hotkeyStatus().then(setHotkeys).catch(() => {})
     return window.api.settings.onHotkeysChanged(setHotkeys)
   }, [])
   const savedHotkey = dictationHotkey || 'Ctrl+Shift+Space'
-  const workingHotkey = hotkeys?.dictation.active ?? savedHotkey
+  /** Null when no hotkey works at all. */
+  const workingHotkey = hotkeys ? hotkeys.dictation.active : savedHotkey
   const trouble = hotkeyTrouble(hotkeys?.dictation, savedHotkey)
   const problem: { label: string; detail: string; tab: TabId } | null = !ready
-    ? { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
+    ? refusedName
+      ? { label: 'Key refused', detail: `${providerName(refusedName)} does not accept the key. Open Providers.`, tab: 'providers' }
+      : { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
     : noMicrophone
       ? { label: 'No microphone', detail: 'No microphone found. Open Audio.', tab: 'audio' }
       : trouble
-        ? { label: 'Check hotkey', detail: `${trouble} Open Hotkeys.`, tab: 'hotkeys' }
+        ? { label: workingHotkey ? 'Check hotkey' : 'No hotkey', detail: `${trouble} Open Hotkeys.`, tab: 'hotkeys' }
         : null
   // Same rule as applyCleanup() in main/transcribe.ts: only then is every dictation cleaned up.
   const cleansUp = ready && cleanupAuto && cleanupMode !== 'off' && (aiProvider === 'local' || [apiKey, anthropicApiKey, replicateApiKey].some((k) => !!k.trim()))
@@ -634,6 +642,7 @@ export function SettingsForm(): ReactElement {
                   {activeTab === 'providers' && (
                     <ProvidersTab
                       credentials={credentials}
+                      onKeyChecked={(id, key, ok) => setRefused((all) => ({ ...all, [id]: ok === false ? key : '' }))}
                       providerChain={providerChain}
                       setProviderChain={setProviderChain}
                       apiKey={apiKey}

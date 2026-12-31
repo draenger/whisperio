@@ -30,6 +30,10 @@
   asks for reduced motion.
 
 ### Changed
+- A key that the provider refused no longer counts as ready. A busy provider or a lost connection is not shown as a wrong key.
+- When no hotkey works, the settings say so instead of naming one that does nothing.
+- Recordings show the time and two lines of text per row. Escape closes the details. "Re-transcribe" is off when the
+  audio file is gone.
 - The command mode has no hotkey until you choose one; Ctrl+Shift+C took copying away from terminals. If you already
   use Whisperio, your hotkey stays.
 - Deleting a single recording asks first.

@@ -45,7 +45,7 @@ test('Clean up with no reachable AI provider fails soft (raw kept, inline hint)'
     // Real click: open the Clean up menu, pick the default rule-based mode.
     await page.getByRole('button', { name: 'Clean up' }).click()
     await expect(page.getByTestId('cleanup-menu')).toBeVisible()
-    await page.getByRole('button', { name: 'Clean up (full)' }).click()
+    await page.getByRole('menuitem', { name: 'Clean up (full)' }).click()
 
     // Fail-soft result: inline hint, never a native dialog / thrown error.
     const hint = page.getByTestId('cleanup-hint')

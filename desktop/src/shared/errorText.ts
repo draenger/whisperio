@@ -5,6 +5,11 @@
 export function friendlyError(raw: string): string {
   // Electron wraps whatever a main-process handler threw.
   const text = raw.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '').trim()
+  // Several providers failed one after the other: explain each of them.
+  const parts = text.split(/(?:;\s*|\n+|\s\|\s)(?=\S.*? API error \d{3}\b)/)
+  if (parts.length > 1) return parts.map(friendlyError).join(' ')
+  // A mistake in the app itself: its words help a programmer, not the user.
+  if (/^Cannot (read|set) propert|\bis not (a function|defined|iterable|a constructor)\b/.test(text)) return 'Something went wrong inside Whisperio. Try again.'
   const api = text.match(/^(.+?) API error (\d{3})\b/)
   if (api) {
     const [, provider, code] = api

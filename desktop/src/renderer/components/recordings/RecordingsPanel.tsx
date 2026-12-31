@@ -550,7 +550,7 @@ export function RecordingsView(): ReactElement {
       <div style={s.toolbar}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>{recordings.length} recording{recordings.length !== 1 ? 's' : ''}</span>
-          <span style={s.recordingCount}>Latest first. Click any row for detail.</span>
+          {recordings.length > 0 && <span style={s.recordingCount}>Latest first. Click any row for details.</span>}
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <button
@@ -853,7 +853,7 @@ export function RecordingsView(): ReactElement {
                   {/* Content */}
                   <button type="button" id={`recording-${rec.id}`} style={s.recordingContent}>
                     <span style={s.recordingHeader}>
-                      <span style={s.recordingDate}>{formatDate(rec.timestamp)}</span>
+                      <span style={s.recordingDate} title={formatDate(rec.timestamp)}>{formatDate(rec.timestamp).slice(11, 16)}</span>
                       <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
                       <span style={s.recordingMeta}>{providerName(rec.provider)}</span>
                       {rec.segments && rec.segments.length > 0 && (
@@ -871,7 +871,7 @@ export function RecordingsView(): ReactElement {
                         </span>
                       )}
                     </span>
-                    <span style={rec.status === 'failed' ? { ...s.recordingText, whiteSpace: 'normal' } : s.recordingText}>
+                    <span style={rec.status === 'failed' ? { ...s.recordingText, display: 'block' } : s.recordingText}>
                       {workingIds.includes(rec.id)
                         ? 'Transcribing again…'
                         : rec.status === 'completed' && rec.transcription
@@ -1209,17 +1209,22 @@ function RecordingDetail({
     ['Size', formatSize(rec.size)]
   ]
 
-  // The list and its focused row are gone: start here, and let Escape go back.
+  // The list and its focused row are gone: start here, and let Escape go back from anywhere.
   const backRef = useRef<HTMLButtonElement | null>(null)
   useEffect(() => { backRef.current?.focus({ preventScroll: true }) }, [rec.id])
+  const back = useRef(onBack)
+  back.current = onBack
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      if (e.key === 'Escape' && !e.defaultPrevented && !typing) back.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
-    <div
-      style={s.detailShell}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) onBack()
-      }}
-    >
+    <div style={s.detailShell}>
       <button
         ref={backRef}
         onClick={onBack}
@@ -1288,7 +1293,7 @@ function RecordingDetail({
         ))}
       </div>
 
-      {!failed && audioGone && (
+      {audioGone && (
         <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>The audio file is not on this computer, so it cannot be played or transcribed again.</div>
       )}
       {!failed && !audioGone && (
@@ -1358,9 +1363,9 @@ function RecordingDetail({
         )}
         <button
           onClick={onReprocess}
-          disabled={reprocessing}
+          disabled={reprocessing || audioGone}
           aria-busy={reprocessing}
-          style={reprocessing ? { ...ghostBtn, opacity: 0.6, cursor: 'default' } : ghostBtn}
+          style={reprocessing || audioGone ? { ...ghostBtn, opacity: 0.6, cursor: 'default' } : ghostBtn}
           onMouseEnter={(e) => { e.currentTarget.style.borderColor = theme.accent; e.currentTarget.style.color = theme.text }}
           onMouseLeave={(e) => { e.currentTarget.style.borderColor = theme.border; e.currentTarget.style.color = theme.textSecondary }}
         >
@@ -1757,13 +1762,13 @@ function makeStyles(theme: Theme) {
       borderRadius: '999px'
     },
     recordingText: {
-      display: 'block',
+      display: '-webkit-box',
+      WebkitLineClamp: 2,
+      WebkitBoxOrient: 'vertical' as const,
       fontSize: '13px',
       color: theme.textSecondary,
       lineHeight: '1.45',
-      overflow: 'hidden' as const,
-      textOverflow: 'ellipsis' as const,
-      whiteSpace: 'nowrap' as const
+      overflow: 'hidden' as const
     },
     actionButtons: {
       display: 'flex',

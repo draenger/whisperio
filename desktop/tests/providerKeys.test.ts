@@ -26,10 +26,15 @@ describe('provider keys', () => {
   it('tells a wrong key from a provider with a problem', async () => {
     answer(401)
     expect(await checkProviderKey('openai', 'k')).toEqual({ ok: false, message: 'OpenAI does not accept this key.' })
-    answer(503)
-    const down = await checkProviderKey('openai', 'k')
-    expect(down.ok).toBe(false)
-    expect(down.message).not.toContain('does not accept')
+    // Only the provider's "no" may turn the answer red.
+    for (const status of [429, 500, 503]) {
+      answer(status)
+      const down = await checkProviderKey('openai', 'k')
+      expect(down.ok).toBeNull()
+      expect(down.message).not.toContain('does not accept')
+    }
+    fetchNoRedirect.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'))
+    expect((await checkProviderKey('openai', 'k')).ok).toBeNull()
   })
 
   it('accepts a restricted ElevenLabs key', async () => {

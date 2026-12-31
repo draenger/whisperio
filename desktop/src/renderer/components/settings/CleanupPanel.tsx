@@ -65,9 +65,9 @@ const CLEANUP_MODE_OPTIONS: { value: CleanupMode; label: string }[] = [
 // RULE_INDEXES_BY_MODE) — light = fillers + punctuation, full additionally
 // resolves self-corrections and tone.
 const CLEANUP_MODE_HINTS: Record<CleanupMode, string> = {
-  off: 'No cleanup — the raw transcription is pasted as-is.',
+  off: 'Your words stay as they were heard.',
   light: 'Removes filler words and hesitations, and fixes punctuation.',
-  full: 'Light, plus resolves self-corrections and adjusts tone.'
+  full: 'The same, and also drops what you corrected while speaking and evens out the tone.'
 }
 
 const AI_PROVIDER_OPTIONS: { value: AiProvider; label: string }[] = [
@@ -189,7 +189,7 @@ export function CleanupPanel({
 
       <ToggleRow
         label="Enable AI cleanup"
-        description="Turns on the on-demand Clean up action for recordings, and unlocks the options below."
+        description="Lets an AI model tidy up your text: a Clean up button for recordings, and the options below."
         checked={cleanupEnabled}
         onChange={setCleanupEnabled}
         theme={theme}
@@ -199,7 +199,7 @@ export function CleanupPanel({
         <>
           <ToggleRow
             label="Clean up automatically after dictation"
-            description="Off (default): the raw transcript pastes instantly. On: cleanup runs before paste, adding a little latency."
+            description="Off: your words are pasted at once, as they were heard. On: they are tidied up first, which takes a moment longer."
             checked={cleanupAuto}
             onChange={(v) => setCleanupAuto?.(v)}
             theme={theme}
@@ -209,7 +209,7 @@ export function CleanupPanel({
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>Cleanup level</div>
               <div style={{ fontSize: '12.5px', color: theme.textMuted, marginTop: '2px' }}>
-                {CLEANUP_MODE_HINTS[cleanupMode]} Used for auto-cleanup and as the default for the on-demand Clean up action.
+                {CLEANUP_MODE_HINTS[cleanupMode]}
               </div>
             </div>
             <Segmented options={CLEANUP_MODE_OPTIONS} value={cleanupMode} onChange={setCleanupMode} theme={theme} />
@@ -243,21 +243,25 @@ export function CleanupPanel({
               ))}
             </select>
 
-            <label htmlFor="ai-base-url" style={{ ...s.label, marginTop: '8px' }}>AI Base URL</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input id="ai-base-url"
-                type="text"
-                value={aiBaseUrl}
-                onChange={(e) => setAiBaseUrl(e.target.value)}
-                placeholder="http://127.0.0.1:11434"
-                style={s.input}
-              />
-              {onDevice && <OnDeviceBadge />}
-            </div>
-            <span style={s.hint}>
-              e.g. http://127.0.0.1:11434 for Ollama — loopback = processing stays on this machine.
-              http:// only for local/private hosts — public endpoints require https://.
-            </span>
+            {/* A cloud provider needs no address. One that was entered earlier stays visible, because it is used. */}
+            {(aiProvider === 'local' || aiBaseUrl.trim()) && (
+              <>
+                <label htmlFor="ai-base-url" style={{ ...s.label, marginTop: '8px' }}>Server address</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input id="ai-base-url"
+                    type="text"
+                    value={aiBaseUrl}
+                    onChange={(e) => setAiBaseUrl(e.target.value)}
+                    placeholder="http://127.0.0.1:11434"
+                    style={s.input}
+                  />
+                  {onDevice && <OnDeviceBadge />}
+                </div>
+                <span style={s.hint}>
+                  For Ollama on this computer: http://127.0.0.1:11434. A server on the internet needs an https:// address.
+                </span>
+              </>
+            )}
 
             <div style={{ ...s.label, marginTop: '8px' }}>AI Model</div>
             <ModelPicker
@@ -288,7 +292,7 @@ export function CleanupPanel({
                 value={replicateApiKey}
                 onChange={setReplicateApiKey}
                 placeholder="r8_..."
-                hint="Shared with the Replicate speech-to-text provider (Providers tab) — one key, both uses."
+                hint="The same key as in the provider list above."
                 first={false}
                 s={s}
               />
@@ -298,7 +302,7 @@ export function CleanupPanel({
       )}
 
       <span style={{ ...s.hint, fontStyle: 'italic' }}>
-        If the AI provider is unreachable, the raw transcription is pasted — dictation never breaks.
+        If the AI provider does not answer, your words are pasted as they were heard.
       </span>
     </div>
   )

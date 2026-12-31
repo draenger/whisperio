@@ -18,6 +18,11 @@ describe('friendlyError', () => {
     ['Mistral API error 400', 'Mistral could not process this recording. (error 400)'],
     ['net::ERR_INTERNET_DISCONNECTED', 'Could not reach the provider. Check your connection, or the address of your own server.'],
     ['Silent — not transcribed', 'Silent — not transcribed'],
+    ["Cannot read properties of undefined (reading 'text')", 'Something went wrong inside Whisperio. Try again.'],
+    ["Error invoking remote method 'x': TypeError: foo.bar is not a function", 'Something went wrong inside Whisperio. Try again.'],
+    ['x is not defined', 'Something went wrong inside Whisperio. Try again.'],
+    ['OpenAI API error 401; Groq API error 429', 'OpenAI did not accept the API key. Check it in Settings, Providers. Too many requests to Groq at once. Wait a moment and try again.'],
+    ['OpenAI API error 429: insufficient_quota\nSelf-hosted API error 500', 'Your OpenAI account has no credit left. Self-hosted has a problem right now. Try again later. (error 500)'],
     ['', '']
   ])('%s', (raw, text) => expect(friendlyError(raw)).toBe(text))
 })

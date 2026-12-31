@@ -104,8 +104,8 @@ styleEl.textContent = `
   .wspg-eye--r{animation-delay:.05s}
   .wspg-mouth{transform-box:fill-box;transform-origin:center;animation:wspg-mouthbob 7s ease-in-out infinite}
 
-  /* The title bar mascot settles down after a while: an endless animation keeps the processor busy. */
-  .wspg--idle,.wspg--idle *{animation-iteration-count:3}
+  /* The title bar mascot moves once and rests: an animation keeps the processor busy. */
+  .wspg--idle,.wspg--idle *{animation-iteration-count:1}
   .wspg--idle:hover,.wspg--idle:hover *{animation-iteration-count:infinite}
 
   .wspg--listening .wspg-actor{transform-origin:50% 62%;animation:wspg-tilt 5.2s ease-in-out infinite}

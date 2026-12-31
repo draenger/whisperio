@@ -103,6 +103,8 @@ export async function launchApp(opts: {
   args?: string[]
   /** Start again on the profile of an earlier launch instead of a new one. */
   userDataDir?: string
+  /** Extra environment, for example another DISPLAY. */
+  env?: Record<string, string>
 } = {}): Promise<LaunchedApp> {
   const userDataDir = opts.userDataDir ?? mkdtempSync(join(tmpdir(), 'whisperio-e2e-'))
   seedUserDataDir(userDataDir, opts)
@@ -111,6 +113,7 @@ export async function launchApp(opts: {
     args: [...(opts.args ?? []), MAIN_ENTRY],
     env: {
       ...process.env,
+      ...opts.env,
       WHISPERIO_USER_DATA_DIR: userDataDir
     },
     timeout: LAUNCH_TIMEOUT_MS

@@ -49,7 +49,7 @@ export function keyPageUrl(provider: unknown): string | null {
 }
 
 export interface KeyCheck {
-  /** Null: the provider did not say. */
+  /** False only when the provider refused the key; null when it did not say. */
   ok: boolean | null
   message: string
 }
@@ -70,9 +70,9 @@ export async function checkProviderKey(provider: unknown, key: unknown): Promise
     // Not a wrong key: it may be limited to some requests, or the account to some regions.
     if (response.status === 403) return { ok: null, message: `${name} refused this check, which does not have to mean that the key is wrong. Try a dictation.` }
     if (response.status === 401) return { ok: false, message: `${name} does not accept this key.` }
-    return { ok: false, message: friendlyError(`${name} API error ${response.status}`) }
+    return { ok: null, message: friendlyError(`${name} API error ${response.status}`) }
   } catch {
     // No details: a header with an illegal character would be quoted in the error, key included.
-    return { ok: false, message: `Could not ask ${name}. Check your connection and that the key was pasted whole.` }
+    return { ok: null, message: `Could not ask ${name}. Check your connection and that the key was pasted whole.` }
   }
 }
