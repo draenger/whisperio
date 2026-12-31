@@ -404,8 +404,20 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:keyStorageAvailable', guard(() => isKeyStoreAvailable()))
 
   // Pause/resume hotkeys during shortcut recording in settings
-  ipcMain.on('hotkeys:pause', guardOn(() => pauseHotkeys()))
-  ipcMain.on('hotkeys:resume', guardOn(() => resumeHotkeys()))
+  // If the window closes in the middle, nobody is left to ask for the resume.
+  let pausedBy: Electron.WebContents | null = null
+  const resumePaused = (): void => {
+    pausedBy?.removeListener('destroyed', resumePaused)
+    pausedBy = null
+    resumeHotkeys()
+  }
+  ipcMain.on('hotkeys:pause', guardOn((event) => {
+    pausedBy?.removeListener('destroyed', resumePaused)
+    pausedBy = event.sender
+    pausedBy.once('destroyed', resumePaused)
+    pauseHotkeys()
+  }))
+  ipcMain.on('hotkeys:resume', guardOn(() => resumePaused()))
 
   // Context-aware tone (v1.5 Work Item B): explicit opt-in for window-title
   // matching. Only ever invoked by the "Enable window-title matching" button

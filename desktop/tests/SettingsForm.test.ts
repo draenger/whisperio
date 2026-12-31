@@ -219,6 +219,19 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
   })
 
+  it('switches the global hotkeys back on when the tab is left while recording a new one', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getAllByText('Change')[0])
+    expect(window.api.settings.pauseHotkeys).toHaveBeenCalledTimes(1)
+    expect(window.api.settings.resumeHotkeys).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('General'))
+    expect(window.api.settings.resumeHotkeys).toHaveBeenCalledTimes(1)
+  })
+
   it('renders straight through to the real form when settings.load() resolves normally', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

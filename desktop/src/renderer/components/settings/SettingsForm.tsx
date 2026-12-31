@@ -2538,8 +2538,17 @@ function HotkeysTab({
 }): ReactElement {
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null)
   const [liveKeys, setLiveKeys] = useState('')
+  // Global hotkeys are switched off while a new one is being recorded. Leaving
+  // the tab in the middle must switch them back on, or dictation stays dead.
+  const pausedRef = useRef(false)
+  useEffect(() => () => {
+    if (!pausedRef.current) return
+    pausedRef.current = false
+    window.api.settings.resumeHotkeys()
+  }, [])
 
   const startRecording = useCallback((field: HotkeyField) => {
+    pausedRef.current = true
     window.api.settings.pauseHotkeys()
     setRecordingField(field)
     setLiveKeys('')
@@ -2558,6 +2567,7 @@ function HotkeysTab({
     }
     setRecordingField(null)
     setLiveKeys('')
+    pausedRef.current = false
     window.api.settings.resumeHotkeys()
   }, [recordingField, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey])
 
