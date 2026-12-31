@@ -181,6 +181,18 @@ describe('hotkeyManager', () => {
     expect(mod.getState()).toBe('transcribing')
   })
 
+  it.each([['nothing', 1], [undefined, 0]])('an empty result with reason %s shows %i message(s) and pastes nothing', async (reason, shown) => {
+    mod.registerHotkey()
+    const activate = mockRegister.mock.calls[0][1] as () => Promise<void>
+    await activate()
+    await activate()
+    const handleResult = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (...a: unknown[]) => Promise<void>
+    await handleResult(OWN_FRAME, '', undefined, reason)
+    expect(mockNotifyInfo).toHaveBeenCalledTimes(shown)
+    expect(mockAutoPaste).not.toHaveBeenCalled()
+    expect(mod.getState()).toBe('idle')
+  })
+
   it('force-resets from transcribing state', async () => {
     mod.registerHotkey()
     const activate = mockRegister.mock.calls[0][1] as () => Promise<void>

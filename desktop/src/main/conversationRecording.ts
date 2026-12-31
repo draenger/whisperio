@@ -20,6 +20,8 @@ export async function transcribeStoredConversation(id: string): Promise<Recordin
       error: undefined
     })
   } catch (err) {
+    // Same rule as reprocess.ts: a failed second attempt does not hide the text of the first.
+    if (entry.transcription) throw err
     return updateRecording(id, { status: 'failed', error: err instanceof Error ? err.message : String(err) })
   }
 }

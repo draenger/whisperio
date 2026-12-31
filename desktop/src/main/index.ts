@@ -6,6 +6,7 @@ import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resum
 import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
+import { reprocessRecording } from './reprocess'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -95,7 +96,7 @@ import { getUsage, resetUsage } from './usageTracker'
 // and live-dictation transcribe time) — context.ts itself never decides that,
 // it only knows how. See context.ts's file header for the full privacy
 // contract this depends on.
-import { getActiveContext, type DictationContext } from './context'
+import { getActiveContext } from './context'
 
 // Set app name and model ID so Windows notifications show "Whisperio"
 app.setName('Whisperio')
@@ -190,43 +191,6 @@ if (!gotSingleInstanceLock) {
     // User tried to launch a second instance - show settings window
     openSettingsWindow()
   })
-}
-
-async function reprocessRecording(id: string, wavArg?: unknown) {
-  const entry = getRecording(id)
-  if (!entry) return null
-  if (entry.provider === 'conversation') return transcribeStoredConversation(id)
-
-  let audioBuffer: Buffer | null
-  try {
-    audioBuffer = getRecordingAudio(id)
-  } catch (err) {
-    return updateRecording(id, {
-      status: 'failed',
-      error: err instanceof Error ? err.message : 'Audio could not be decrypted'
-    })
-  }
-  if (!audioBuffer) return null
-
-  try {
-    // Context-aware tone (v1.5 Work Item B): reuse the ORIGINAL recording's
-    // captured context, never a live snapshot of whatever's in the
-    // foreground right now (which could be the Settings window itself, since
-    // reprocess is triggered from RecordingsPanel).
-    const context: DictationContext | null = entry.recordedProcessName
-      ? { processName: entry.recordedProcessName, windowTitle: entry.recordedWindowTitle ?? '' }
-      : null
-    // The window sends a WAV copy along when a local model is in the chain (audioFormat.ts).
-    const wavBuffer = coerceWavArg(wavArg)
-    const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
-    const text = await transcribeAudio(audioBuffer, entry.filename, context, wav)
-    return updateRecording(id, { status: 'completed', transcription: text, error: undefined })
-  } catch (err) {
-    // A text from an earlier attempt is worth more than the news that this one failed.
-    if (entry.transcription) throw err
-    const message = err instanceof Error ? err.message : String(err)
-    return updateRecording(id, { status: 'failed', error: message })
-  }
 }
 
 function sendToAllWindows(channel: string, ...args: unknown[]): void {

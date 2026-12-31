@@ -122,6 +122,29 @@ describe('useDictation — saveRecordings gate', () => {
     expect(sendResult).toHaveBeenCalledWith('hello world', 7)
   })
 
+  it('an answer without words is reported as such and noted in the history', async () => {
+    const { update, transcribe, sendResult } = mockApi({ saveRecordings: true })
+    transcribe.mockResolvedValue('  ')
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startRecording() })
+    await act(async () => { await result.current.stopAndTranscribe(7) })
+    expect(sendResult.mock.calls).toEqual([['', 7, 'nothing']])
+    expect(update).toHaveBeenCalledWith('rec-1', expect.objectContaining({ status: 'completed', error: 'No speech was recognised' }))
+  })
+
+  it('says that the recording was not saved, and still pastes the text', async () => {
+    const { save, sendResult } = mockApi({ saveRecordings: true })
+    save.mockRejectedValue(new Error('no space left on device'))
+    const reportError = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.dictation, { reportError })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startRecording() })
+    await act(async () => { await result.current.stopAndTranscribe(7) })
+    expect(reportError.mock.calls.map((c) => c[0])).toEqual(['Recording not saved'])
+    expect(sendResult).toHaveBeenCalledWith('hello world', 7)
+  })
+
   it('calls recordings.save with the expected args when settings.saveRecordings is true', async () => {
     const { save, update, sendResult } = mockApi({ saveRecordings: true })
     const { result } = renderHook(() => useDictation())

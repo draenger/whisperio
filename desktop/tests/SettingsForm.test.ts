@@ -380,6 +380,13 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(card.textContent).toContain('CtrlAltD'))
   })
 
+  it.each([['without a provider', {}, 0], ['with one', { openaiApiKey: 'sk-test' }, 1]])('"AI cleanup" in the status strip %s', async (_n, keys, shown) => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ cleanupEnabled: true, ...keys }) })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    expect(screen.queryAllByText('AI cleanup')).toHaveLength(shown)
+  })
+
   it('does not claim to be up to date before anything was checked', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

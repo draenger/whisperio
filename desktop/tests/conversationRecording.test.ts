@@ -23,6 +23,13 @@ describe('transcribeStoredConversation', () => {
     expect(await transcribeStoredConversation('c1')).toEqual({ status: 'failed', error: 'no answer' })
   })
 
+  it('a failed second attempt leaves the earlier text as it was', async () => {
+    store.getRecording.mockReturnValue({ id: 'c1', filename: 'c1.webm', status: 'completed', transcription: 'Ann: Hi' })
+    transcribeConversation.mockRejectedValue(new Error('no answer'))
+    await expect(transcribeStoredConversation('c1')).rejects.toThrow('no answer')
+    expect(store.updateRecording).not.toHaveBeenCalled()
+  })
+
   it('does nothing for a recording that was deleted', async () => {
     store.getRecording.mockReturnValue(null)
     expect(await transcribeStoredConversation('c1')).toBeNull()

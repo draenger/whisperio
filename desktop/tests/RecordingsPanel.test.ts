@@ -327,6 +327,14 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(reprocess).toHaveBeenCalledTimes(1)
   })
 
+  it('the list leaves cutting the text to the width of the window', async () => {
+    const long = 'word '.repeat(60).trim()
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, transcription: long }]) } })
+    render(createElement(RecordingsView))
+    const text = await screen.findByText(long)
+    expect(text.style.textOverflow).toBe('ellipsis')
+  })
+
   it('a failure that the settings can fix has a way there', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: 'OpenAI API error 401' }]) } })
     const openTab = vi.fn()
@@ -350,7 +358,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     fireEvent.click(screen.getByText('Re-transcribe'))
 
     await waitFor(() => expect(screen.getByTestId('recordings-action-error')).toBeTruthy())
-    expect(screen.getByTestId('recordings-action-error').textContent).toMatch(/Failed to reprocess recording/)
+    expect(screen.getByTestId('recordings-action-error').textContent).toMatch(/Failed to reprocess recording, nothing was changed. reprocess failed/)
   })
 
   it('shows an inline error and resets the confirm state when "Delete All" rejects', async () => {

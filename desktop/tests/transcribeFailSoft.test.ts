@@ -484,3 +484,20 @@ describe('buildCleanupCandidates edges', () => {
     expect(console.warn).toHaveBeenCalledWith('[Whisperio] Skipping LLM cleanup provider:', expect.any(String))
   })
 })
+
+describe('a slow server of the user\'s own', () => {
+  beforeEach(() => { settings = { providerChain: ['selfhosted'], openaiBaseUrl: 'http://127.0.0.1:9000/v1' } })
+
+  it.each([['Re-transcribe', {}, 15 * 60], ['a live dictation', { fromDictation: true }, 45]])('%s waits as long as it should', async (_n, options, seconds) => {
+    vi.useFakeTimers()
+    const req = scriptedNetRequest()
+    mockNetRequest.mockReturnValue(req)
+    const p = transcribeAudio(AUDIO, 'a.webm', null, { buffer: WAV_BUF, filename: 'audio.wav' }, options)
+    const assertion = expect(p).rejects.toThrow(`timed out after ${seconds}s`)
+    await vi.advanceTimersByTimeAsync(seconds * 1000 - 100)
+    expect(req.abort).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    await assertion
+    expect(req.abort).toHaveBeenCalledTimes(1)
+  })
+})

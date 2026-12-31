@@ -55,3 +55,16 @@ test('clicking the AI Cleanup toggle persists and survives window reopen', async
     await closeApp(launched)
   }
 })
+
+test('in high contrast a switch that is on does not look like one that is off', async () => {
+  const launched = await launchApp({ settings: { checkForUpdates: true, restoreClipboard: false } })
+  try {
+    const page = await openSettingsWindow(launched.app)
+    await page.emulateMedia({ forcedColors: 'active' })
+    const look = (name: string): Promise<string> => page.getByRole('checkbox', { name, exact: true })
+      .evaluate((input) => getComputedStyle(input.nextElementSibling!).backgroundColor)
+    expect(await look('Check for updates')).not.toBe(await look('Restore my previous clipboard after pasting'))
+  } finally {
+    await closeApp(launched)
+  }
+})

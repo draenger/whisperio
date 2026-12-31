@@ -7,8 +7,9 @@
   HTML file opened in a Whisperio window was trusted and could read the settings.
 - The recording bar now runs in the sandbox like the other windows, and every message to the main process is checked.
 - The app no longer asks a Google server for spelling dictionaries, and neither does its updater.
-- With "Match tone to the app" on, the history also kept the title of the window you dictated into. It no longer does,
-  and titles stored by older versions are removed at the next start.
+- With "Match tone to the app" on, the history also kept the title of the window you dictated into, although the
+  settings promised that only the program's name is read. Titles are no longer kept. **The ones already in your history
+  are deleted for good at the first start of this version**; nothing used them. Recordings and texts stay.
 - The windows no longer contact Google for fonts; the same fonts now come with the app.
 - The packaged app can no longer be started as a plain Node.js runtime or with a debugger attached.
 - Updated build tools with known vulnerabilities.

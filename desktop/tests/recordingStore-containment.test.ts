@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { join } from 'path'
-import { mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
+import { mkdirSync, readdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 
 // A tampered index.json can point a recording's filepath anywhere on disk.
@@ -101,6 +101,16 @@ describe('tampered filepath outside the recordings folder', () => {
     expect(ids).not.toContain(oldest)
     expect(ids).toEqual(expect.arrayContaining([kept, fresh]))
     expect(victimIntact()).toBe(true)
+  })
+
+  it('erase all (encryption off) also removes our audio that no index knows, and nothing else', async () => {
+    const [a] = await seed(1)
+    const dir = dirname(getRecording(a)!.filepath)
+    const ours = ['recording-2026-01-02-030405.webm', 'recording-2026-01-02-030405-2.webm', 'recording-2026-01-02-030405.webm.tmp', 'index.json.12.34.tmp']
+    const foreign = ['recording-notes.webm', 'my-recording-2026-01-02-030405.webm', 'notes.txt']
+    for (const f of [...ours, ...foreign]) writeFileSync(join(dir, f), 'x')
+    await deleteAllRecordings()
+    expect(readdirSync(dir).filter((f) => f !== 'index.json').sort()).toEqual([...foreign].sort())
   })
 
   it('erase all (encryption off) clears the index and the real audio, not the outside file', async () => {
