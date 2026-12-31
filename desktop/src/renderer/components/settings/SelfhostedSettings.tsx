@@ -1,0 +1,265 @@
+import { useState, useEffect, useCallback, type ReactElement } from 'react'
+import { type Theme, tint } from '../../theme'
+import { ApiKeyField } from './ApiKeyField'
+import { makeStyles } from './styles'
+
+export interface SelfhostedSettingsProps {
+  openaiBaseUrl: string
+  setOpenaiBaseUrl: (v: string) => void
+  whisperModel: string
+  setWhisperModel: (v: string) => void
+  /** Bearer token for a private/self-hosted STT server (empty = no Authorization header, today's behavior). */
+  sttApiKey: string
+  setSttApiKey: (v: string) => void
+  s: ReturnType<typeof makeStyles>
+  theme: Theme
+}
+
+export function SelfhostedSettings({
+  openaiBaseUrl, setOpenaiBaseUrl,
+  whisperModel, setWhisperModel,
+  sttApiKey, setSttApiKey,
+  s, theme
+}: SelfhostedSettingsProps): ReactElement {
+  const [mode, setMode] = useState<'managed' | 'manual'>(openaiBaseUrl && !openaiBaseUrl.includes('127.0.0.1:8178') ? 'manual' : 'managed')
+  const [models, setModels] = useState<{ id: string; name: string; size: string; description: string; filename: string }[]>([])
+  const [localModels, setLocalModels] = useState<{ id: string; name: string; filename: string; size: number; downloaded: boolean }[]>([])
+  const [downloading, setDownloading] = useState<Record<string, number>>({})
+  const [serverStatus, setServerStatus] = useState<{ status: string; model: string | null; port: number; platform: string }>({ status: 'stopped', model: null, port: 8178, platform: 'win32' })
+  const [serverStarting, setServerStarting] = useState(false)
+  // Custom Model URL (ported from the formerly-unreachable ModelsTab — see
+  // that component's history: it covered the same models.downloadCustom IPC
+  // but was never mounted by any nav entry). Reuses this panel's existing
+  // `downloading`/onDownloadProgress plumbing above, keyed by `custom:<filename>`.
+  const [customUrl, setCustomUrl] = useState('')
+  const [customFilename, setCustomFilename] = useState('')
+
+  const refresh = useCallback(async () => {
+    const [avail, local, srv] = await Promise.all([
+      window.api.models.available(),
+      window.api.models.local(),
+      window.api.server.status()
+    ])
+    setModels(avail)
+    setLocalModels(local)
+    setServerStatus(srv)
+  }, [])
+
+  useEffect(() => { refresh() }, [refresh])
+
+  useEffect(() => {
+    const u1 = window.api.models.onDownloadProgress((p) => {
+      setDownloading((prev) => ({ ...prev, [p.modelId]: p.percent }))
+      if (p.percent >= 100) setTimeout(() => {
+        setDownloading((prev) => { const n = { ...prev }; delete n[p.modelId]; return n })
+        refresh()
+      }, 500)
+    })
+    const u2 = window.api.server.onStatusChanged((s) => {
+      setServerStatus(s)
+      setServerStarting(false)
+    })
+    return () => { u1(); u2() }
+  }, [refresh])
+
+  const handleCustomDownload = useCallback(async () => {
+    if (!customUrl.trim()) return
+    const filename = customFilename.trim() || customUrl.split('/').pop() || 'custom-model.bin'
+    const finalFilename = filename.endsWith('.bin') ? filename : filename + '.bin'
+    const customId = `custom:${finalFilename}`
+    setDownloading((prev) => ({ ...prev, [customId]: 0 }))
+    try {
+      await window.api.models.downloadCustom(customUrl.trim(), finalFilename)
+      setCustomUrl('')
+      setCustomFilename('')
+    } catch {
+      setDownloading((prev) => {
+        const next = { ...prev }
+        delete next[customId]
+        return next
+      })
+    }
+  }, [customUrl, customFilename])
+
+  const downloaded = localModels.filter((m) => m.downloaded)
+
+  return (
+    <>
+      {/* Mode toggle */}
+      <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
+        <button aria-pressed={mode === 'managed'} onClick={() => setMode('managed')} style={{
+          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
+          background: mode === 'managed' ? theme.accent : theme.bgTertiary,
+          color: mode === 'managed' ? theme.accentInk : theme.textMuted,
+          border: `1px solid ${mode === 'managed' ? theme.accent : theme.border}`,
+          borderRadius: '5px 0 0 5px', cursor: 'pointer'
+        }}>Whisperio Server</button>
+        <button aria-pressed={mode === 'manual'} onClick={() => setMode('manual')} style={{
+          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
+          background: mode === 'manual' ? theme.accent : theme.bgTertiary,
+          color: mode === 'manual' ? theme.accentInk : theme.textMuted,
+          border: `1px solid ${mode === 'manual' ? theme.accent : theme.border}`,
+          borderRadius: '0 5px 5px 0', cursor: 'pointer'
+        }}>Custom Server</button>
+      </div>
+
+      {mode === 'manual' ? (
+        <>
+          <label htmlFor="stt-server-url" style={s.label}>Server URL</label>
+          <input id="stt-server-url" type="text" value={openaiBaseUrl} onChange={(e) => setOpenaiBaseUrl(e.target.value)} placeholder="http://localhost:8080/v1" style={s.input} />
+          <span style={s.hint}>
+            Any OpenAI-compatible STT server. http:// only for local/private hosts — public endpoints require https://.
+          </span>
+          <label htmlFor="stt-server-model" style={{ ...s.label, marginTop: '8px' }}>Model Name</label>
+          <input id="stt-server-model" type="text" value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} placeholder="whisper-1" style={s.input} />
+          <ApiKeyField
+            label="API Key (optional)"
+            provider="Server"
+            value={sttApiKey}
+            onChange={setSttApiKey}
+            placeholder="Bearer token, if your server requires one"
+            hint="Leave blank if your server doesn't require a token."
+            first={false}
+            s={s}
+          />
+        </>
+      ) : (
+        <>
+          {/* Server status */}
+          {serverStatus.platform === 'win32' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', padding: '8px 10px', borderRadius: '6px', background: theme.bgTertiary }}>
+              <div style={{
+                width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0,
+                background: serverStatus.status === 'running' ? theme.success : serverStatus.status === 'starting' ? theme.accent : theme.textMuted,
+                boxShadow: serverStatus.status === 'running' ? `0 0 6px ${theme.successGlow}` : 'none'
+              }} />
+              <div style={{ flex: 1, fontSize: '12px' }}>
+                <span style={{ color: theme.text, fontWeight: 500 }}>
+                  {serverStatus.status === 'running' ? `Running — port ${serverStatus.port}` :
+                   serverStatus.status === 'starting' ? 'Starting...' : 'Stopped'}
+                </span>
+                {serverStatus.model && <span style={{ color: theme.textMuted, marginLeft: '6px' }}>{serverStatus.model}</span>}
+              </div>
+              {serverStatus.status === 'running' ? (
+                <button onClick={async () => { await window.api.server.stop(); refresh() }}
+                  style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.danger, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)' }}>Stop</button>
+              ) : (
+                <select aria-label="Start the local server with a model" disabled={serverStarting || downloaded.length === 0}
+                  onChange={async (e) => {
+                    if (!e.target.value) return
+                    setServerStarting(true)
+                    try {
+                      await window.api.server.start(e.target.value)
+                      const settings = await window.api.settings.load()
+                      const chain = settings.providerChain || ['openai']
+                      if (!chain.includes('selfhosted')) chain.push('selfhosted')
+                      await window.api.settings.save({
+                        openaiBaseUrl: `http://127.0.0.1:${serverStatus.port}`,
+                        whisperModel: e.target.value.replace('.bin', ''),
+                        providerChain: chain
+                      })
+                    } catch { setServerStarting(false) }
+                    refresh()
+                    e.target.value = ''
+                  }}
+                  style={{ ...s.select, width: 'auto', padding: '3px 8px', fontSize: '10px' }}>
+                  <option value="">{serverStarting ? 'Starting...' : 'Start...'}</option>
+                  {downloaded.map((m) => <option key={m.filename} value={m.filename}>{m.name}</option>)}
+                </select>
+              )}
+            </div>
+          )}
+          {serverStatus.platform !== 'win32' && (
+            <span style={{ ...s.hint, display: 'block', marginBottom: '8px' }}>
+              Auto-start available on Windows only. Install whisper-server manually and use Custom Server mode.
+            </span>
+          )}
+
+          {/* Model list */}
+          <div style={s.label}>Models</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
+            {models.map((model) => {
+              const isDown = localModels.some((m) => m.id === model.id && m.downloaded)
+              const progress = downloading[model.id]
+              const isActive = progress !== undefined
+              return (
+                <div key={model.id} style={{
+                  display: 'flex', alignItems: 'center', gap: '8px',
+                  padding: '6px 8px', borderRadius: '6px',
+                  background: theme.bgTertiary,
+                  border: `1px solid ${isDown ? tint(theme.accent, 19) : 'transparent'}`
+                }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ fontSize: '12px', fontWeight: 500, color: theme.text }}>{model.name}</span>
+                    <span style={{ fontSize: '10px', color: theme.textMuted, marginLeft: '6px' }}>{model.size}</span>
+                    {isActive && (
+                      <div style={{ marginTop: '3px', height: '3px', borderRadius: '2px', background: theme.border, overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${progress}%`, background: theme.accent, transition: 'width 0.3s' }} />
+                      </div>
+                    )}
+                  </div>
+                  {isDown ? (
+                    <button aria-label={`Remove ${model.name}`} onClick={async () => { await window.api.models.delete(model.id); refresh() }}
+                      style={{ background: 'transparent', border: 'none', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)', padding: '2px 6px' }}>Remove</button>
+                  ) : isActive ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '10px', color: theme.accent }}>{progress}%</span>
+                      <button
+                        onClick={async () => {
+                          const ok = await window.api.models.cancelDownload(model.id)
+                          if (!ok) {
+                            console.warn(`[SettingsForm] cancelDownload(${model.id}) reported no active download`)
+                          }
+                          setDownloading((p) => { const n = { ...p }; delete n[model.id]; return n })
+                        }}
+                        style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '2px 6px', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)' }}
+                      >Cancel</button>
+                    </div>
+                  ) : (
+                    <button aria-label={`Get ${model.name}`} onClick={() => { setDownloading((p) => ({ ...p, [model.id]: 0 })); window.api.models.download(model.id) }}
+                      style={{ background: theme.accent, border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.accentInk, cursor: 'pointer', fontWeight: 500, fontFamily: 'var(--wsp-font-sans)' }}>Get</button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Custom Model URL — reuses the same models.downloadCustom IPC as the catalog above */}
+          <label htmlFor="custom-model-url" style={{ ...s.label, marginTop: '10px' }}>Custom model URL</label>
+          <span style={s.hint}>
+            Paste a direct URL to any GGML .bin model file (HuggingFace or other source).
+          </span>
+          <input id="custom-model-url"
+            type="text"
+            value={customUrl}
+            onChange={(e) => setCustomUrl(e.target.value)}
+            placeholder="https://huggingface.co/user/repo/resolve/main/model.bin"
+            style={{ ...s.input, marginTop: '4px' }}
+          />
+          <input
+            type="text"
+            value={customFilename}
+            aria-label="Model file name"
+            onChange={(e) => setCustomFilename(e.target.value)}
+            placeholder="Filename (optional, auto-detected from URL)"
+            style={{ ...s.input, marginTop: '4px' }}
+          />
+          <button
+            onClick={handleCustomDownload}
+            disabled={!customUrl.trim()}
+            style={{
+              ...s.button as React.CSSProperties,
+              marginTop: '8px',
+              opacity: customUrl.trim() ? 1 : 0.5,
+              alignSelf: 'flex-start',
+              padding: '6px 14px',
+              fontSize: '11px'
+            }}
+          >
+            Download from URL
+          </button>
+        </>
+      )}
+    </>
+  )
+}

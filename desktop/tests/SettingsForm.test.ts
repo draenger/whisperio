@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement, type CSSProperties } from 'react'
 import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { SettingsForm } from '../src/renderer/components/settings/SettingsForm'
-import { SelfhostedSettings, type SelfhostedSettingsProps } from '../src/renderer/components/settings/SettingsForm'
+import { SelfhostedSettings, type SelfhostedSettingsProps } from '../src/renderer/components/settings/SelfhostedSettings'
 import { darkTheme } from '../src/renderer/theme'
 
 /**
