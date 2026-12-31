@@ -95,3 +95,32 @@ export function mimeFromName(name: string): string {
   if (ext === 'm4a') return 'audio/mp4'
   return 'audio/webm'
 }
+
+export const formatDate = (timestamp: number): string => {
+  const d = new Date(timestamp)
+  const pad = (n: number): string => n.toString().padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+// Group key for recordings:deleteByDate — deliberately independent of
+// formatDate's display string above. Must match recordingStore.ts's
+// deleteRecordingsByDate grouping exactly (local time, zero-padded,
+// YYYY-MM-DD) or a day header's "Delete this day" would delete the wrong
+// set of recordings.
+export const dayKeyOf = (timestamp: number): string => {
+  const d = new Date(timestamp)
+  const pad = (n: number): string => n.toString().padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+export const truncateText = (text: string, maxLen: number = 400): string => {
+  if (text.length <= maxLen) return text
+  return text.slice(0, maxLen) + '...'
+}
+
+export const formatSize = (bytes: number): string => {
+  if (!bytes) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}

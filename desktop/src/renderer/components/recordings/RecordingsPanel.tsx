@@ -4,14 +4,15 @@ import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
 import { tint } from '../../theme'
-import { formatClock, formatDuration } from '../../formatClock'
+import { formatClock } from '../../formatClock'
 import { friendlyError } from '../../../shared/errorText'
 import { planAudioFormats } from '../../audio/formatPlan'
 import { webmToWav } from '../../audio/webmToWav'
-import { providerName } from '../../providerNames'
-import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
-import { type RecordingEntry, speakerOrderOf, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, STATUS_LABELS } from './recording'
+import { isIndexUnavailable as isIndexUnavailableStatus, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
+import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, formatSize } from './recording'
 import { RecordingDetail } from './RecordingDetail'
+import { RecordingRow } from './RecordingRow'
+import { LockedHistory } from './LockedHistory'
 import { makeStyles } from './styles'
 
 const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
@@ -345,35 +346,6 @@ export function RecordingsView(): ReactElement {
     }
   }, [])
 
-  const formatDate = (timestamp: number): string => {
-    const d = new Date(timestamp)
-    const pad = (n: number): string => n.toString().padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  }
-
-  // Group key for recordings:deleteByDate — deliberately independent of
-  // formatDate's display string above. Must match recordingStore.ts's
-  // deleteRecordingsByDate grouping exactly (local time, zero-padded,
-  // YYYY-MM-DD) or a day header's "Delete this day" would delete the wrong
-  // set of recordings.
-  const dayKeyOf = (timestamp: number): string => {
-    const d = new Date(timestamp)
-    const pad = (n: number): string => n.toString().padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  }
-
-  const truncateText = (text: string, maxLen: number = 400): string => {
-    if (text.length <= maxLen) return text
-    return text.slice(0, maxLen) + '...'
-  }
-
-  const formatSize = (bytes: number): string => {
-    if (!bytes) return '—'
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
-
   const statusIcon = (status: string): { char: string; color: string } => {
     switch (status) {
       case 'completed':
@@ -579,56 +551,14 @@ export function RecordingsView(): ReactElement {
       )}
 
       {historyLocked && (
-        <div
-          role="alert"
-          data-testid="recordings-locked"
-          style={{
-            margin: '0 14px 10px',
-            padding: '10px 12px',
-            borderRadius: 8,
-            fontSize: 12,
-            color: theme.text,
-            border: `1px solid ${theme.danger}`
-          }}
-        >
-          <div style={{ fontWeight: 600 }}>{historyUnavailable ? INDEX_UNAVAILABLE_MESSAGE : historyTransient ? LOCKED_TRANSIENT_MESSAGE : LOCKED_MESSAGE}</div>
-          {resetConfirm && !historyUnavailable && (
-            <div style={{ margin: '4px 0', color: theme.textMuted }}>
-              {(historyTransient ? RESET_TRANSIENT_CONFIRM : RESET_CONFIRM).body}
-            </div>
-          )}
-          {(historyTransient || historyUnavailable) && (
-            <button
-              onClick={handleTryAgain}
-              style={{
-                marginTop: 6,
-                marginRight: 8,
-                background: 'transparent',
-                color: theme.danger,
-                border: `1px solid ${theme.danger}`,
-                borderRadius: 8,
-                padding: '5px 12px',
-                cursor: 'pointer'
-              }}
-            >
-              Try again
-            </button>
-          )}
-          {!historyUnavailable && (<button
-            onClick={handleResetLocked}
-            style={{
-              marginTop: 6,
-              background: resetConfirm ? theme.danger : 'transparent',
-              color: resetConfirm ? theme.bg : theme.danger,
-              border: `1px solid ${theme.danger}`,
-              borderRadius: 8,
-              padding: '5px 12px',
-              cursor: 'pointer'
-            }}
-          >
-            {resetConfirm ? (historyTransient ? RESET_TRANSIENT_CONFIRM.confirmLabel : 'Confirm reset') : historyTransient ? 'Reset history...' : 'Reset history'}
-          </button>)}
-        </div>
+        <LockedHistory
+          theme={theme}
+          transient={historyTransient}
+          unavailable={historyUnavailable}
+          resetConfirm={resetConfirm}
+          onTryAgain={handleTryAgain}
+          onReset={handleResetLocked}
+        />
       )}
 
       {/* Recordings list */}
@@ -708,8 +638,6 @@ export function RecordingsView(): ReactElement {
               let lastDayKey: string | null = null
 
               return recordings.map((rec) => {
-                const isHovered = hoveredId === rec.id
-                const si = statusIcon(rec.status)
                 const dayKey = dayKeyOf(rec.timestamp)
                 const showDayHeader = dayKey !== lastDayKey
                 lastDayKey = dayKey
@@ -751,143 +679,21 @@ export function RecordingsView(): ReactElement {
                         </button>
                       </div>
                     )}
-                    <div
-                      style={{
-                        ...s.recordingRow,
-                        cursor: 'pointer',
-                        borderColor: isHovered ? theme.accent : theme.border
-                      }}
-                      onClick={() => setSelectedId(rec.id)}
-                      onMouseEnter={() => setHoveredId(rec.id)}
-                      onMouseLeave={() => setHoveredId(null)}
-                      // Keyboard focus shows the row's actions just like the mouse does.
-                      onFocus={() => setHoveredId(rec.id)}
-                      onBlur={() => setHoveredId(null)}
-                    >
-                  {/* Status icon */}
-                  <div style={{ ...s.statusIcon, color: si.color }} role="img" aria-label={STATUS_LABELS[rec.status]}>
-                    {si.char}
-                  </div>
-
-                  {/* Content */}
-                  <button type="button" id={`recording-${rec.id}`} style={s.recordingContent}>
-                    <span style={s.recordingHeader}>
-                      <span style={s.recordingDate} title={formatDate(rec.timestamp)}>{formatDate(rec.timestamp).slice(11, 16)}</span>
-                      <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
-                      <span style={s.recordingMeta}>{providerName(rec.provider)}</span>
-                      {rec.segments && rec.segments.length > 0 && (
-                        <span
-                          style={{
-                            ...s.recordingMeta,
-                            color: theme.accent,
-                            border: `1px solid ${tint(theme.accent, 25)}`,
-                            borderRadius: 999,
-                            padding: '1px 8px'
-                          }}
-                          data-testid={`conversation-badge-${rec.id}`}
-                        >
-                          Conversation · {speakerOrderOf(rec.segments).length} speaker{speakerOrderOf(rec.segments).length !== 1 ? 's' : ''}
-                        </span>
-                      )}
-                    </span>
-                    <span style={rec.status === 'failed' ? { ...s.recordingText, display: 'block' } : s.recordingText}>
-                      {workingIds.includes(rec.id)
-                        ? 'Transcribing again…'
-                        : rec.status === 'completed' && rec.transcription
-                        ? truncateText(rec.transcription)
-                        : (rec.status === 'failed' || (rec.status === 'completed' && !rec.transcription)) && rec.error
-                          ? friendlyError(rec.error)
-                          : rec.status === 'pending'
-                            ? 'Processing...'
-                            : 'No transcription'
-                      }
-                    </span>
-                  </button>
-
-                  {/* Action buttons (visible on hover and focus) */}
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    style={{
-                      ...s.actionButtons,
-                      opacity: isHovered ? 1 : 0,
-                      pointerEvents: isHovered ? 'auto' : 'none'
-                    }}
-                  >
-                    {rec.status === 'completed' && rec.transcription && (
-                      <button
-                        onClick={() => handleCopy(rec.id, rec.transcription!)}
-                        style={s.actionButton}
-                        title="Copy transcription"
-                        aria-label="Copy transcription"
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.background = theme.bgTertiary
-                          e.currentTarget.style.color = theme.accent
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.background = 'transparent'
-                          e.currentTarget.style.color = theme.textMuted
-                        }}
-                      >
-                        {copiedId === rec.id ? (
-                          <span style={{ fontSize: '12px', color: theme.success }}>{'\u2713'}</span>
-                        ) : (
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                          </svg>
-                        )}
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleReprocess(rec.id)}
-                      disabled={workingIds.includes(rec.id)}
-                      style={s.actionButton}
-                      title="Reprocess"
-                      aria-label="Reprocess"
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = theme.bgTertiary
-                        e.currentTarget.style.color = theme.accent
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'transparent'
-                        e.currentTarget.style.color = theme.textMuted
-                      }}
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="23 4 23 10 17 10" />
-                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={async () => { if (await handleDelete(rec.id)) focusAfterDelete(rec.id) }}
-                      style={deleteConfirmId === rec.id ? { ...s.actionButton, width: 'auto', padding: '0 8px', color: theme.danger, fontSize: '12px', fontWeight: 600 } : s.actionButton}
-                      title={deleteConfirmId === rec.id ? 'Click again to delete' : 'Delete'}
-                      aria-label={deleteConfirmId === rec.id ? 'Delete this recording? Press again to confirm' : 'Delete'}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = tint(theme.danger, 15)
-                        e.currentTarget.style.color = theme.danger
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'transparent'
-                        e.currentTarget.style.color = theme.textMuted
-                      }}
-                    >
-                      {deleteConfirmId === rec.id ? 'Delete?' : (
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </svg>
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Chevron — opens detail */}
-                  <span style={{ display: 'flex', flexShrink: 0, color: theme.textMuted }}>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 6 15 12 9 18" />
-                    </svg>
-                  </span>
-                </div>
+                    <RecordingRow
+                      theme={theme}
+                      s={s}
+                      rec={rec}
+                      statusIcon={statusIcon}
+                      hovered={hoveredId === rec.id}
+                      onHover={(on) => setHoveredId(on ? rec.id : null)}
+                      onOpen={() => setSelectedId(rec.id)}
+                      copied={copiedId === rec.id}
+                      onCopy={(text) => handleCopy(rec.id, text)}
+                      working={workingIds.includes(rec.id)}
+                      onReprocess={() => handleReprocess(rec.id)}
+                      deleteConfirm={deleteConfirmId === rec.id}
+                      onDelete={async () => { if (await handleDelete(rec.id)) focusAfterDelete(rec.id) }}
+                    />
                   </Fragment>
                 )
               })
