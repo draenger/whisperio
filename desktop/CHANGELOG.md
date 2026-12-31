@@ -28,6 +28,7 @@
 - Deleting a single recording asks first.
 
 ### Fixes
+- A downloaded update can still be installed after a later update check fails, for example without internet.
 - GitHub Pull no longer deletes a key saved on this computer when the copy on GitHub has no such key. To remove a key
   from a second computer, remove it there.
 - The recording timer no longer starts over after a minute.
