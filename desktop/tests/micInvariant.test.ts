@@ -58,7 +58,8 @@ vi.mock('../src/main/dictation/autoPaste', () => ({
 vi.mock('../src/main/settingsManager', () => ({
   loadSettings: () => ({ dictationHotkey: 'F1', dictateAndSendHotkey: 'F2', outputRecordingHotkey: 'F3', commandHotkey: 'F4', saveRecordings: true })
 }))
-vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
+const drafts = vi.hoisted(() => ({ startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => true) }))
+vi.mock('../src/main/recordingDrafts', () => drafts)
 vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true, rewriteClipboardForCommand: async () => ({ ok: true, text: 'rewritten' }) }))
 vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(), notifyInfo: vi.fn(), handleCommandError: vi.fn() }))
 vi.mock('../src/main/dictation/keyHold', () => ({ watchKeyRelease: () => null, setKeyHoldNotifier: vi.fn() }))
@@ -93,7 +94,7 @@ class FakeRecorder {
   stop(): void { this.state = 'inactive'; this.onstop?.() }
 }
 
-const conversationSave = vi.fn(async () => ({}))
+const conversationSave = vi.fn(async () => ({ saved: true, partKept: false }))
 const recordingsSave = vi.fn(async () => ({ id: 'r1' }))
 let view: ReturnType<typeof render>
 
@@ -150,8 +151,10 @@ beforeEach(async () => {
   const { DictationOverlay } = await import('../src/renderer/components/dictation/DictationOverlay')
   view = render(createElement(DictationOverlay))
   startConversation = main.startConversation
+  reRegister = main.reRegisterHotkeys
 })
 let startConversation: () => Promise<boolean>
+let reRegister: () => void
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -231,6 +234,39 @@ describe('a conversation is never thrown away', () => {
     await flush(300)
     expect(open).toBe(1)
   })
+})
+
+describe('the command hotkey during a dictation', () => {
+  beforeEach(() => { for (const f of Object.values(drafts)) f.mockClear() })
+
+  it('keeps the dictation in the history', async () => {
+    await EVENTS.dictate()
+    await flush(300)
+    await EVENTS.command()
+    await flush(1)
+    expect(open).toBe(0)
+    expect(drafts.recoverDraft).toHaveBeenCalledTimes(1)
+    expect(drafts.dropDraft).not.toHaveBeenCalled()
+  })
+
+  it('Escape still throws it away', async () => {
+    await EVENTS.dictate()
+    await flush(300)
+    await EVENTS.escape()
+    await flush(1)
+    expect(drafts.recoverDraft).not.toHaveBeenCalled()
+    expect(drafts.dropDraft).toHaveBeenCalledTimes(1)
+  })
+})
+
+it('Escape still cancels after the settings were saved in the middle of a dictation', async () => {
+  await EVENTS.dictate()
+  await flush(300)
+  reRegister()
+  expect(bus.shortcuts.has('Escape')).toBe(true)
+  await EVENTS.escape()
+  await flush(1)
+  expect(open).toBe(0)
 })
 
 describe('the "Pasted" confirmation', () => {

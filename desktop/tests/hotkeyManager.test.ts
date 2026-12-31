@@ -62,7 +62,7 @@ const mockEnsureOverlayReady = vi.fn()
 const mockBroadcastToOverlays = vi.fn()
 const mockSendToPrimaryOverlay = vi.fn()
 
-vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
+vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
 
 vi.mock('../src/main/dictation/overlayWindow', () => ({
   showOverlay: (...args: unknown[]) => mockShowOverlay(...args),

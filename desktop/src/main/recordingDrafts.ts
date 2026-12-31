@@ -28,6 +28,8 @@ interface OpenDraft {
   path: string
   fd: number | null
   frames: number
+  /** A write failed (full disk). Nothing may follow a gap, but the id stays reserved for the finished recording. */
+  stopped: boolean
 }
 
 export const INTERRUPTED_MESSAGE = 'Interrupted before it was transcribed. The audio is safe: choose Re-transcribe.'
@@ -48,29 +50,33 @@ export function startDraft(sessionId: number, kind: DraftKind, provider: string)
   try {
     const header: DraftHeader = { id: generateId(), kind, provider, startedAt: Date.now(), sealed: historyIsSealed() }
     mkdirSync(draftsDir(), { recursive: true })
-    drafts.set(sessionId, { header, path: join(draftsDir(), header.id + SUFFIX), fd: null, frames: 0 })
+    drafts.set(sessionId, { header, path: join(draftsDir(), header.id + SUFFIX), fd: null, frames: 0, stopped: false })
   } catch (err) {
     // Recording still works from memory; only the safety copy is missing.
     console.error('[Whisperio] No safety copy for this recording:', (err as NodeJS.ErrnoException).code ?? 'error')
   }
 }
 
+function writeFrame(d: OpenDraft, chunk: Buffer): void {
+  if (d.fd === null) {
+    d.fd = openSync(d.path, 'wx', 0o600)
+    writeSync(d.fd, JSON.stringify(d.header) + '\n')
+  }
+  const body = d.header.sealed ? encryptAudio(getDataKeyForEncrypt(), chunk, frameId(d.header.id, d.frames)) : chunk
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(body.length)
+  writeSync(d.fd, Buffer.concat([length, body]))
+  d.frames++
+}
+
 export function appendDraft(sessionId: number, chunk: Buffer): void {
   const d = drafts.get(sessionId)
-  if (!d) return
+  if (!d || d.stopped) return
   try {
-    if (d.fd === null) {
-      d.fd = openSync(d.path, 'wx', 0o600)
-      writeSync(d.fd, JSON.stringify(d.header) + '\n')
-    }
-    const body = d.header.sealed ? encryptAudio(getDataKeyForEncrypt(), chunk, frameId(d.header.id, d.frames)) : chunk
-    const length = Buffer.alloc(4)
-    length.writeUInt32BE(body.length)
-    writeSync(d.fd, Buffer.concat([length, body]))
-    d.frames++
+    writeFrame(d, chunk)
   } catch (err) {
     console.error('[Whisperio] Safety copy stopped:', (err as NodeJS.ErrnoException).code ?? 'error')
-    closeDraft(sessionId)
+    d.stopped = true
   }
 }
 
@@ -88,6 +94,48 @@ export function draftId(sessionId: number | undefined): string | undefined {
   return sessionId === undefined ? undefined : drafts.get(sessionId)?.header.id
 }
 
+/**
+ * The session is over but its recording did not reach the history. What was written stays on disk for the
+ * next start (or for "Delete all"). Returns whether there is anything.
+ */
+export function releaseDraft(sessionId: number | undefined): boolean {
+  const d = sessionId === undefined ? undefined : closeDraft(sessionId)
+  if (!d || !existsSync(d.path)) return false
+  if (d.frames > 0) return true
+  secureDeleteFile(d.path)
+  return false
+}
+
+/** "Save recordings" was switched off: a dictation in progress may not stay on disk either. */
+export function dropDictationDrafts(): void {
+  for (const [sessionId, d] of [...drafts]) if (d.header.kind === 'dictation') dropDraft(sessionId)
+}
+
+/** History encryption was switched on: replace the readable part of every open draft with a sealed one. */
+export function sealOpenDrafts(): void {
+  for (const d of drafts.values()) {
+    if (d.header.sealed) continue
+    const plain = d.path
+    const written = d.fd !== null
+    if (d.fd !== null) {
+      try { closeSync(d.fd) } catch { /* already closed */ }
+    }
+    d.header = { ...d.header, sealed: true }
+    d.path = plain.replace(SUFFIX, `.sealed${SUFFIX}`)
+    d.fd = null
+    d.frames = 0
+    if (!written) continue
+    try {
+      const audio = readDraft(plain)?.audio
+      if (audio?.length) writeFrame(d, audio)
+    } catch (err) {
+      console.error('[Whisperio] Safety copy could not be sealed and was removed:', (err as NodeJS.ErrnoException).code ?? 'error')
+      d.stopped = true
+    }
+    secureDeleteFile(plain) // sealed or not, the readable copy must go
+  }
+}
+
 /** The recording is safe in the history, or the user threw it away. */
 export function dropDraft(sessionId: number): void {
   const d = closeDraft(sessionId)
@@ -103,6 +151,7 @@ function readDraft(path: string): { header: DraftHeader; audio: Buffer } | null 
   } catch {
     return null
   }
+  if (typeof header?.id !== 'string' || typeof header.startedAt !== 'number') return null
   const key = header.sealed ? getDataKeyForDecrypt() : null
   if (header.sealed && !key) throw new Error('key unavailable')
   const parts: Buffer[] = []

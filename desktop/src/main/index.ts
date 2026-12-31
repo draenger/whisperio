@@ -3,7 +3,7 @@ import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener } from './dictation'
-import { appendDraft, deleteLeftoverDrafts, draftId, dropDraft, recoverLeftoverDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
+import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, releaseDraft, sealOpenDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray } from './tray'
@@ -264,6 +264,8 @@ app.whenReady().then(() => {
   powerMonitor.on('lock-screen', () => { screenLocked = true })
   powerMonitor.on('unlock-screen', () => { screenLocked = false })
   // The spell checker would download dictionaries from a Google server.
+  // Switching it off is not enough: it still fetches one for every language in the list.
+  session.defaultSession.setSpellCheckerLanguages([])
   session.defaultSession.setSpellCheckerEnabled(false)
 
   // Grant media (microphone) permission ONLY to our own renderer windows.
@@ -373,8 +375,10 @@ app.whenReady().then(() => {
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.
     const newSettings = { ...(incoming as Parameters<typeof saveSettingsWithKeys>[0]) }
     delete newSettings.encryptHistory
-    const prevChecks = loadSettings().checkForUpdates !== false
+    const before = loadSettings()
+    const prevChecks = before.checkForUpdates !== false
     const saved = saveSettingsWithKeys(newSettings)
+    if (saved.saveRecordings === false) dropDictationDrafts()
     if ('allowUrlControl' in newSettings || 'allowUrlStart' in newSettings) {
       refreshUrlSettings()
       syncProtocolRegistration()
@@ -390,12 +394,9 @@ app.whenReady().then(() => {
         path: process.execPath,
       })
     }
-    if (
-      'dictationHotkey' in newSettings ||
-      'dictateAndSendHotkey' in newSettings ||
-      'outputRecordingHotkey' in newSettings ||
-      'commandHotkey' in newSettings
-    ) {
+    // The form sends every field each time; only a real change may touch the registered hotkeys.
+    const hotkeys = ['dictationHotkey', 'dictateAndSendHotkey', 'outputRecordingHotkey', 'commandHotkey'] as const
+    if (hotkeys.some((key) => saved[key] !== before[key])) {
       reRegisterHotkeys()
     }
     return saved
@@ -498,6 +499,7 @@ app.whenReady().then(() => {
   })))
   ipcMain.handle('history:encryption:set', guard(async (_e, enabled: unknown) => {
     const res = await setHistoryEncryption(enabled === true)
+    if (res.ok && enabled === true) sealOpenDrafts()
     // Convert existing audio in the background (idempotent, resumable); never blocks the toggle.
     if (res.ok) void resumeAudioMigration()
     return res
@@ -534,6 +536,9 @@ app.whenReady().then(() => {
       id: draftId(sessionId),
       recordedProcessName: context?.processName,
       recordedWindowTitle: context?.windowTitle
+    }).catch((err) => {
+      releaseDraft(sessionId)
+      throw err
     })
     if (sessionId !== undefined) dropDraft(sessionId)
     return entry
@@ -584,11 +589,18 @@ app.whenReady().then(() => {
   setConversationListener((st) => sendToAllWindows('conversation:state', st))
   ipcMain.handle('conversation:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; sessionId?: number }) => {
     const { duration, sessionId } = metadata
-    const entry = await saveRecording(audioBuffer, { duration, provider: 'conversation', id: draftId(sessionId) })
+    let entry: Awaited<ReturnType<typeof saveRecording>>
+    try {
+      entry = await saveRecording(audioBuffer, { duration, provider: 'conversation', id: draftId(sessionId) })
+    } catch (err) {
+      console.error('[Whisperio] Conversation not saved:', (err as NodeJS.ErrnoException).code ?? (err as Error).name)
+      return { saved: false, partKept: releaseDraft(sessionId) }
+    }
     if (sessionId !== undefined) dropDraft(sessionId)
     sendToAllWindows('recordings:changed')
     // Not awaited: the audio is safe, and a slow provider must not hold up the next dictation.
     void transcribeStoredConversation(entry.id).finally(() => sendToAllWindows('recordings:changed'))
+    return { saved: true, partKept: false }
   }))
   ipcMain.handle('dictation:draft', guard((_e, sessionId: number, piece: Buffer) => appendDraft(sessionId, Buffer.from(piece))))
   ipcMain.handle('recordings:renameSpeaker', guard(async (_e, id: string, speakerId: string, name: string) => {

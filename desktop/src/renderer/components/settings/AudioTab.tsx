@@ -65,7 +65,7 @@ export function AudioTab({
         <SectionHeader title="Recording" s={s} theme={theme} />
         <ToggleRow
           label="Save recordings to disk"
-          description="Keep audio files for playback and reprocessing"
+          description="Keep the audio of dictations for playback and reprocessing. Conversations are always saved."
           checked={saveRecordings}
           onChange={setSaveRecordings}
           theme={theme}

@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test'
+import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { launchApp, closeApp, openSettingsWindow, type LaunchedApp } from './helpers'
 
 const FAKE_MIC = ['--use-fake-device-for-media-stream']
@@ -64,11 +67,26 @@ test('settings show microphone names without opening the microphone', async () =
   }
 })
 
-test('the spell checker, which downloads dictionaries, is off', async () => {
-  const l = await launchApp()
+/** Every address the whole browser process asked for, from Chromium's own network log. */
+async function requestedHosts(l: LaunchedApp, log: string): Promise<string[]> {
+  await new Promise((r) => setTimeout(r, 6000))
+  await l.app.close()
+  const text = readFileSync(log, 'utf8')
+  expect(text).toContain('"constants"') // the log really was written
+  return [...new Set([...text.matchAll(/"url":"(?:https?|wss?):\/\/([^/"]+)/g)].map((m) => m[1]))]
+}
+
+test('starting the app contacts nobody, the first time and the second', async () => {
+  // Looks at the traffic, not at a setting: the spell checker was "off" and still fetched dictionaries.
+  const dir = mkdtempSync(join(tmpdir(), 'whisperio-net-'))
+  let l = await launchApp({ args: [`--log-net-log=${join(dir, '1.json')}`] })
   try {
-    expect(await l.app.evaluate(({ session }) => session.defaultSession.isSpellCheckerEnabled())).toBe(false)
+    expect(await requestedHosts(l, join(dir, '1.json'))).toEqual([])
+    l = await launchApp({ args: [`--log-net-log=${join(dir, '2.json')}`], userDataDir: l.userDataDir })
+    await openSettingsWindow(l.app)
+    expect(await requestedHosts(l, join(dir, '2.json'))).toEqual([])
   } finally {
     await closeApp(l)
+    rmSync(dir, { recursive: true, force: true })
   }
 })

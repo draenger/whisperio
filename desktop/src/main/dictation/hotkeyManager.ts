@@ -22,7 +22,7 @@ import { canTranscribe, rewriteClipboardForCommand } from '../transcribe'
 import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
-import { dropDraft, recoverDraft, startDraft } from '../recordingDrafts'
+import { dropDraft, recoverDraft, releaseDraft, startDraft } from '../recordingDrafts'
 
 setKeyHoldNotifier((title, body) => notifyInfo(title, body))
 
@@ -246,6 +246,9 @@ function stopCapture(): void {
 function forceReset(): void {
   if (isConversation()) return stopCapture() // the audio is the point: keep it
   console.warn(`[Whisperio] Force-resetting from "${state}" state`)
+  // Another hotkey is not Escape: nobody asked to throw this dictation away. (A spoken command is
+  // worth nothing on its own.) Without "Save recordings" there is no copy to keep.
+  if (isCapturing(state) && capture && capture.kind !== 'command') keepInHistory(capture.sessionId)
   // Invalidate so the abandoned transcription's result is dropped, not pasted.
   invalidateSession()
   unregisterEscape()
@@ -278,16 +281,25 @@ export function stopRecording(): void {
   stopCapture()
 }
 
-/** The window that was recording is gone, and the microphone with it. Keep what it recorded. */
-export async function recorderGone(): Promise<boolean> {
-  if (state === 'idle' || !capture) return false
-  const { sessionId } = capture
+let onRecovered: (() => void) | null = null
+/** Runs when an interrupted recording was moved to the history. */
+export function setRecoveredListener(listener: () => void): void {
+  onRecovered = listener
+}
+
+function keepInHistory(sessionId: number): void {
   capture = null // so that setState does not throw the audio away
+  void recoverDraft(sessionId).then((saved) => { if (saved) onRecovered?.() })
+}
+
+/** The window that was recording is gone, and the microphone with it. Keep what it recorded. */
+export function recorderGone(): void {
+  if (state === 'idle' || !capture) return
+  keepInHistory(capture.sessionId)
   invalidateSession()
   unregisterEscape()
   setState('idle')
   hideOverlay()
-  return recoverDraft(sessionId)
 }
 
 async function activate(): Promise<void> {
@@ -462,6 +474,7 @@ async function handleResult(
   }
   // Nothing was recorded: the safety copy has nothing worth keeping either.
   if (reason === 'empty') dropDraft(currentSessionId)
+  else releaseDraft(currentSessionId) // no-op once the recording is saved
   const shouldSend = sendEnterForSession !== null && sendEnterForSession === currentSessionId
   sendEnterForSession = null
   const isCommand = activeSessionIsCommand
@@ -629,6 +642,9 @@ export function registerHotkey(): void {
       console.error(`[Whisperio] Invalid command hotkey "${settings.commandHotkey}":`, err)
     }
   }
+
+  // Saving the settings registers everything again; a dictation in progress still needs its Escape.
+  if (isCapturing(state) && !isConversation()) globalShortcut.register('Escape', cancel)
 
   ipcMain.on('dictation:cancel', guardedCancel)
   ipcMain.on('dictation:stop', guardedStop)

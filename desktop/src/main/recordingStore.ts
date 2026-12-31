@@ -600,7 +600,12 @@ export async function saveRecording(
         writeFileSync(filepath, seal ? Buffer.alloc(0) : data, { flag: 'wx' })
         break
       } catch (err) {
-        if ((err as NodeJS.ErrnoException | null)?.code !== 'EEXIST' || n > 1000) throw err
+        if ((err as NodeJS.ErrnoException | null)?.code !== 'EEXIST') {
+          // A full disk creates the name but not the content.
+          try { unlinkSync(filepath) } catch { /* never created */ }
+          throw err
+        }
+        if (n > 1000) throw err
         filename = `${base}-${n}.webm`
         filepath = join(dir, filename)
       }

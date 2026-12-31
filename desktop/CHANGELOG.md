@@ -32,6 +32,10 @@
 - Recordings are written to disk while you speak. Closing a window, quitting or a crash no longer loses them:
   they are in the history after the next start, ready to transcribe again. This also covers a provider that
   never answers. With "Save recordings to disk" off, dictations are still never written to disk.
+- Switching "Save recordings" off, or history encryption on, also applies to the recording in progress.
+- A full disk no longer leaves a second, cut-off copy or an empty file, and the message says what was kept.
+- Another hotkey pressed during a dictation ends it and keeps it in the history; only Escape throws it away.
+- Escape still cancels after the settings were changed during a dictation.
 - A conversation keeps recording when you close the window or change the tab.
 - Opening the settings no longer turns the microphone on to read device names.
 - Without a key or a local model, the hotkey says so at once instead of recording first. The settings also show

@@ -15,6 +15,26 @@ vi.mock('electron', () => ({
   }
 }))
 let encrypt = false
+/** Simulates a full disk: writes to open files fail once this many bytes were written. */
+const disk = vi.hoisted(() => ({ free: Infinity }))
+vi.mock('fs', async (original) => {
+  const fs = await original<typeof import('fs')>()
+  const full = (): never => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }) }
+  return {
+    ...fs,
+    writeSync: (fd: number, data: string | Buffer, ...rest: number[]) => {
+      if ((disk.free -= data.length) < 0) full()
+      return (fs.writeSync as (...a: unknown[]) => number)(fd, data, ...rest)
+    },
+    writeFileSync: (path: string, data: string | Buffer, options?: object) => {
+      if ((disk.free -= data.length) < 0) {
+        fs.writeFileSync(path, '', options) // the name is created, the content does not fit
+        full()
+      }
+      fs.writeFileSync(path, data, options)
+    }
+  }
+})
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => ({ encryptHistory: encrypt }), saveSettings: vi.fn() }))
 
 type Drafts = typeof import('../src/main/recordingDrafts')
@@ -32,6 +52,7 @@ const piece = (n: number): Buffer => Buffer.alloc(600, `piece-${n} `)
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'wsp-drafts-'))
   encrypt = false
+  disk.free = Infinity
   vi.spyOn(console, 'error').mockImplementation(() => {})
   await boot()
 })
@@ -104,6 +125,15 @@ describe('recording drafts', () => {
     expect(store.getRecordings()).toEqual([])
   })
 
+  it.each(['null\n', '5\nxx', '{}\nxx', '\n', ''])('a damaged file (%j) is deleted, not kept forever', async (content) => {
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0)) // makes the folder
+    drafts.dropDraft(1)
+    writeFileSync(join(dir, 'drafts', 'bad.part'), content)
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+    expect(files()).toEqual([])
+  })
+
   it('stay on disk while the history cannot be written', async () => {
     drafts.startDraft(1, 'dictation', 'openai')
     drafts.appendDraft(1, piece(0))
@@ -132,6 +162,77 @@ describe('recording drafts', () => {
     drafts.deleteLeftoverDrafts()
     expect(files()).toEqual([`${drafts.draftId(1)}.part`])
     drafts.dropDraft(1)
+  })
+})
+
+describe('a full disk', () => {
+  it('that is freed in time leaves one complete recording, not two', async () => {
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.appendDraft(1, piece(1))
+    disk.free = 100
+    drafts.appendDraft(1, piece(2))
+    disk.free = Infinity
+    drafts.appendDraft(1, piece(3)) // must not continue after a gap
+    await store.saveRecording(Buffer.concat([0, 1, 2, 3].map(piece)), { duration: 1, provider: 'openai', id: drafts.draftId(1) })
+    drafts.dropDraft(1)
+    await boot()
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+    expect(store.getRecordings()).toHaveLength(1)
+    expect(files()).toEqual([])
+  })
+
+  it('leaves no empty recording file, keeps what was written, and says whether there is any', async () => {
+    drafts.startDraft(1, 'conversation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.appendDraft(1, piece(1))
+    disk.free = 100
+    drafts.appendDraft(1, piece(2))
+    await expect(store.saveRecording(piece(0), { duration: 1, provider: 'conversation', id: drafts.draftId(1) })).rejects.toThrow('no space')
+    expect(readdirSync(join(dir, 'recordings')).filter((f) => f.endsWith('.webm'))).toEqual([])
+    expect(drafts.releaseDraft(1)).toBe(true)
+    disk.free = Infinity
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+
+    disk.free = 0
+    drafts.startDraft(2, 'conversation', 'openai')
+    drafts.appendDraft(2, piece(0))
+    expect(drafts.releaseDraft(2)).toBe(false)
+  })
+})
+
+describe('changing the privacy settings while recording', () => {
+  it('switching "Save recordings" off removes the dictation from disk, but not a conversation', () => {
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.startDraft(2, 'conversation', 'openai')
+    drafts.appendDraft(2, piece(0))
+    drafts.dropDictationDrafts()
+    drafts.appendDraft(1, piece(1))
+    expect(files()).toEqual([`${drafts.draftId(2)}.part`])
+    drafts.dropDraft(2)
+  })
+
+  it('switching encryption on seals what is already on disk and goes on sealed', async () => {
+    drafts.startDraft(1, 'conversation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.appendDraft(1, piece(1))
+    encrypt = true
+    drafts.sealOpenDrafts()
+    drafts.appendDraft(1, piece(2))
+    expect(files()).toHaveLength(1)
+    expect(readFileSync(join(dir, 'drafts', files()[0])).includes('piece-')).toBe(false)
+    await boot()
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+    expect(store.getRecordingAudio(store.getRecordings()[0].id)).toEqual(Buffer.concat([0, 1, 2].map(piece)))
+  })
+
+  it('"Delete all" also removes a recording that could not be saved', () => {
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.releaseDraft(1)
+    drafts.deleteLeftoverDrafts()
+    expect(files()).toEqual([])
   })
 })
 

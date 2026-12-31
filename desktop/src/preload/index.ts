@@ -287,8 +287,9 @@ export interface ConversationAPI {
   start: () => Promise<boolean>
   state: () => Promise<ConversationState>
   onState: (callback: (state: ConversationState) => void) => () => void
-  /** Store a finished conversation; it is transcribed in the background. */
-  save: (audioData: ArrayBuffer, metadata: { duration: number; sessionId?: number }) => Promise<void>
+  /** Store a finished conversation; it is transcribed in the background. When it cannot be written,
+   * partKept says whether a part of it is on disk and will be recovered at the next start. */
+  save: (audioData: ArrayBuffer, metadata: { duration: number; sessionId?: number }) => Promise<{ saved: boolean; partKept: boolean }>
 }
 
 export interface ConversationState {

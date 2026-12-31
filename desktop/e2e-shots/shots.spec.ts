@@ -113,7 +113,7 @@ for (const theme of THEMES) {
         await step(`recordings-failed-${suffix}`, async () => {
           await openTab(page, 'General')
           await openTab(page, 'Recordings')
-          await page.getByText('OpenAI API error 401').first().click()
+          await page.getByText('OpenAI did not accept the API key').first().click()
           await shot(page, `recordings-failed-${suffix}`, { audit: true })
         })
         await step(`recordings-search-${suffix}`, async () => {

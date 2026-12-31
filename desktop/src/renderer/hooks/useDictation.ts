@@ -290,11 +290,12 @@ export function useDictation(): UseDictationReturn {
 
       if (capture.source === 'conversation') {
         // Main stores it, then transcribes in the background; nothing is pasted.
-        try {
-          await window.api.conversation.save(await audioBlob.arrayBuffer(), { duration: seconds, sessionId })
-        } catch (err) {
-          console.error('[Whisperio] Failed to save the conversation:', err)
-          await window.api.dictation.reportError?.('Conversation not saved yet', 'Whisperio kept the audio and will try again at the next start.')
+        const { saved, partKept } = await window.api.conversation.save(await audioBlob.arrayBuffer(), { duration: seconds, sessionId })
+        if (!saved) {
+          await window.api.dictation.reportError?.(
+            'Conversation not saved',
+            `It could not be written to disk, which may be full. ${partKept ? 'The first part was kept: free some space, and it will be in Recordings after the next start.' : 'Free some space before you record again.'}`
+          )
         }
         await window.api.dictation.sendResult('', sessionId)
         return
