@@ -171,7 +171,6 @@ export function ProvidersTab({
 
   return (
     <>
-      {parakeetAvailable && <ExperimentalParakeetCard enabled={parakeetOn} onEnabledChange={(v) => { setParakeetOn(v); if (!v) { const c = providerChain.filter((p) => p !== 'parakeet'); setProviderChain(c.length ? c : ['openai']) } }} s={s} theme={theme} />}
       <div style={s.card}>
         <SectionHeader title="Provider Chain" s={s} theme={theme} />
         <span style={s.hint}>The first provider is used. If it fails, the next one takes over. Change the order with the arrows.</span>
@@ -275,14 +274,14 @@ export function ProvidersTab({
                   }}>
                     {provider.id === 'openai' && (
                       <>
-                        <ApiKeyField provider="OpenAI" value={apiKey} onChange={setApiKey} placeholder="sk-..." s={s} />
+                        <ApiKeyField check="openai" provider="OpenAI" value={apiKey} onChange={setApiKey} placeholder="sk-..." s={s} />
                         <label htmlFor="transcription-prompt" style={{ ...s.label, marginTop: '8px' }}>Transcription Prompt</label>
                         <textarea id="transcription-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} style={s.textarea} />
                       </>
                     )}
                     {provider.id === 'elevenlabs' && (
                       <>
-                        <ApiKeyField provider="ElevenLabs" value={elevenlabsApiKey} onChange={setElevenlabsApiKey} placeholder="xi-..." s={s} />
+                        <ApiKeyField check="elevenlabs" provider="ElevenLabs" value={elevenlabsApiKey} onChange={setElevenlabsApiKey} placeholder="xi-..." s={s} />
                       </>
                     )}
                     {provider.id === 'selfhosted' && (
@@ -299,7 +298,7 @@ export function ProvidersTab({
                     )}
                     {provider.id === 'replicate' && (
                       <>
-                        <ApiKeyField provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Shared with the AI Cleanup Replicate provider below — one key, both uses." s={s} />
+                        <ApiKeyField check="replicate" provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Shared with the AI Cleanup Replicate provider below — one key, both uses." s={s} />
                         <label htmlFor="replicate-stt-model" style={{ ...s.label, marginTop: '8px' }}>Model</label>
                         <input id="replicate-stt-model"
                           type="text"
@@ -313,22 +312,22 @@ export function ProvidersTab({
                     )}
                     {provider.id === 'groq' && (
                       <>
-                        <ApiKeyField provider="Groq" value={groqApiKey} onChange={setGroqApiKey} placeholder="gsk_..." s={s} />
+                        <ApiKeyField check="groq" provider="Groq" value={groqApiKey} onChange={setGroqApiKey} placeholder="gsk_..." s={s} />
                       </>
                     )}
                     {provider.id === 'deepgram' && (
                       <>
-                        <ApiKeyField provider="Deepgram" value={deepgramApiKey} onChange={setDeepgramApiKey} placeholder="dg_..." s={s} />
+                        <ApiKeyField check="deepgram" provider="Deepgram" value={deepgramApiKey} onChange={setDeepgramApiKey} placeholder="dg_..." s={s} />
                       </>
                     )}
                     {provider.id === 'assemblyai' && (
                       <>
-                        <ApiKeyField provider="AssemblyAI" value={assemblyaiApiKey} onChange={setAssemblyaiApiKey} placeholder="aai_..." s={s} />
+                        <ApiKeyField check="assemblyai" provider="AssemblyAI" value={assemblyaiApiKey} onChange={setAssemblyaiApiKey} placeholder="aai_..." s={s} />
                       </>
                     )}
                     {provider.id === 'mistral' && (
                       <>
-                        <ApiKeyField provider="Mistral" value={mistralApiKey} onChange={setMistralApiKey} placeholder="api key..." s={s} />
+                        <ApiKeyField check="mistral" provider="Mistral" value={mistralApiKey} onChange={setMistralApiKey} placeholder="api key..." s={s} />
                       </>
                     )}
                   </div>
@@ -415,6 +414,7 @@ export function ProvidersTab({
           theme={theme}
         />
       </div>
+      {parakeetAvailable && <ExperimentalParakeetCard enabled={parakeetOn} onEnabledChange={(v) => { setParakeetOn(v); if (!v) { const c = providerChain.filter((p) => p !== 'parakeet'); setProviderChain(c.length ? c : ['openai']) } }} s={s} theme={theme} />}
     </>
   )
 }

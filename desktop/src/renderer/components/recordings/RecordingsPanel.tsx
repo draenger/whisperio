@@ -6,6 +6,8 @@ import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
 import { formatClock } from '../../formatClock'
 import { friendlyError } from '../../../shared/errorText'
+import { planAudioFormats } from '../../audio/formatPlan'
+import { webmToWav } from '../../audio/webmToWav'
 import { providerName } from '../../providerNames'
 import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
 
@@ -365,7 +367,18 @@ export function RecordingsView(): ReactElement {
   const handleReprocess = useCallback(async (id: string) => {
     try {
       setActionError(null)
-      await window.api.recordings.reprocess(id)
+      // Local models cannot read the stored format, and only a window can convert it.
+      let wav: ArrayBuffer | null = null
+      const settings = await window.api.settings.load()
+      if (planAudioFormats(settings.providerChain, settings.experimentalParakeet === true).needsWav) {
+        try {
+          const audio = await window.api.recordings.getAudio(id)
+          if (audio) wav = await webmToWav(new Uint8Array(audio).buffer)
+        } catch (err) {
+          console.error('[Whisperio] The recording could not be converted for a local model:', (err as Error)?.name)
+        }
+      }
+      await window.api.recordings.reprocess(id, wav)
       await loadRecordings()
     } catch (err) {
       console.error('[Whisperio] Failed to reprocess recording:', err)

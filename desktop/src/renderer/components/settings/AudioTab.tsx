@@ -14,7 +14,7 @@ export function AudioTab({
   silenceGate, setSilenceGate,
   silenceGateThresholdDbfs, setSilenceGateThresholdDbfs,
   trimSilence, setTrimSilence,
-  inputDevices, onShowDeviceNames,
+  inputDevices, onShowDeviceNames, noMicrophone,
   s, theme
 }: {
   inputDeviceId: string
@@ -30,6 +30,7 @@ export function AudioTab({
   inputDevices: MediaDeviceOption[]
   /** Set only when the system hides the names until access is granted. */
   onShowDeviceNames?: () => void
+  noMicrophone: boolean
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
@@ -54,6 +55,11 @@ export function AudioTab({
             <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
           ))}
         </select>
+        {noMicrophone && (
+          <span role="alert" style={{ ...s.hint, color: theme.danger }}>
+            No microphone found. Connect one, or allow Whisperio to use it in the privacy settings of your system.
+          </span>
+        )}
         {onShowDeviceNames && (
           <button type="button" onClick={onShowDeviceNames} style={{ ...s.button, marginTop: 8 }}>
             Allow microphone access to see device names

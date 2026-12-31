@@ -16,7 +16,7 @@ export function friendlyError(raw: string): string {
     if (status >= 500) return `${provider} has a problem right now. Try again later. (error ${status})`
     return `${provider} could not process this recording. (error ${status})`
   }
-  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::ERR_|fetch failed/.test(text)) {
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::ERR_|fetch failed|\bnetwork\b/.test(text)) {
     return 'Could not reach the provider. Check your connection, or the address of your own server.'
   }
   return text

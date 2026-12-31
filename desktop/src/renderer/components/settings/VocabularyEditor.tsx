@@ -46,7 +46,7 @@ export function VocabularyEditor({
   const chip = (opts: { key: string; label: string; onAction: () => void; symbol: string; ghost?: boolean; title: string }): ReactElement => (
     <span key={opts.key} style={{
       display: 'inline-flex', alignItems: 'center', gap: '5px',
-      padding: '3px 6px 3px 9px', borderRadius: '6px',
+      padding: '1px 2px 1px 9px', borderRadius: '6px',
       background: opts.ghost ? 'transparent' : theme.inputBg,
       border: `1px solid ${opts.ghost ? tint(theme.border, 38) : theme.inputBorder}`,
       fontSize: '12px', color: opts.ghost ? theme.textMuted : theme.text,
@@ -54,7 +54,7 @@ export function VocabularyEditor({
     }}>
       {opts.label}
       <button onClick={opts.onAction} title={opts.title} aria-label={opts.title}
-        style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: theme.textMuted, fontSize: '12px', lineHeight: 1, padding: '0 1px', fontFamily: 'var(--wsp-font-sans)' }}>
+        style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: theme.textMuted, fontSize: '14px', lineHeight: 1, width: '24px', height: '24px', padding: 0, fontFamily: 'var(--wsp-font-sans)' }}>
         {opts.symbol}
       </button>
     </span>

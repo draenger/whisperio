@@ -2,7 +2,8 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener } from './dictation'
+import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, releaseDraft, sealOpenDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
@@ -190,7 +191,7 @@ if (!gotSingleInstanceLock) {
   })
 }
 
-async function reprocessRecording(id: string) {
+async function reprocessRecording(id: string, wavArg?: unknown) {
   const entry = getRecording(id)
   if (!entry) return null
   if (entry.provider === 'conversation') return transcribeStoredConversation(id)
@@ -214,9 +215,10 @@ async function reprocessRecording(id: string) {
     const context: DictationContext | null = entry.recordedProcessName
       ? { processName: entry.recordedProcessName, windowTitle: entry.recordedWindowTitle ?? '' }
       : null
-    // Only the stored WebM is available here: selfhosted (whisper.cpp) is
-    // skipped with a clear error, cloud providers proceed (audioFormat.ts).
-    const text = await transcribeAudio(audioBuffer, entry.filename, context)
+    // The window sends a WAV copy along when a local model is in the chain (audioFormat.ts).
+    const wavBuffer = coerceWavArg(wavArg)
+    const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
+    const text = await transcribeAudio(audioBuffer, entry.filename, context, wav)
     return updateRecording(id, { status: 'completed', transcription: text, error: undefined })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -411,6 +413,13 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
     process.platform === 'darwin' ? systemPreferences.askForMediaAccess('microphone') : true
   ))
+  ipcMain.handle('providers:checkKey', guard((_e, provider: unknown, key: unknown) => checkProviderKey(provider, key)))
+  ipcMain.handle('providers:openKeyPage', guard(async (_e, provider: unknown) => {
+    const url = keyPageUrl(provider)
+    if (url) await shell.openExternal(url)
+  }))
+  ipcMain.handle('hotkeys:status', guard(() => getHotkeyStatus()))
+  setHotkeyListener((st) => sendToAllWindows('hotkeys:changed', st))
   ipcMain.handle('settings:keyStorageAvailable', guard(() => isKeyStoreAvailable()))
 
   // Pause/resume hotkeys during shortcut recording in settings
@@ -563,7 +572,7 @@ app.whenReady().then(() => {
       return null
     }
   }))
-  ipcMain.handle('recordings:reprocess', guard((_e, id: string) => reprocessRecording(id)))
+  ipcMain.handle('recordings:reprocess', guard((_e, id: string, wav?: unknown) => reprocessRecording(id, wav)))
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)
   ))

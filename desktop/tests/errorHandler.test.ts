@@ -1,3 +1,4 @@
+import { friendlyError } from '../src/shared/errorText'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 
 const { mockClick, mockNotificationShow, mockNotificationIsSupported, mockGetAllWindows } = vi.hoisted(() => {
@@ -178,7 +179,7 @@ describe('errorHandler', () => {
       const last = errors[errors.length - 1]
       expect(last.category).toBe('API_KEY_MISSING')
       expect(last.provider).toBe('openai')
-      expect(last.message).toBe('Invalid API key. Check your settings.')
+      expect(last.message).toBe('OpenAI did not accept the API key. Check it in Settings, Providers.')
     })
 
     it('creates error with correct category for insufficient_quota', () => {
@@ -189,7 +190,7 @@ describe('errorHandler', () => {
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('QUOTA_EXCEEDED')
-      expect(last.message).toBe('API quota exceeded. Add more credits.')
+      expect(last.message).toBe('Your OpenAI account has no credit left.')
     })
 
     it('creates error with correct category for 429', () => {
@@ -234,7 +235,8 @@ describe('errorHandler', () => {
       failProvider(new Error(raw), 'openai')
       const last = getRecentErrors().at(-1)!
       expect(last.category).toBe('NETWORK_ERROR')
-      expect(last.message).toBe('Network error. Check your connection.')
+      expect(last.message).toBe(friendlyError(raw)) // what the history shows
+      expect(last.message).toContain('Could not reach the provider')
       expect(last.rawError).toBe(raw)
     })
 
@@ -257,7 +259,7 @@ describe('errorHandler', () => {
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('API_KEY_MISSING')
-      expect(last.message).toBe('Invalid API key. Check your settings.')
+      expect(last.message).toBe('OpenAI did not accept the API key. Check it in Settings, Providers.')
     })
 
     it('categorizes a bodiless 402 as QUOTA_EXCEEDED', () => {
@@ -297,7 +299,7 @@ describe('errorHandler', () => {
       failProvider(new Error('OpenAI API error 401: unauthorized'), 'openai')
       expect(mockNotificationShow).toHaveBeenCalledWith({
         title: 'Transcription Error',
-        body: 'Invalid API key. Check your settings.'
+        body: 'OpenAI did not accept the API key. Check it in Settings, Providers.'
       })
     })
 

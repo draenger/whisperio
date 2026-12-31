@@ -78,6 +78,12 @@ function isNetworkFailure(text: string): boolean {
   return NETWORK_ERROR_MARKERS.some((m) => text.includes(m))
 }
 
+/** The same words as in the history (friendlyError); the category text only when there is nothing better. */
+function explain(category: ErrorCategory, raw: string): string {
+  const friendly = friendlyError(raw)
+  return friendly !== raw ? friendly : getErrorMessage(category, raw)
+}
+
 function buildTranscriptionError(error: Error, provider: string): WhisperioError {
   const { statusCode, responseBody } = parseApiError(error)
 
@@ -102,7 +108,7 @@ function buildTranscriptionError(error: Error, provider: string): WhisperioError
   return {
     category,
     // A key that was never entered is not an "invalid" one: the original text names the provider.
-    message: missingKey ? error.message : getErrorMessage(category, friendlyError(error.message)),
+    message: missingKey ? error.message : explain(category, error.message),
     provider,
     timestamp: Date.now(),
     rawError: error.message

@@ -22,20 +22,19 @@ export function StatusHeader({
   dictationHotkey,
   providerChain,
   cleanupEnabled,
-  ready, noMicrophone,
-  onSetUp,
+  problem,
+  onFix,
   theme
 }: {
   dictationHotkey: string
   providerChain: string[]
   cleanupEnabled: boolean
-  /** False until one provider in the chain has what it needs to transcribe. */
-  ready: boolean
-  noMicrophone: boolean
-  onSetUp: () => void
+  /** What stands in the way of the next dictation; null = ready. */
+  problem: { label: string; detail: string } | null
+  onFix: () => void
   theme: Theme
 }): ReactElement {
-  const keys = (dictationHotkey || 'Ctrl+Shift+Space').split('+')
+  const keys = dictationHotkey.split('+')
   const chain = providerChain.length ? providerChain : ['openai']
 
   const Divider = (): ReactElement => (
@@ -51,24 +50,24 @@ export function StatusHeader({
       background: theme.bgSecondary,
       borderBottom: `1px solid ${theme.border}`,
       flexShrink: 0,
-      overflowX: 'auto'
+      overflow: 'hidden'
     }}>
       {/* STATUS */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
         <MicroLabel theme={theme}>Status</MicroLabel>
-        {ready ? (
+        {!problem ? (
           <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: theme.success, boxShadow: `0 0 6px ${theme.success}`, flexShrink: 0 }} />
             <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>Ready</span>
           </span>
         ) : (
           <button
-            onClick={onSetUp}
-            title={noMicrophone ? 'No microphone found. Open Audio.' : 'No provider can transcribe yet. Open Providers.'}
+            onClick={onFix}
+            title={problem.detail}
             style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', padding: 0, height: '24px', cursor: 'pointer' }}
           >
             <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: 'var(--wsp-warning)', flexShrink: 0 }} />
-            <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>{noMicrophone ? 'No microphone' : 'Needs setup'}</span>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>{problem.label}</span>
           </button>
         )}
       </div>
@@ -85,16 +84,15 @@ export function StatusHeader({
 
       <Divider />
 
-      {/* ENGINE CHAIN */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+      {/* ENGINE CHAIN — the one part that may shorten when the window is narrow */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
         <MicroLabel theme={theme}>Engine Chain</MicroLabel>
-        <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-          {chain.map((id, i) => (
-            <span key={id} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              {i > 0 && <span style={{ color: theme.textMuted, fontWeight: 400 }}>→</span>}
-              <span style={{ color: i === 0 ? theme.accent : theme.textSecondary }}>{providerName(id)}</span>
-            </span>
-          ))}
+        <span
+          title={chain.map(providerName).join(' → ')}
+          style={{ fontSize: '12px', fontWeight: 600, color: theme.textSecondary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          <span style={{ color: theme.accent }}>{providerName(chain[0])}</span>
+          {chain.slice(1).map((id) => ` → ${providerName(id)}`)}
         </span>
       </div>
 

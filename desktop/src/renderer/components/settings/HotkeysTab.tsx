@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { type Theme } from '../../theme'
-import { isSafeHotkey } from '../../../shared/hotkey'
+import { hotkeyProblem } from '../../../shared/hotkey'
 import { makeStyles } from './styles'
 import { Keycaps, SectionHeader } from './controls'
 
@@ -21,7 +21,8 @@ function HotkeyInput({
   onCancelRecording,
   onClear,
   theme,
-  first
+  first,
+  problem
 }: {
   label: string
   value: string
@@ -33,6 +34,8 @@ function HotkeyInput({
   onClear: () => void
   theme: Theme
   first?: boolean
+  /** Shown right under the label: refused keys, or a saved hotkey that does not work. */
+  problem?: string | null
 }): ReactElement {
   return (
     <div style={{
@@ -47,6 +50,7 @@ function HotkeyInput({
         {!value && !isRecording && placeholder && (
           <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>{placeholder}</div>
         )}
+        {problem && <div role="alert" style={{ fontSize: '12.5px', color: theme.danger, marginTop: '4px' }}>{problem}</div>}
       </div>
 
       {isRecording ? (
@@ -120,12 +124,24 @@ function HotkeyInput({
   )
 }
 
+const LABELS: Record<HotkeyField, string> = {
+  dictation: 'Dictation Hotkey', send: 'Dictate & Send Hotkey', command: 'Command Mode Hotkey', output: 'Output Recording Hotkey'
+}
+type HotkeyStatus = Awaited<ReturnType<Window['api']['settings']['hotkeyStatus']>>
+
+/** The saved hotkey belongs to another program. Null while the main process still works on an older value. */
+export function takenText(st: { wanted: string; active: string | null } | undefined, saved: string): string | null {
+  if (!st || st.wanted !== saved || st.active === saved) return null
+  return `${saved} is used by another program. ${st.active ? `${st.active} works instead.` : 'It does nothing here.'}`
+}
+
 export function HotkeysTab({
   dictationHotkey, setDictationHotkey,
   dictateAndSendHotkey, setDictateAndSendHotkey,
   commandHotkey, setCommandHotkey,
   hotkeyMode, setHotkeyMode,
   outputRecordingHotkey, setOutputRecordingHotkey,
+  status,
   s, theme
 }: {
   dictationHotkey: string
@@ -138,13 +154,28 @@ export function HotkeysTab({
   setHotkeyMode: (v: 'toggle' | 'hold') => void
   outputRecordingHotkey: string
   setOutputRecordingHotkey: (v: string) => void
+  /** What the main process could register; null until known. */
+  status: HotkeyStatus | null
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null)
   const [liveKeys, setLiveKeys] = useState('')
-  /** The last combination that would have blocked ordinary typing. */
+  /** Why the last combination was refused. */
   const [refused, setRefused] = useState('')
+  const saved: Record<HotkeyField, string> = {
+    dictation: dictationHotkey || 'Ctrl+Shift+Space', send: dictateAndSendHotkey, command: commandHotkey, output: outputRecordingHotkey
+  }
+  const others = (field: HotkeyField): Record<string, string> =>
+    Object.fromEntries((Object.keys(LABELS) as HotkeyField[]).filter((f) => f !== field).map((f) => [LABELS[f], saved[f]]))
+  const othersRef = useRef(others)
+  othersRef.current = others
+  const problemOf = (field: HotkeyField): string | null => {
+    if (recordingField === field) return refused || null
+    if (!saved[field]) return null
+    // Also catches what older versions accepted, such as a single letter.
+    return hotkeyProblem(saved[field], others(field)) ?? takenText(status?.[field], saved[field])
+  }
   // Global hotkeys are switched off while a new one is being recorded. Leaving
   // the tab in the middle must switch them back on, or dictation stays dead.
   const pausedRef = useRef(false)
@@ -184,7 +215,9 @@ export function HotkeysTab({
     if (!recordingField) return
 
     const modifierKeys = new Set(['Control', 'Alt', 'Shift', 'Meta'])
-    const pressed = new Set<string>()
+    /** Physical key -> name. Releasing Shift first changes e.key ("A" becomes "a"), but not e.code. */
+    const pressed = new Map<string, string>()
+    const held = (name: string): boolean => [...pressed.values()].includes(name)
     let bestCombo = ''
 
     function toAccelerator(key: string): string {
@@ -214,11 +247,11 @@ export function HotkeysTab({
 
     function buildCombo(): string {
       const parts: string[] = []
-      if (pressed.has('Control')) parts.push('Ctrl')
-      if (pressed.has('Alt')) parts.push('Alt')
-      if (pressed.has('Shift')) parts.push('Shift')
-      if (pressed.has('Meta')) parts.push('Meta')
-      for (const k of pressed) {
+      if (held('Control')) parts.push('Ctrl')
+      if (held('Alt')) parts.push('Alt')
+      if (held('Shift')) parts.push('Shift')
+      if (held('Meta')) parts.push('Meta')
+      for (const k of pressed.values()) {
         if (!modifierKeys.has(k)) parts.push(toAccelerator(k))
       }
       return parts.join('+')
@@ -233,7 +266,9 @@ export function HotkeysTab({
         return
       }
 
-      pressed.add(modifierKeys.has(e.key) ? e.key : e.key)
+      // The key's own letter or digit, not what Shift or AltGr turns it into.
+      const plain = e.key.length === 1 && !/^[a-z0-9]$/i.test(e.key) ? e.code.match(/^(?:Key|Digit)(.)$/)?.[1] : undefined
+      pressed.set(e.code || e.key, plain ?? e.key)
       bestCombo = buildCombo()
       setLiveKeys(bestCombo)
     }
@@ -242,22 +277,27 @@ export function HotkeysTab({
       e.preventDefault()
       e.stopPropagation()
 
-      pressed.delete(e.key)
+      pressed.delete(e.code || e.key)
 
       if (pressed.size === 0 && bestCombo) {
         // All keys released — finalize
-        if (isSafeHotkey(bestCombo)) stopRecording(bestCombo)
+        const problem = hotkeyProblem(bestCombo, othersRef.current(recordingField!))
+        if (!problem) stopRecording(bestCombo)
         else {
-          setRefused(bestCombo)
+          setRefused(problem)
           setLiveKeys('')
           bestCombo = ''
         }
       }
     }
 
+    // The window lost focus: the releases will never arrive.
+    const forget = (): void => { pressed.clear(); bestCombo = ''; setLiveKeys('') }
+    window.addEventListener('blur', forget)
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('keyup', handleKeyUp, true)
     return () => {
+      window.removeEventListener('blur', forget)
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
     }
@@ -269,7 +309,8 @@ export function HotkeysTab({
         <SectionHeader title="Keyboard Shortcuts" s={s} theme={theme} />
 
         <HotkeyInput
-          label="Dictation Hotkey"
+          label={LABELS.dictation}
+          problem={problemOf('dictation')}
           value={dictationHotkey}
           placeholder="Ctrl+Shift+Space (default)"
           isRecording={recordingField === 'dictation'}
@@ -295,9 +336,10 @@ export function HotkeysTab({
         </div>
 
         <HotkeyInput
-          label="Dictate & Send Hotkey"
+          label={LABELS.send}
+          problem={problemOf('send')}
           value={dictateAndSendHotkey}
-          placeholder=""
+          placeholder="Like dictation, then presses Enter"
           isRecording={recordingField === 'send'}
           liveKeys={recordingField === 'send' ? liveKeys : ''}
           onStartRecording={() => startRecording('send')}
@@ -307,7 +349,8 @@ export function HotkeysTab({
         />
 
         <HotkeyInput
-          label="Command Mode Hotkey"
+          label={LABELS.command}
+          problem={problemOf('command')}
           value={commandHotkey}
           placeholder="Speak an instruction, and the copied text is rewritten"
           isRecording={recordingField === 'command'}
@@ -319,9 +362,10 @@ export function HotkeysTab({
         />
 
         <HotkeyInput
-          label="Output Recording Hotkey"
+          label={LABELS.output}
+          problem={problemOf('output')}
           value={outputRecordingHotkey}
-          placeholder=""
+          placeholder="Records what the computer plays, such as a call, and pastes the text"
           isRecording={recordingField === 'output'}
           liveKeys={recordingField === 'output' ? liveKeys : ''}
           onStartRecording={() => startRecording('output')}
@@ -330,11 +374,6 @@ export function HotkeysTab({
           theme={theme}
         />
 
-        {refused && (
-          <div role="alert" style={{ marginTop: '12px', fontSize: '12.5px', color: theme.danger }}>
-            {refused} would stop working in every other program. Add Ctrl, Alt or {navigator.platform.startsWith('Mac') ? 'Cmd' : 'Win'}, or use a function key.
-          </div>
-        )}
         <span style={{ ...s.hint, marginTop: '16px', display: 'block' }}>
           Click Change to record a hotkey. Press and release keys to set. Escape or Cancel to abort.
         </span>

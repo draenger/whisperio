@@ -720,6 +720,18 @@ describe('hotkeyManager', () => {
 
   // --- pause / resume / re-register ---
 
+  it('reports which hotkey really works when the wanted one is taken', () => {
+    mockSettings = { dictationHotkey: 'Ctrl+Alt+D', dictateAndSendHotkey: 'Ctrl+Alt+S', outputRecordingHotkey: '', commandHotkey: '' }
+    mockRegister.mockReturnValueOnce(false).mockReturnValueOnce(true).mockReturnValueOnce(false)
+    const seen = vi.fn()
+    mod.setHotkeyListener(seen)
+    mod.registerHotkey()
+    const status = seen.mock.calls.at(-1)![0]
+    expect(status.dictation.wanted).toBe('Ctrl+Alt+D')
+    expect(status.dictation.active).toMatch(/^(?!Ctrl\+Alt).+/)
+    expect(status.send).toEqual({ wanted: 'Ctrl+Alt+S', active: null })
+  })
+
   it('pauseHotkeys unregisters all active hotkeys', () => {
     mockSettings.dictationHotkey = 'A'
     mockSettings.dictateAndSendHotkey = 'B'

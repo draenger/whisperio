@@ -14,6 +14,7 @@
 ### New
 - The first start opens the settings with three short steps, and the status says "Needs setup" until a
   provider can transcribe.
+- "Check key" asks the provider whether a key works, and a link opens the page where keys are made.
 - Settings and history work from the keyboard and with a screen reader. Animations stop when the system
   asks for reduced motion.
 
@@ -42,7 +43,13 @@
   when there is no microphone.
 - Failed recordings say what happened and what to do instead of a technical message, and name the right provider.
 - The key field opens by itself for a provider that has no key yet.
-- A single letter can no longer become a global hotkey; it would stop working in every other program.
+- A single letter, Ctrl+C and its like, or a hotkey already in use can no longer be chosen as a global hotkey. One
+  saved by an older version is pointed out.
+- When another program owns the hotkey, the status says "Check hotkey" and shows the one that works.
+- Recording a new hotkey no longer gets stuck when Shift is released first.
+- "Re-transcribe" works with a local model.
+- A notification and the history describe the same error in the same words.
+- The menu no longer moves when you open Recordings, and the status strip has no scroll bar.
 - Updates no longer says "You're up to date" before anything was checked.
 - Lists have their arrow again, the search box has one focus ring, the recordings header no longer wraps, and
   the title bar mascot rests after a while instead of keeping the processor busy.

@@ -146,6 +146,9 @@ export interface CleanupTemplate {
   prompt: string
 }
 
+/** Which hotkey the user wants and which one really works (null = none). */
+export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null }>
+
 export interface SettingsAPI {
   load: () => Promise<AppSettings>
   save: (settings: Partial<AppSettings>) => Promise<AppSettings>
@@ -155,6 +158,12 @@ export interface SettingsAPI {
   // Whether OS-backed secure storage is available for provider API keys (see
   // src/main/secure/keyStore.ts). Informational only — used to render an
   // honest hint next to key fields; never gates saving/loading.
+  hotkeyStatus: () => Promise<HotkeyStatus>
+  onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
+  /** Sends the key to its own provider once, to see whether it is accepted. */
+  checkKey: (provider: string, key: string) => Promise<{ ok: boolean; message: string }>
+  /** Opens the provider's page for making a key, in the browser. */
+  openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
   askMicrophoneAccess: () => Promise<boolean>
   keyStorageAvailable: () => Promise<boolean>
@@ -252,7 +261,8 @@ export interface RecordingsAPI {
   deleteAll: () => Promise<{ undeleted: number; plaintext?: boolean } | void>
   deleteByDate: (date: string) => Promise<void>
   getAudio: (id: string) => Promise<Buffer | null>
-  reprocess: (id: string) => Promise<RecordingEntry | null>
+  /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
+  reprocess: (id: string, wav?: ArrayBuffer | null) => Promise<RecordingEntry | null>
   // ROUGH-FIRST on-demand cleanup (v1.4 PR2). See transcribe.ts's
   // cleanupOnDemand() for the main-process implementation this invokes —
   // NOTE: the ipcMain.handle('recordings:cleanup', ...) registration lives in

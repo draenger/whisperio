@@ -173,7 +173,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
       settings: {
         load,
         save: vi.fn().mockResolvedValue({}),
-        keyStorageAvailable: vi.fn().mockResolvedValue(true),
+        keyStorageAvailable: vi.fn().mockResolvedValue(true), hotkeyStatus: vi.fn().mockResolvedValue(null), onHotkeysChanged: vi.fn(() => () => {}),
         pauseHotkeys: vi.fn(),
         resumeHotkeys: vi.fn(),
         onSetTab: vi.fn().mockReturnValue(() => {})
@@ -272,6 +272,76 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.getAllByText('K').length).toBeGreaterThan(0)
   })
 
+  it.each([['Control', 'Shift', 'A'], ['Shift', 'Control', 'A']])('records a hotkey whatever is released first (%s)', async (...order) => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    const code: Record<string, string> = { Control: 'ControlLeft', Shift: 'ShiftLeft', A: 'KeyA' }
+    for (const key of ['Control', 'Shift', 'A']) fireEvent.keyDown(window, { key, code: code[key] })
+    // Once Shift is up, the browser reports the same key as "a".
+    let shift = true
+    for (const key of order) {
+      if (key === 'Shift') shift = false
+      fireEvent.keyUp(window, { key: key === 'A' && !shift ? 'a' : key, code: code[key] })
+    }
+    expect(window.api.settings.resumeHotkeys).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses Ctrl+C and a hotkey that is already taken by another action', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test', commandHotkey: 'Ctrl+Alt+D' }) })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    const press = (...keys: string[]): void => {
+      for (const key of keys) fireEvent.keyDown(window, { key })
+      for (const key of keys) fireEvent.keyUp(window, { key })
+    }
+    press('Control', 'c')
+    expect(screen.getByRole('alert').textContent).toContain('copy or paste')
+    press('Control', 'Alt', 'd')
+    expect(screen.getByRole('alert').textContent).toContain('already the Command Mode Hotkey')
+    expect(window.api.settings.resumeHotkeys).not.toHaveBeenCalled()
+  })
+
+  it('does not say "Ready" when the hotkey belongs to another program, and shows the one that works', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test', dictationHotkey: 'Ctrl+Alt+D' }) })
+    const none = { wanted: '', active: null }
+    window.api.settings.hotkeyStatus = vi.fn().mockResolvedValue({ dictation: { wanted: 'Ctrl+Alt+D', active: 'Ctrl+Shift+Space' }, send: none, command: none, output: none })
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('Check hotkey'))
+    expect(screen.queryByText('Ready')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('Ctrl+Alt+D is used by another program. Ctrl+Shift+Space works instead.')
+  })
+
+  it('warns about a single letter saved by an older version', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test', dictationHotkey: 'A' }) })
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('Check hotkey'))
+    expect(screen.getByRole('alert').textContent).toContain('A would stop working')
+  })
+
+  it('checks a key only after a click, and forgets the answer when the key changes', async () => {
+    mockCoreApi()
+    const checkKey = vi.fn().mockResolvedValue({ ok: true, message: 'OpenAI accepts this key.' })
+    window.api.settings.checkKey = checkKey
+    Object.assign(window.api, { parakeet: { status: async () => ({ available: false }), onProgress: () => () => {}, onChanged: () => () => {} } })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    const field = screen.getByLabelText('OpenAI API Key')
+    expect(document.activeElement).toBe(field)
+    fireEvent.change(field, { target: { value: 'sk-new' } })
+    expect(checkKey).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Check key'))
+    expect(await screen.findByText('OpenAI accepts this key.')).toBeTruthy()
+    expect(checkKey.mock.calls).toEqual([['openai', 'sk-new']])
+    fireEvent.change(field, { target: { value: 'sk-other' } })
+    expect(screen.queryByText('OpenAI accepts this key.')).toBeNull()
+  })
+
   it('does not claim to be up to date before anything was checked', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))
@@ -323,7 +393,7 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
     // @ts-expect-error minimal test double — only what the Providers tab touches.
     window.api = {
       parakeet: { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) },
-      settings: { load, save, keyStorageAvailable: vi.fn().mockResolvedValue(true), pauseHotkeys: vi.fn(), resumeHotkeys: vi.fn(), onSetTab: vi.fn().mockReturnValue(() => {}) },
+      settings: { load, save, keyStorageAvailable: vi.fn().mockResolvedValue(true), hotkeyStatus: vi.fn().mockResolvedValue(null), onHotkeysChanged: vi.fn(() => () => {}), pauseHotkeys: vi.fn(), resumeHotkeys: vi.fn(), onSetTab: vi.fn().mockReturnValue(() => {}) },
       window: { getVersion: vi.fn().mockResolvedValue('1.5.0'), minimize: vi.fn(), maximize: vi.fn(), close: vi.fn() },
       updater: {
         getStatus: vi.fn().mockResolvedValue({ status: 'idle', currentVersion: '1.5.0' }),

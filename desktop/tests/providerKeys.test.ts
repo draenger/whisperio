@@ -1,0 +1,51 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const fetchNoRedirect = vi.hoisted(() => vi.fn())
+vi.mock('../src/main/llm/provider', () => ({ fetchNoRedirect }))
+import { checkProviderKey, keyPageUrl } from '../src/main/providerKeys'
+
+const answer = (status: number, body = ''): void => { fetchNoRedirect.mockResolvedValue(new Response(body, { status })) }
+
+describe('provider keys', () => {
+  beforeEach(() => { fetchNoRedirect.mockReset() })
+
+  it('sends the trimmed key only to its own provider', async () => {
+    answer(200)
+    expect((await checkProviderKey('groq', ' abc ')).ok).toBe(true)
+    expect(fetchNoRedirect).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchNoRedirect.mock.calls[0]
+    expect(new URL(url).hostname).toBe('api.groq.com')
+    expect(init.headers).toEqual({ Authorization: 'Bearer abc' })
+  })
+
+  it.each([['selfhosted', 'k'], ['__proto__', 'k'], ['constructor', 'k'], [null, 'k'], ['openai', ''], ['openai', 5]])('asks nobody for %s / "%s"', async (provider, key) => {
+    expect((await checkProviderKey(provider, key)).ok).toBe(false)
+    expect(fetchNoRedirect).not.toHaveBeenCalled()
+  })
+
+  it('tells a wrong key from a provider with a problem', async () => {
+    answer(401)
+    expect(await checkProviderKey('openai', 'k')).toEqual({ ok: false, message: 'OpenAI does not accept this key.' })
+    answer(503)
+    const down = await checkProviderKey('openai', 'k')
+    expect(down.ok).toBe(false)
+    expect(down.message).not.toContain('does not accept')
+  })
+
+  it('accepts a restricted ElevenLabs key', async () => {
+    answer(401, '{"detail":{"status":"missing_permissions"}}')
+    expect((await checkProviderKey('elevenlabs', 'k')).ok).toBe(true)
+    answer(401, '{"detail":{"status":"invalid_api_key"}}')
+    expect((await checkProviderKey('elevenlabs', 'k')).ok).toBe(false)
+  })
+
+  it('never repeats the key in an error', async () => {
+    fetchNoRedirect.mockRejectedValue(new TypeError('invalid header value: Bearer secret-key'))
+    expect((await checkProviderKey('openai', 'secret-key')).message).not.toContain('secret-key')
+  })
+
+  it('opens only the pages it knows', () => {
+    expect(keyPageUrl('openai')).toMatch(/^https:\/\/platform\.openai\.com\//)
+    for (const bad of ['https://example.com', '__proto__', undefined]) expect(keyPageUrl(bad)).toBeNull()
+  })
+})

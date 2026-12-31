@@ -572,6 +572,24 @@ async function handleCommandResult(spokenInstruction: string): Promise<void> {
   }
 }
 
+/** Which hotkey the user wants and which one really works (null = none). */
+export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null }>
+
+export function getHotkeyStatus(): HotkeyStatus {
+  const st = loadSettings()
+  return {
+    dictation: { wanted: st.dictationHotkey || HOTKEY_CANDIDATES[0], active: activeHotkey },
+    send: { wanted: st.dictateAndSendHotkey, active: activeSendHotkey },
+    command: { wanted: st.commandHotkey, active: activeCommandHotkey },
+    output: { wanted: st.outputRecordingHotkey, active: activeOutputHotkey }
+  }
+}
+
+let onHotkeysChanged: ((s: HotkeyStatus) => void) | null = null
+export function setHotkeyListener(listener: (s: HotkeyStatus) => void): void {
+  onHotkeysChanged = listener
+}
+
 export function registerHotkey(): void {
   // Clear any stale shortcuts from previous crashed instances
   globalShortcut.unregisterAll()
@@ -650,6 +668,7 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:stop', guardedStop)
   ipcMain.on('dictation:mic-live', guardedMicLive)
   ipcMain.handle('dictation:result', guard(handleResult))
+  onHotkeysChanged?.(getHotkeyStatus())
 }
 
 function registerFromCandidates(): void {

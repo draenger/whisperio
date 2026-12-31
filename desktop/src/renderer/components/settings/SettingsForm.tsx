@@ -15,7 +15,8 @@ import { RecentErrorsPanel } from './RecentErrorsPanel'
 import { GetStartedCard, GeneralTab } from './GeneralTab'
 import { ProvidersTab } from './ProvidersTab'
 import { type MediaDeviceOption, AudioTab } from './AudioTab'
-import { HotkeysTab } from './HotkeysTab'
+import { HotkeysTab, takenText } from './HotkeysTab'
+import { hotkeyProblem } from '../../../shared/hotkey'
 import { SyncTab } from './SyncTab'
 
 type TabId = 'general' | 'providers' | 'audio' | 'hotkeys' | 'sync' | 'recordings' | 'privacy' | 'usage' | 'updates'
@@ -82,6 +83,8 @@ interface ProviderKeySettings {
 type SettingsWithCleanup = Awaited<ReturnType<Window['api']['settings']['load']>> &
   Partial<CleanupSettings> &
   Partial<ProviderKeySettings>
+
+type HotkeyStatus = Awaited<ReturnType<Window['api']['settings']['hotkeyStatus']>>
 
 export function SettingsForm(): ReactElement {
   const { theme } = useTheme()
@@ -420,6 +423,20 @@ export function SettingsForm(): ReactElement {
     groq: groqApiKey, deepgram: deepgramApiKey, assemblyai: assemblyaiApiKey, mistral: mistralApiKey
   }
   const ready = isSetUp({ providerChain, credentials })
+  const [hotkeys, setHotkeys] = useState<HotkeyStatus | null>(null)
+  useEffect(() => {
+    window.api.settings.hotkeyStatus().then(setHotkeys).catch(() => {})
+    return window.api.settings.onHotkeysChanged(setHotkeys)
+  }, [])
+  const savedHotkey = dictationHotkey || 'Ctrl+Shift+Space'
+  const hotkeyTrouble = takenText(hotkeys?.dictation, savedHotkey) ?? hotkeyProblem(savedHotkey)
+  const problem: { label: string; detail: string; tab: TabId } | null = !ready
+    ? { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
+    : noMicrophone
+      ? { label: 'No microphone', detail: 'No microphone found. Open Audio.', tab: 'audio' }
+      : hotkeyTrouble
+        ? { label: 'Check hotkey', detail: `${hotkeyTrouble} Open Hotkeys.`, tab: 'hotkeys' }
+        : null
   const [canStoreKeys, setCanStoreKeys] = useState(true)
   useEffect(() => {
     window.api.settings.keyStorageAvailable().then(setCanStoreKeys).catch(() => {})
@@ -458,17 +475,15 @@ export function SettingsForm(): ReactElement {
 
       <UpdateBanner state={updater} theme={theme} />
 
-      {activeTab !== 'recordings' && (
-        <StatusHeader
-          dictationHotkey={dictationHotkey}
-          providerChain={providerChain}
-          cleanupEnabled={cleanupEnabled}
-          ready={ready && !noMicrophone}
-          noMicrophone={ready && noMicrophone}
-          onSetUp={() => setActiveTab(ready ? 'audio' : 'providers')}
-          theme={theme}
-        />
-      )}
+      {/* On every tab: without it the menu jumped under the cursor when Recordings opened. */}
+      <StatusHeader
+        dictationHotkey={hotkeys?.dictation.active ?? (dictationHotkey || 'Ctrl+Shift+Space')}
+        providerChain={providerChain}
+        cleanupEnabled={cleanupEnabled}
+        problem={problem}
+        onFix={() => problem && setActiveTab(problem.tab)}
+        theme={theme}
+      />
 
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {/* Sidebar nav */}
@@ -544,7 +559,7 @@ export function SettingsForm(): ReactElement {
               width: 6, height: 6, borderRadius: '50%',
               background: updater?.status === 'downloaded' || updater?.status === 'downloading' || updater?.status === 'checking'
                 ? theme.accent
-                : theme.success
+                : updater?.status === 'not-available' ? theme.success : theme.textMuted
             }} />
             {(updater?.currentVersion ?? appVersion) ? `v${updater?.currentVersion ?? appVersion}` : ''}
             {updater?.status === 'downloaded' && ' · update ready'}
@@ -667,6 +682,7 @@ export function SettingsForm(): ReactElement {
                       setSaveRecordings={setSaveRecordings}
                       inputDevices={inputDevices}
                       onShowDeviceNames={deviceNamesHidden ? showDeviceNames : undefined}
+                      noMicrophone={noMicrophone}
                       s={s}
                       theme={theme}
                     />
@@ -682,6 +698,7 @@ export function SettingsForm(): ReactElement {
                       setCommandHotkey={setCommandHotkey}
                       hotkeyMode={hotkeyMode}
                       setHotkeyMode={setHotkeyMode}
+                      status={hotkeys}
                       outputRecordingHotkey={outputRecordingHotkey}
                       setOutputRecordingHotkey={setOutputRecordingHotkey}
                       s={s}

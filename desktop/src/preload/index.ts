@@ -152,6 +152,9 @@ export interface CleanupTemplate {
   prompt: string
 }
 
+/** Which hotkey the user wants and which one really works (null = none). */
+export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null }>
+
 export interface SettingsAPI {
   load: () => Promise<AppSettings>
   save: (settings: Partial<AppSettings>) => Promise<AppSettings>
@@ -162,6 +165,12 @@ export interface SettingsAPI {
   // for provider API keys (see src/main/secure/keyStore.ts). Purely
   // informational — used to render an honest hint next to key fields; never
   // gates saving/loading, which always falls back to settings.json.
+  hotkeyStatus: () => Promise<HotkeyStatus>
+  onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
+  /** Sends the key to its own provider once, to see whether it is accepted. */
+  checkKey: (provider: string, key: string) => Promise<{ ok: boolean; message: string }>
+  /** Opens the provider's page for making a key, in the browser. */
+  openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
   askMicrophoneAccess: () => Promise<boolean>
   keyStorageAvailable: () => Promise<boolean>
@@ -259,7 +268,8 @@ export interface RecordingsAPI {
   deleteAll: () => Promise<{ undeleted: number; plaintext?: boolean } | void>
   deleteByDate: (date: string) => Promise<void>
   getAudio: (id: string) => Promise<Buffer | null>
-  reprocess: (id: string) => Promise<RecordingEntry | null>
+  /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
+  reprocess: (id: string, wav?: ArrayBuffer | null) => Promise<RecordingEntry | null>
   // ROUGH-FIRST on-demand cleanup (v1.4 PR2). See transcribe.ts's
   // cleanupOnDemand() for the main-process implementation this invokes —
   // NOTE: the ipcMain.handle('recordings:cleanup', ...) registration lives in
@@ -579,6 +589,10 @@ const settingsApi: SettingsAPI = {
   save: (settings) => ipcRenderer.invoke('settings:save', settings),
   pauseHotkeys: () => ipcRenderer.send('hotkeys:pause'),
   resumeHotkeys: () => ipcRenderer.send('hotkeys:resume'),
+  hotkeyStatus: () => ipcRenderer.invoke('hotkeys:status'),
+  onHotkeysChanged: (callback) => listen('hotkeys:changed', callback),
+  checkKey: (provider, key) => ipcRenderer.invoke('providers:checkKey', provider, key),
+  openKeyPage: (provider) => ipcRenderer.invoke('providers:openKeyPage', provider),
   askMicrophoneAccess: () => ipcRenderer.invoke('settings:askMicrophoneAccess'),
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),
   linuxKeyringWarning: () => ipcRenderer.invoke('settings:linuxKeyringWarning'),
@@ -615,7 +629,7 @@ const recordingsApi: RecordingsAPI = {
   deleteAll: () => ipcRenderer.invoke('recordings:deleteAll'),
   deleteByDate: (date) => ipcRenderer.invoke('recordings:deleteByDate', date),
   getAudio: (id) => ipcRenderer.invoke('recordings:getAudio', id),
-  reprocess: (id) => ipcRenderer.invoke('recordings:reprocess', id),
+  reprocess: (id, wav) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null),
   cleanup: (id, options) => ipcRenderer.invoke('recordings:cleanup', id, options),
   renameSpeaker: (id, speakerId, name) => ipcRenderer.invoke('recordings:renameSpeaker', id, speakerId, name),
   search: (query) => ipcRenderer.invoke('recordings:search', query)
