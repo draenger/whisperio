@@ -1,0 +1,140 @@
+import { useState, useEffect, type ReactElement } from 'react'
+import { type Theme, tint } from '../../theme'
+import { makeStyles } from './styles'
+import { ToggleRow, SectionHeader } from './controls'
+
+export interface MediaDeviceOption {
+  deviceId: string
+  label: string
+}
+
+export function AudioTab({
+  inputDeviceId, setInputDeviceId,
+  saveRecordings, setSaveRecordings,
+  silenceGate, setSilenceGate,
+  silenceGateThresholdDbfs, setSilenceGateThresholdDbfs,
+  trimSilence, setTrimSilence,
+  inputDevices, onShowDeviceNames,
+  s, theme
+}: {
+  inputDeviceId: string
+  setInputDeviceId: (v: string) => void
+  saveRecordings: boolean
+  setSaveRecordings: (v: boolean) => void
+  silenceGate: boolean
+  setSilenceGate: (v: boolean) => void
+  silenceGateThresholdDbfs: number
+  setSilenceGateThresholdDbfs: (v: number) => void
+  trimSilence: boolean
+  setTrimSilence: (v: boolean) => void
+  inputDevices: MediaDeviceOption[]
+  /** Set only when the system hides the names until access is granted. */
+  onShowDeviceNames?: () => void
+  s: ReturnType<typeof makeStyles>
+  theme: Theme
+}): ReactElement {
+  const [recordingCount, setRecordingCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    window.api.recordings.list().then((list) => setRecordingCount(list.length))
+  }, [])
+
+  return (
+    <>
+      <div style={s.card}>
+        <SectionHeader title="Input Device (Microphone)" s={s} theme={theme} />
+        <select
+          aria-label="Input device"
+          value={inputDeviceId}
+          onChange={(e) => setInputDeviceId(e.target.value)}
+          style={s.select}
+        >
+          <option value="">System Default</option>
+          {inputDevices.map((d) => (
+            <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
+          ))}
+        </select>
+        {onShowDeviceNames && (
+          <button type="button" onClick={onShowDeviceNames} style={{ ...s.button, marginTop: 8 }}>
+            Allow microphone access to see device names
+          </button>
+        )}
+      </div>
+
+      <div style={s.card}>
+        <SectionHeader title="Recording" s={s} theme={theme} />
+        <ToggleRow
+          label="Save recordings to disk"
+          description="Keep audio files for playback and reprocessing"
+          checked={saveRecordings}
+          onChange={setSaveRecordings}
+          theme={theme}
+        />
+        <ToggleRow
+          label="Skip silent recordings (don't send audio with no speech)"
+          description="Saves cost and avoids made-up text on silent audio. Acts only when 'Save recordings to disk' is on, so a skipped clip is never lost."
+          checked={silenceGate}
+          onChange={setSilenceGate}
+          theme={theme}
+        />
+        {silenceGate && (
+          <div style={{ padding: '4px 0 8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <input
+                type="range"
+                min={-70}
+                max={-30}
+                step={1}
+                value={silenceGateThresholdDbfs}
+                onChange={(e) => setSilenceGateThresholdDbfs(Math.min(-30, Math.max(-70, Number(e.target.value))))}
+                aria-label="Silence gate threshold (dBFS)"
+                style={{ flex: 1 }}
+              />
+              <span style={{ fontSize: '12px', color: theme.textMuted, minWidth: '64px', textAlign: 'right' }}>
+                {silenceGateThresholdDbfs} dBFS
+              </span>
+            </div>
+            <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>
+              Lower = more sensitive to quiet speech
+            </div>
+          </div>
+        )}
+        <ToggleRow
+          label="Trim long silence at start/end before sending"
+          description="When 1 s or more of silence is cut, sends the shorter audio as 16 kHz WAV, but only when that file is smaller than the original and within the provider size limit (otherwise the original is sent). The saved recording stays untouched"
+          checked={trimSilence}
+          onChange={setTrimSilence}
+          theme={theme}
+        />
+        {recordingCount !== null && recordingCount > 0 && (
+          <button
+            onClick={() => window.api.recordings.openWindow()}
+            style={{
+              background: 'transparent',
+              border: `1px solid ${theme.border}`,
+              borderRadius: '8px',
+              padding: '8px 14px',
+              fontSize: '13px',
+              color: theme.accent,
+              cursor: 'pointer',
+              fontFamily: 'var(--wsp-font-sans)',
+              fontWeight: 500,
+              marginTop: '4px',
+              transition: 'border-color 0.2s, background 0.2s'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.borderColor = theme.accent
+              e.currentTarget.style.background = tint(theme.accent, 8)
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.borderColor = theme.border
+              e.currentTarget.style.background = 'transparent'
+            }}
+          >
+            {recordingCount} recording{recordingCount !== 1 ? 's' : ''} saved — View all
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
