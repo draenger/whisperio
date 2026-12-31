@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { type Theme } from '../../theme'
-import { hotkeyProblem } from '../../../shared/hotkey'
+import { blocksTyping, hotkeyProblem } from '../../../shared/hotkey'
 import { makeStyles } from './styles'
 import { Keycaps, SectionHeader } from './controls'
 
@@ -129,10 +129,13 @@ const LABELS: Record<HotkeyField, string> = {
 }
 type HotkeyStatus = Awaited<ReturnType<Window['api']['settings']['hotkeyStatus']>>
 
-/** The saved hotkey belongs to another program. Null while the main process still works on an older value. */
-export function takenText(st: { wanted: string; active: string | null } | undefined, saved: string): string | null {
-  if (!st || st.wanted !== saved || st.active === saved) return null
-  return `${saved} is used by another program. ${st.active ? `${st.active} works instead.` : 'It does nothing here.'}`
+/** What is wrong with a saved hotkey, or null. `others` are the other hotkeys, by label. */
+export function hotkeyTrouble(st: { wanted: string; active: string | null } | undefined, saved: string, others?: Record<string, string>): string | null {
+  // Null while the main process still works on an older value.
+  const instead = st?.wanted === saved && st.active && st.active !== saved ? `${st.active} works instead.` : null
+  if (blocksTyping(saved)) return `${saved} is switched off, because it could not be typed in any other program. ${instead ?? 'Choose another one.'}`
+  if (st?.wanted === saved && st.active !== saved) return `${saved} is used by another program. ${instead ?? 'It does nothing here.'}`
+  return hotkeyProblem(saved, others)
 }
 
 export function HotkeysTab({
@@ -173,8 +176,7 @@ export function HotkeysTab({
   const problemOf = (field: HotkeyField): string | null => {
     if (recordingField === field) return refused || null
     if (!saved[field]) return null
-    // Also catches what older versions accepted, such as a single letter.
-    return hotkeyProblem(saved[field], others(field)) ?? takenText(status?.[field], saved[field])
+    return hotkeyTrouble(status?.[field], saved[field], others(field))
   }
   // Global hotkeys are switched off while a new one is being recorded. Leaving
   // the tab in the middle must switch them back on, or dictation stays dead.

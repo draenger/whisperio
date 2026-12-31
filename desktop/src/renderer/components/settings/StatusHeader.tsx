@@ -98,7 +98,7 @@ export function StatusHeader({
 
       <div style={{ flex: 1 }} />
 
-      {/* AI cleanup chip — only when the AI Cleanup panel's toggle is on */}
+      {/* AI cleanup chip — only when every dictation really is cleaned up */}
       {cleanupEnabled && (
         <span style={{
           display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0,

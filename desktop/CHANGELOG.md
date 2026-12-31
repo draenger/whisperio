@@ -9,7 +9,7 @@
 - The app no longer asks a Google server for spelling dictionaries, and neither does its updater.
 - With "Match tone to the app" on, the history also kept the title of the window you dictated into, although the
   settings promised that only the program's name is read. Titles are no longer kept. **The ones already in your history
-  are deleted for good at the first start of this version**; nothing used them. Recordings and texts stay.
+  and in its backup files are deleted for good at the first start of this version**; nothing used them. Recordings and texts stay.
 - The windows no longer contact Google for fonts; the same fonts now come with the app.
 - The packaged app can no longer be started as a plain Node.js runtime or with a debugger attached.
 - Updated build tools with known vulnerabilities.
@@ -17,6 +17,7 @@
 ### New
 - The first start opens the settings with three short steps, and the status says "Needs setup" until a
   provider can transcribe.
+- After the first key the settings offer a field to try a dictation in.
 - "Check key" asks the provider whether a key works, and a link opens the page where keys are made.
 - Settings and history work from the keyboard and with a screen reader. Animations stop when the system
   asks for reduced motion.
@@ -33,6 +34,8 @@
 - The microphone is never on without a sign: one part of the app opens it, the recording bar is on screen on
   every display while it is open, and the bar has a Stop button. Before, the command hotkey during a dictation
   (or the other way round) and a double click on "New Conversation" could leave it on unseen.
+- The microphone opens only after the recording bar with its Stop button is on screen. If the bar does not appear
+  within a second, nothing is recorded and the app says so.
 - Recordings are written to disk while you speak. Closing a window, quitting or a crash no longer loses them:
   they are in the history after the next start, ready to transcribe again. This also covers a provider that
   never answers. With "Save recordings to disk" off, dictations are still never written to disk.
@@ -49,12 +52,15 @@
   when there is no microphone.
 - Failed recordings say what happened and what to do instead of a technical message, and name the right provider.
 - The key field opens by itself for a provider that has no key yet.
+- A single letter saved as a hotkey by an older version is switched off, because it could not be typed anywhere else.
 - A single letter, Ctrl+C, Ctrl+W and their like, Ctrl+Alt with a key that types letters such as ą, or a hotkey already in use can no longer be chosen as a global hotkey. One
   saved by an older version is pointed out.
 - When another program owns the hotkey, the status says "Check hotkey" and shows the one that works.
 - Recording a new hotkey no longer gets stuck when Shift is released first.
 - "Re-transcribe" works with a local model and gives it up to 15 minutes. It shows that it is working, and a failure no
   longer hides the text you already had.
+- The sound wave of a recording was made up; a plain progress line replaces it. A missing audio file is named as such.
+- Failed recordings show their whole message in the list, and "AI cleanup" is only lit when every dictation is cleaned up.
 - When nothing was recognised, the app says so. An account without credit is no longer reported as "too many requests".
 - Switches can be told apart in the high contrast mode of the system.
 - A notification and the history describe the same error in the same words.

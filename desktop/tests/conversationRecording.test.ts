@@ -30,6 +30,11 @@ describe('transcribeStoredConversation', () => {
     expect(store.updateRecording).not.toHaveBeenCalled()
   })
 
+  it('says that the audio file is gone', async () => {
+    store.getRecordingAudio.mockReturnValue(null)
+    expect(await transcribeStoredConversation('c1')).toEqual({ status: 'failed', error: expect.stringContaining('audio file') })
+  })
+
   it('does nothing for a recording that was deleted', async () => {
     store.getRecording.mockReturnValue(null)
     expect(await transcribeStoredConversation('c1')).toBeNull()

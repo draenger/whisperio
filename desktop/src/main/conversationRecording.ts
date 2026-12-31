@@ -2,6 +2,8 @@ import { transcriptText } from './dictation/conversation'
 import { getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
 import { transcribeConversation } from './transcribe'
 
+export const AUDIO_GONE_MESSAGE = 'The audio file of this recording is not on this computer any more, so it cannot be transcribed again.'
+
 /**
  * Transcribe a conversation that is already in the history. The audio is stored first and transcribed
  * second, so a provider that never answers cannot take the recording with it.
@@ -11,7 +13,7 @@ export async function transcribeStoredConversation(id: string): Promise<Recordin
   if (!entry) return null
   try {
     const audio = getRecordingAudio(id)
-    if (!audio) return null
+    if (!audio) throw new Error(AUDIO_GONE_MESSAGE)
     const { segments, text } = await transcribeConversation(audio, entry.filename)
     return await updateRecording(id, {
       status: 'completed',

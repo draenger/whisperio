@@ -30,6 +30,28 @@ export function GetStartedCard({ hotkey, hold, onOpenProviders, s, theme }: {
   )
 }
 
+/** Right after the first provider was set up: a field to try the hotkey in. */
+export function TryItCard({ hotkey, hold, onDone, s, theme }: {
+  hotkey: string
+  hold: boolean
+  onDone: () => void
+  s: ReturnType<typeof makeStyles>
+  theme: Theme
+}): ReactElement {
+  return (
+    <div style={{ ...s.card, borderColor: tint(theme.accent, 33) }} role="status">
+      <SectionHeader title="Try it now" s={s} theme={theme} />
+      <div style={{ fontSize: '13px', lineHeight: 1.6, color: theme.textSecondary }}>
+        Click in the field, {hold ? 'hold' : 'press'}{' '}
+        <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
+        {hold ? ', say a sentence, and let go.' : ', say a sentence, and press it again.'}
+      </div>
+      <textarea aria-label="Your first dictation" rows={2} style={s.textarea} />
+      <button onClick={onDone} style={{ ...s.button, alignSelf: 'flex-start' }}>Done</button>
+    </div>
+  )
+}
+
 /* ─── Tab: General ─── */
 
 /* Theme mode picker (Segmented, per docs/design/wz-parts.jsx). Module-level

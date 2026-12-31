@@ -1,3 +1,4 @@
+import { blocksTyping } from '../../shared/hotkey'
 import { isHoldEffective } from './overlayHint'
 import { globalShortcut, ipcMain, clipboard } from 'electron'
 import {
@@ -5,7 +6,9 @@ import {
   hideOverlay,
   ensureOverlayReady,
   broadcastToOverlays,
-  sendToPrimaryOverlay
+  sendToPrimaryOverlay,
+  isRecorder,
+  replaceRecorder
 } from './overlayWindow'
 import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
 import { loadSettings } from '../settingsManager'
@@ -147,6 +150,39 @@ export function getConversationState(): ConversationState {
   return { active: isConversation(), startedAt: isConversation() ? capture!.startedAt : null }
 }
 
+/**
+ * A session whose microphone is still closed: it opens when the recording window reports that the bar
+ * with Stop is on screen (guardedBarShown), and not at all when that report does not come in time.
+ */
+let opening: { sessionId: number; kind: CaptureKind; timer: ReturnType<typeof setTimeout> } | null = null
+const BAR_TIMEOUT_MS = 1000
+let barMissed = 0
+let micLive = false
+let overlayInfo: Record<string, unknown> | null = null
+
+function stopOpening(): void {
+  if (opening) clearTimeout(opening.timer)
+  opening = null
+}
+
+function barDidNotShow(): void {
+  console.error('[Whisperio] The recording bar did not show up in time. The microphone stays closed.')
+  endWithoutRecording()
+  notifyInfo('Recording did not start', 'The recording bar could not be shown, so the microphone stayed off. Try again.')
+  if (++barMissed < 2) return
+  barMissed = 0
+  replaceRecorder()
+}
+
+/** The microphone never opened, so there is nothing to keep or to transcribe. */
+function endWithoutRecording(): void {
+  invalidateSession()
+  unregisterEscape()
+  setState('idle')
+  hideOverlay()
+  restoreTargetWindow()
+}
+
 /** How long the "Pasted" confirmation stays on screen. */
 const PASTED_MS = 1200
 let pastedTimer: ReturnType<typeof setTimeout> | null = null
@@ -174,13 +210,17 @@ function setState(newState: DictationState): void {
   const wasConversation = isConversation()
   const abandoned = isCapturing(state) && !isCapturing(newState) && newState !== 'transcribing'
   state = newState
+  if (!isCapturing(newState)) stopOpening()
   if (newState !== 'idle') clearPasted()
   broadcastToOverlays('dictation:state-changed', newState)
   if (abandoned) {
     sendToPrimaryOverlay('dictation:cancel')
     if (capture) dropDraft(capture.sessionId)
   }
-  if (newState === 'idle') capture = null
+  if (newState === 'idle') {
+    capture = null
+    overlayInfo = null
+  }
   if (wasConversation !== isConversation()) onConversationChange?.(getConversationState())
 
   // Start/clear watchdog for transcribing state
@@ -212,18 +252,17 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
   }
   activeSessionIsCommand = kind === 'command'
   setState(kind === 'command' ? 'command' : 'recording')
-  showOverlay()
-  // Only the primary overlay records audio; all overlays show visual state
-  if (kind === 'conversation') sendToPrimaryOverlay('dictation:activate-conversation', sessionId)
-  else if (kind === 'output') sendToPrimaryOverlay('dictation:activate-output', sessionId)
-  else sendToPrimaryOverlay('dictation:activate', sessionId)
-  broadcastToOverlays('dictation:overlay-info', {
+  overlayInfo = {
+    sessionId,
     sourceName: kind === 'output' ? 'System Audio' : kind === 'conversation' ? 'Conversation' : 'System Default',
     stopHotkey: stopHotkey || 'hotkey',
     hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform),
-    recordingType: kind === 'output' ? ('output' as const) : ('input' as const),
+    recordingType: kind === 'output' ? 'output' : 'input',
     conversation: kind === 'conversation'
-  })
+  }
+  opening = { sessionId, kind, timer: setTimeout(barDidNotShow, BAR_TIMEOUT_MS) }
+  showOverlay()
+  broadcastToOverlays('dictation:overlay-info', overlayInfo)
   // Escape cancels a dictation. A conversation can last an hour while the user works
   // in other programs, so there Escape must keep its usual meaning.
   if (kind !== 'conversation' && !globalShortcut.isRegistered('Escape')) {
@@ -235,6 +274,7 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
 /** Stop recording and hand the audio on. */
 function stopCapture(): void {
   if (!isCapturing(state)) return
+  if (opening) return endWithoutRecording()
   cancelHoldWatch()
   unregisterEscape()
   setState('transcribing')
@@ -321,10 +361,8 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
         cancel()
         return
       }
-      unregisterEscape()
       holdReleasedAt = Date.now()
-      setState('transcribing')
-      sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
+      stopCapture()
     },
     {
       // Hold detection judged unreliable (macOS): keep recording, next press stops
@@ -332,12 +370,8 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
       onFallback: () => {
         if (state !== 'recording' || sessionId !== currentSessionId) return
         holdDegraded = true
-        broadcastToOverlays('dictation:overlay-info', {
-          sourceName: 'System Default',
-          stopHotkey: activeHotkey || 'hotkey',
-          hold: false,
-          recordingType: 'input' as const
-        })
+        overlayInfo = { ...overlayInfo, hold: false }
+        broadcastToOverlays('dictation:overlay-info', overlayInfo)
       }
     }
   )
@@ -420,9 +454,29 @@ const guardedCancel = guardOn(cancel)
 const guardedStop = guardOn(stopRecording)
 /** The overlay reports when its stream opens and closes. Every display shows it. */
 const guardedMicLive = guardOn((_event, live: unknown) => {
+  micLive = live === true
   broadcastToOverlays('dictation:mic-live', live === true)
   // Must not happen; if it ever does, nobody can see that microphone, so close it.
   if (live === true && !isCapturing(state)) sendToPrimaryOverlay('dictation:cancel')
+})
+
+/** A bar page has just loaded, maybe in the middle of a session: tell it what is going on. */
+const guardedOverlayReady = guardOn((event) => {
+  if (state === 'idle') return
+  event.sender.send('dictation:state-changed', state)
+  if (overlayInfo) event.sender.send('dictation:overlay-info', overlayInfo)
+  event.sender.send('dictation:mic-live', micLive)
+})
+/** The bar with its Stop button has been painted: now the microphone may open. */
+const guardedBarShown = guardOn((event, sessionId: unknown) => {
+  if (!opening || opening.sessionId !== sessionId || !isRecorder(event.sender)) return
+  const { kind } = opening
+  stopOpening()
+  barMissed = 0
+  // Only the primary overlay records audio; all overlays show visual state
+  if (kind === 'conversation') sendToPrimaryOverlay('dictation:activate-conversation', sessionId)
+  else if (kind === 'output') sendToPrimaryOverlay('dictation:activate-output', sessionId)
+  else sendToPrimaryOverlay('dictation:activate', sessionId)
 })
 
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---
@@ -591,11 +645,28 @@ export function setHotkeyListener(listener: (s: HotkeyStatus) => void): void {
   onHotkeysChanged = listener
 }
 
+let toldAboutTypingKeys = false
+/** Older versions let a single letter become a hotkey, and nobody could type it anywhere. It stays off until changed. */
+function withoutTypingKeys(settings: ReturnType<typeof loadSettings>): ReturnType<typeof loadSettings> {
+  const safe = { ...settings }
+  const off: string[] = []
+  for (const field of ['dictationHotkey', 'dictateAndSendHotkey', 'outputRecordingHotkey', 'commandHotkey'] as const) {
+    if (!safe[field] || !blocksTyping(safe[field])) continue
+    off.push(safe[field])
+    safe[field] = ''
+  }
+  if (off.length > 0 && !toldAboutTypingKeys) {
+    toldAboutTypingKeys = true
+    notifyError('Hotkey switched off', `${off.join(' and ')} could not be typed in any other program, so Whisperio does not use it. Click to choose another hotkey.`, 'hotkeys')
+  }
+  return safe
+}
+
 export function registerHotkey(): void {
   // Clear any stale shortcuts from previous crashed instances
   globalShortcut.unregisterAll()
 
-  const settings = loadSettings()
+  const settings = withoutTypingKeys(loadSettings())
 
   // Register main dictation hotkey
   if (settings.dictationHotkey) {
@@ -668,6 +739,8 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:cancel', guardedCancel)
   ipcMain.on('dictation:stop', guardedStop)
   ipcMain.on('dictation:mic-live', guardedMicLive)
+  ipcMain.on('dictation:overlay-ready', guardedOverlayReady)
+  ipcMain.on('dictation:bar-shown', guardedBarShown)
   ipcMain.handle('dictation:result', guard(handleResult))
   onHotkeysChanged?.(getHotkeyStatus())
 }
@@ -715,6 +788,8 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:cancel', guardedCancel)
   ipcMain.removeListener('dictation:stop', guardedStop)
   ipcMain.removeListener('dictation:mic-live', guardedMicLive)
+  ipcMain.removeListener('dictation:overlay-ready', guardedOverlayReady)
+  ipcMain.removeListener('dictation:bar-shown', guardedBarShown)
   ipcMain.removeHandler('dictation:result')
 }
 

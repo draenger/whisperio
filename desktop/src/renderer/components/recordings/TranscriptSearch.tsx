@@ -164,7 +164,10 @@ function makeStyles(theme: Theme): Record<string, CSSProperties> {
       cursor: 'pointer',
       fontSize: '16px',
       lineHeight: 1,
-      padding: '0 2px'
+      width: '24px',
+      height: '24px',
+      flexShrink: 0,
+      padding: 0
     }
   }
 }

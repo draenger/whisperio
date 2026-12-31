@@ -380,6 +380,38 @@ describe('window titles', () => {
   })
 })
 
+describe('window titles in the backups of the index', () => {
+  const NAMES = ['index.filtered-1700000000000.json', 'index.corrupt-1700000000000.json', 'index.json.corrupt-1700000000000']
+  const text = JSON.stringify({ recordings: [{ id: 'x', transcription: 'keep me', recordedWindowTitle: 'Private "subject"', status: 'completed' }] })
+
+  it.each([['whole', text], ['cut off in the title', text.slice(0, text.indexOf('subject') + 3)]])('are removed too, and the rest stays (%s)', async (_n, content) => {
+    const recordings = store.getRecordingsDir()
+    for (const n of NAMES) writeFileSync(join(recordings, n), content)
+    expect(await store.forgetWindowTitles()).toBe(3)
+    for (const n of NAMES) {
+      const left = readFileSync(join(recordings, n), 'utf8')
+      expect(left).not.toContain('Private')
+      expect(left).toContain('keep me')
+    }
+    expect(readdirSync(recordings).filter((f) => f.endsWith('.tmp'))).toEqual([])
+    expect(await store.forgetWindowTitles()).toBe(0)
+  })
+
+  it('are removed from sealed backups, which stay sealed and readable', async () => {
+    const recordings = store.getRecordingsDir()
+    writeFileSync(join(recordings, NAMES[0]), text)
+    encrypt = true
+    await store.setHistoryEncryption(true)
+    const sealed = readdirSync(recordings).find((f) => f.includes('.sealed'))!
+    const before = readFileSync(join(recordings, sealed), 'utf8')
+    expect(await store.forgetWindowTitles()).toBe(1)
+    const after = readFileSync(join(recordings, sealed), 'utf8')
+    expect(after).not.toBe(before)
+    expect(after).not.toContain('keep me')
+    expect(await store.forgetWindowTitles()).toBe(0) // opened again: it is readable and has no title
+  })
+})
+
 describe('entries left "pending" by the last run', () => {
   it('become failed, so they can be transcribed again; others stay as they are', async () => {
     const stuck = await store.saveRecording(piece(0), { duration: 1, provider: 'openai' })

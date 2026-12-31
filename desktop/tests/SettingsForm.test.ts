@@ -320,7 +320,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test', dictationHotkey: 'A' }) })
     render(createElement(SettingsForm))
     fireEvent.click(await screen.findByText('Check hotkey'))
-    expect(screen.getByRole('alert').textContent).toContain('A would stop working')
+    expect(screen.getByRole('alert').textContent).toContain('A is switched off')
   })
 
   it('checks a key only after a click, and forgets the answer when the key changes', async () => {
@@ -380,11 +380,37 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(card.textContent).toContain('CtrlAltD'))
   })
 
-  it.each([['without a provider', {}, 0], ['with one', { openaiApiKey: 'sk-test' }, 1]])('"AI cleanup" in the status strip %s', async (_n, keys, shown) => {
-    mockCoreApi({ load: vi.fn().mockResolvedValue({ cleanupEnabled: true, ...keys }) })
+  it.each<[string, Record<string, unknown>, number]>([
+    ['without a provider', { cleanupAuto: true, cleanupMode: 'full' }, 0],
+    ['when it only works on request', { openaiApiKey: 'sk-test', cleanupEnabled: true, cleanupMode: 'full' }, 0],
+    ['when its mode is off', { openaiApiKey: 'sk-test', cleanupAuto: true, cleanupMode: 'off' }, 0],
+    ['without an AI provider', { groqApiKey: 'gsk', providerChain: ['groq'], cleanupAuto: true, cleanupMode: 'full' }, 0],
+    ['when every dictation is cleaned up', { openaiApiKey: 'sk-test', cleanupAuto: true, cleanupMode: 'full' }, 1]
+  ])('"AI cleanup" in the status strip %s', async (_n, settings, shown) => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue(settings) })
     render(createElement(SettingsForm))
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
     expect(screen.queryAllByText('AI cleanup')).toHaveLength(shown)
+  })
+
+  it('invites to a first try after the first key, not on every start', async () => {
+    mockCoreApi()
+    Object.assign(window.api, { parakeet: { status: async () => ({ available: false }), onProgress: () => () => {}, onChanged: () => () => {} } })
+    const { unmount } = render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    expect(screen.queryByText('Try it now')).toBeNull()
+    const field = screen.getByLabelText('OpenAI API Key')
+    fireEvent.change(field, { target: { value: 'sk-new' } })
+    expect(await screen.findByText('Try it now')).toBeTruthy()
+    expect(screen.getByLabelText('Your first dictation').tagName).toBe('TEXTAREA')
+    fireEvent.click(screen.getByText('Done'))
+    expect(screen.queryByText('Try it now')).toBeNull()
+    unmount()
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test' }) })
+    render(createElement(SettingsForm))
+    await screen.findByText('Ready')
+    expect(screen.queryByText('Try it now')).toBeNull()
   })
 
   it('does not claim to be up to date before anything was checked', async () => {

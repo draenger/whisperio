@@ -69,8 +69,18 @@ vi.mock('../src/main/dictation/overlayWindow', () => ({
   hideOverlay: (...args: unknown[]) => mockHideOverlay(...args),
   getOverlayWindow: (...args: unknown[]) => mockGetOverlayWindow(...args),
   ensureOverlayReady: (...args: unknown[]) => mockEnsureOverlayReady(...args),
-  broadcastToOverlays: (...args: unknown[]) => mockBroadcastToOverlays(...args),
-  sendToPrimaryOverlay: (...args: unknown[]) => mockSendToPrimaryOverlay(...args)
+  broadcastToOverlays: (...args: unknown[]) => {
+    mockBroadcastToOverlays(...args)
+    // This bar is on screen at once (tests/micInvariant.test.ts has the slow ones).
+    const info = args[1] as { sessionId?: number } | null
+    if (args[0] === 'dictation:overlay-info' && info?.sessionId !== undefined) {
+      const shown = mockIpcOn.mock.calls.findLast((c) => c[0] === 'dictation:bar-shown')?.[1] as (e: unknown, id: number) => void
+      shown?.(OWN_FRAME, info.sessionId)
+    }
+  },
+  sendToPrimaryOverlay: (...args: unknown[]) => mockSendToPrimaryOverlay(...args),
+  isRecorder: () => true,
+  replaceRecorder: vi.fn()
 }))
 
 // --- AutoPaste mocks ---
@@ -111,7 +121,8 @@ vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true,
 const mockHandleCommandError = vi.fn()
 const mockNotifyInfo = vi.fn()
 
-vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(),
+const mockNotifyError = vi.fn()
+vi.mock('../src/main/errorHandler', () => ({ notifyError: (...args: unknown[]) => mockNotifyError(...args),
   notifyInfo: (...args: unknown[]) => mockNotifyInfo(...args),
   handleCommandError: (...args: unknown[]) => mockHandleCommandError(...args)
 }))
@@ -364,7 +375,7 @@ describe('hotkeyManager', () => {
   })
 
   it('falls back to candidates when custom dictation hotkey throws', () => {
-    mockSettings.dictationHotkey = 'Throws'
+    mockSettings.dictationHotkey = 'Ctrl+Throws'
     mockRegister.mockImplementationOnce(() => {
       throw new Error('invalid accelerator')
     })
@@ -372,7 +383,7 @@ describe('hotkeyManager', () => {
     mod.registerHotkey()
 
     // custom threw, then candidate registered
-    expect(mockRegister.mock.calls[0][0]).toBe('Throws')
+    expect(mockRegister.mock.calls[0][0]).toBe('Ctrl+Throws')
     expect(mod.getActiveHotkey()).toBe('Ctrl+Shift+Space')
   })
 
@@ -744,32 +755,45 @@ describe('hotkeyManager', () => {
     expect(status.send).toEqual({ wanted: 'Ctrl+Alt+S', active: null })
   })
 
+  it('a single letter saved by an older version is not registered, and the user is told once', () => {
+    mockSettings = { dictationHotkey: 'A', dictateAndSendHotkey: 'Shift+B', outputRecordingHotkey: '', commandHotkey: 'F9' }
+    mod.registerHotkey()
+    mod.reRegisterHotkeys()
+    const keys = mockRegister.mock.calls.map((c) => c[0])
+    expect(keys).not.toContain('A')
+    expect(keys).not.toContain('Shift+B')
+    expect(keys).toContain('F9')
+    expect(mod.getHotkeyStatus().dictation).toEqual({ wanted: 'A', active: 'Ctrl+Shift+Space' })
+    expect(mockNotifyError).toHaveBeenCalledTimes(1)
+    expect(mockNotifyError.mock.calls[0]).toEqual(['Hotkey switched off', expect.stringContaining('A and Shift+B'), 'hotkeys'])
+  })
+
   it('pauseHotkeys unregisters all active hotkeys', () => {
-    mockSettings.dictationHotkey = 'A'
-    mockSettings.dictateAndSendHotkey = 'B'
-    mockSettings.outputRecordingHotkey = 'C'
+    mockSettings.dictationHotkey = 'F6'
+    mockSettings.dictateAndSendHotkey = 'F7'
+    mockSettings.outputRecordingHotkey = 'F8'
     mod.registerHotkey()
     mockUnregister.mockClear()
 
     mod.pauseHotkeys()
 
-    expect(mockUnregister).toHaveBeenCalledWith('A')
-    expect(mockUnregister).toHaveBeenCalledWith('B')
-    expect(mockUnregister).toHaveBeenCalledWith('C')
+    expect(mockUnregister).toHaveBeenCalledWith('F6')
+    expect(mockUnregister).toHaveBeenCalledWith('F7')
+    expect(mockUnregister).toHaveBeenCalledWith('F8')
   })
 
   it('resumeHotkeys re-registers all active hotkeys', () => {
-    mockSettings.dictationHotkey = 'A'
-    mockSettings.dictateAndSendHotkey = 'B'
-    mockSettings.outputRecordingHotkey = 'C'
+    mockSettings.dictationHotkey = 'F6'
+    mockSettings.dictateAndSendHotkey = 'F7'
+    mockSettings.outputRecordingHotkey = 'F8'
     mod.registerHotkey()
     mockRegister.mockClear()
 
     mod.resumeHotkeys()
 
-    expect(mockRegister).toHaveBeenCalledWith('A', expect.any(Function))
-    expect(mockRegister).toHaveBeenCalledWith('B', expect.any(Function))
-    expect(mockRegister).toHaveBeenCalledWith('C', expect.any(Function))
+    expect(mockRegister).toHaveBeenCalledWith('F6', expect.any(Function))
+    expect(mockRegister).toHaveBeenCalledWith('F7', expect.any(Function))
+    expect(mockRegister).toHaveBeenCalledWith('F8', expect.any(Function))
   })
 
   it('reRegisterHotkeys unregisters then registers again', () => {
@@ -785,13 +809,13 @@ describe('hotkeyManager', () => {
   })
 
   it('unregisterHotkey clears send and output hotkeys too', () => {
-    mockSettings.dictateAndSendHotkey = 'B'
-    mockSettings.outputRecordingHotkey = 'C'
+    mockSettings.dictateAndSendHotkey = 'F7'
+    mockSettings.outputRecordingHotkey = 'F8'
     mod.registerHotkey()
     mod.unregisterHotkey()
 
-    expect(mockUnregister).toHaveBeenCalledWith('B')
-    expect(mockUnregister).toHaveBeenCalledWith('C')
+    expect(mockUnregister).toHaveBeenCalledWith('F7')
+    expect(mockUnregister).toHaveBeenCalledWith('F8')
     expect(mod.getActiveSendHotkey()).toBeNull()
   })
 
@@ -1026,6 +1050,8 @@ describe('hotkeyManager', () => {
     expect(mockRegister).toHaveBeenCalledWith('Ctrl+Shift+C', expect.any(Function))
   })
   describe('CLI control entry points', () => {
+    beforeEach(() => mod.registerHotkey()) // as at start; it also listens to the bar
+
     it('cliStart starts only from idle', async () => {
       await mod.cliStart()
       expect(mod.getState()).toBe('recording')
@@ -1360,6 +1386,7 @@ describe('hotkeyManager', () => {
     })
 
     it('CLI start in hold mode behaves as toggle (no release watcher)', async () => {
+      mod.registerHotkey()
       await mod.cliStart()
       expect(mod.getState()).toBe('recording')
       expect(mockWatchKeyRelease).not.toHaveBeenCalled()

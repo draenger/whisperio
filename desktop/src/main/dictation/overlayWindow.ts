@@ -45,8 +45,22 @@ export function setRecorderGoneHandler(handler: () => void): void {
  * Used for recording commands so only one window actually records audio.
  */
 export function sendToPrimaryOverlay(channel: string, ...args: unknown[]): void {
+  recordingWindow()?.webContents.send(channel, ...args)
+}
+
+function recordingWindow(): BrowserWindow | null {
   if (!recorder || recorder.isDestroyed()) recorder = getOverlayWindow()
-  recorder?.webContents.send(channel, ...args)
+  return recorder
+}
+
+export function isRecorder(sender: Electron.WebContents): boolean {
+  return recordingWindow()?.webContents === sender
+}
+
+/** The recording window does not answer. The next session gets a new one. */
+export function replaceRecorder(): void {
+  const win = recordingWindow()
+  if (win && !win.isDestroyed()) win.destroy()
 }
 
 /**

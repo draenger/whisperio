@@ -5,6 +5,7 @@ import type { AddressInfo } from 'net'
 import { join } from 'path'
 import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp, type SeedRecording } from '../e2e/helpers'
 import { auditPage } from './audit'
+import { isBlankPng } from './png'
 import { OUT, emptyReport, savePart } from './output'
 
 // Screenshots of every screen plus a few measurements, always the same set, so
@@ -37,8 +38,12 @@ const bucket = (requests: number, audioSeconds: number, estimatedCostUsd: number
 const USAGE = { openai: bucket(42, 1260, 0.13), selfhosted: bucket(18, 640, 0) }
 
 async function shot(page: Page, name: string, opts: { audit?: boolean; transparent?: boolean } = {}): Promise<void> {
-  await page.waitForTimeout(350) // let 120-200 ms fades finish
-  await page.screenshot({ path: join(OUT, `${name}.png`), omitBackground: opts.transparent })
+  // An empty picture is not a screenshot: try again, then let step() report it as missing.
+  for (let attempt = 1; ; attempt++) {
+    await page.waitForTimeout(350) // let 120-200 ms fades finish
+    if (!isBlankPng(await page.screenshot({ path: join(OUT, `${name}.png`), omitBackground: opts.transparent }))) break
+    if (attempt === 3) throw new Error(`${name}.png is blank`)
+  }
   report.shots.push(name)
   if (opts.audit) report.audits[name] = await page.evaluate(auditPage)
 }
@@ -232,7 +237,8 @@ test.describe('recording bar', () => {
             await bar.waitForFunction(() => /\d+:\d\d/.test(document.body.innerText))
             await bar.clock.runFor(62_000)
             report.measures['timer-after-62-s'] = (await bar.locator('body').innerText()).match(/\d+:\d\d/)?.[0] ?? null
-            await bar.screenshot({ path: join(OUT, 'bar-timer-after-a-minute.png'), omitBackground: true })
+            const timer = await bar.screenshot({ path: join(OUT, 'bar-timer-after-a-minute.png'), omitBackground: true })
+            if (isBlankPng(timer)) throw new Error('bar-timer-after-a-minute.png is blank')
             report.shots.push('bar-timer-after-a-minute')
           })
         }

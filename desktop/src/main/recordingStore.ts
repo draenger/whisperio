@@ -695,8 +695,39 @@ export function forgetWindowTitles(): Promise<number> {
     const found = index.recordings.filter((r) => r.recordedWindowTitle !== undefined)
     for (const r of found) delete r.recordedWindowTitle
     if (found.length > 0) saveIndex(index)
-    return found.length
+    return found.length + forgetTitlesInBackups()
   })
+}
+
+/** Works on the text: a damaged backup may not be valid JSON, and may even end inside a title. */
+const TITLE_RE = /"recordedWindowTitle"\s*:\s*"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/g
+
+function forgetTitlesInBackups(): number {
+  let cleaned = 0
+  const dir = getRecordingsDir()
+  for (const name of readdirSync(dir)) {
+    if (!CORRUPT_BACKUP_RE.test(name)) continue
+    const path = join(dir, name)
+    const tmp = `${path}.tmp`
+    try {
+      const raw = readFileSync(path, 'utf-8')
+      const sealed = /\.sealed(\.json)?$/.test(name)
+      const key = sealed ? getDataKeyForDecrypt() : null
+      if (sealed && !key) continue // locked: the next start tries again
+      const text = key ? openIndexPayload(key, JSON.parse(raw) as SecretEnvelope) : raw
+      const clean = text.replace(TITLE_RE, '"recordedWindowTitle":""')
+      if (clean === text) continue
+      writeFileSync(tmp, key ? serializeEnvelope(sealIndexPayload(key, clean)) : clean, 'utf-8')
+      const pin = pinForWipe(path)
+      renameWithRetry(tmp, path)
+      releasePin(pin)
+      cleaned++
+    } catch {
+      try { unlinkSync(tmp) } catch { /* never created */ }
+      console.error('[Whisperio] A history backup could not be cleaned of window titles yet.')
+    }
+  }
+  return cleaned
 }
 
 export function getRecordings(): RecordingEntry[] {

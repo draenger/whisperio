@@ -18,6 +18,10 @@ export interface DictationAPI {
   /** Word count to confirm after a paste; null takes the confirmation away. */
   onPasted: (callback: (words: number | null) => void) => () => void
   reportMicLive: (live: boolean) => void
+  /** The bar page listens now: ask for the state it may have missed. */
+  reportReady: () => void
+  /** The bar with Stop is on screen for this session. Main opens the microphone only after this. */
+  reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
   requestStop: () => void
   /** Safety copy of the recording in progress. */

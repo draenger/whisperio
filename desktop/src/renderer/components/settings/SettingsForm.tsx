@@ -12,11 +12,10 @@ import { makeStyles } from './styles'
 import { StatusHeader } from './StatusHeader'
 import { useUpdater, UpdateBanner, UpdatesTab } from './UpdatesTab'
 import { RecentErrorsPanel } from './RecentErrorsPanel'
-import { GetStartedCard, GeneralTab } from './GeneralTab'
+import { GetStartedCard, TryItCard, GeneralTab } from './GeneralTab'
 import { ProvidersTab } from './ProvidersTab'
 import { type MediaDeviceOption, AudioTab } from './AudioTab'
-import { HotkeysTab, takenText } from './HotkeysTab'
-import { hotkeyProblem } from '../../../shared/hotkey'
+import { HotkeysTab, hotkeyTrouble } from './HotkeysTab'
 import { SyncTab } from './SyncTab'
 
 type TabId = 'general' | 'providers' | 'audio' | 'hotkeys' | 'sync' | 'recordings' | 'privacy' | 'usage' | 'updates'
@@ -430,14 +429,24 @@ export function SettingsForm(): ReactElement {
   }, [])
   const savedHotkey = dictationHotkey || 'Ctrl+Shift+Space'
   const workingHotkey = hotkeys?.dictation.active ?? savedHotkey
-  const hotkeyTrouble = takenText(hotkeys?.dictation, savedHotkey) ?? hotkeyProblem(savedHotkey)
+  const trouble = hotkeyTrouble(hotkeys?.dictation, savedHotkey)
   const problem: { label: string; detail: string; tab: TabId } | null = !ready
     ? { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
     : noMicrophone
       ? { label: 'No microphone', detail: 'No microphone found. Open Audio.', tab: 'audio' }
-      : hotkeyTrouble
-        ? { label: 'Check hotkey', detail: `${hotkeyTrouble} Open Hotkeys.`, tab: 'hotkeys' }
+      : trouble
+        ? { label: 'Check hotkey', detail: `${trouble} Open Hotkeys.`, tab: 'hotkeys' }
         : null
+  // Same rule as applyCleanup() in main/transcribe.ts: only then is every dictation cleaned up.
+  const cleansUp = ready && cleanupAuto && cleanupMode !== 'off' && (aiProvider === 'local' || [apiKey, anthropicApiKey, replicateApiKey].some((k) => !!k.trim()))
+  // The first provider was set up just now, not in an earlier session.
+  const [tryIt, setTryIt] = useState(false)
+  const readyBefore = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (loading) return
+    if (readyBefore.current === false && ready) setTryIt(true)
+    readyBefore.current = ready
+  }, [loading, ready])
   const [canStoreKeys, setCanStoreKeys] = useState(true)
   useEffect(() => {
     window.api.settings.keyStorageAvailable().then(setCanStoreKeys).catch(() => {})
@@ -480,7 +489,7 @@ export function SettingsForm(): ReactElement {
       <StatusHeader
         dictationHotkey={workingHotkey}
         providerChain={providerChain}
-        cleanupEnabled={cleanupEnabled && ready}
+        cleanupEnabled={cleansUp}
         problem={problem}
         onFix={() => problem && setActiveTab(problem.tab)}
         theme={theme}
@@ -576,6 +585,10 @@ export function SettingsForm(): ReactElement {
             <>
               <div style={s.scrollArea}>
                 <div style={s.container}>
+                  {tryIt && ready && (activeTab === 'general' || activeTab === 'providers') && (
+                    <TryItCard hotkey={workingHotkey} hold={hotkeyMode === 'hold'} onDone={() => setTryIt(false)} s={s} theme={theme} />
+                  )}
+
                   {activeTab === 'general' && !ready && (
                     <GetStartedCard
                       hotkey={workingHotkey}

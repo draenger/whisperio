@@ -335,6 +335,50 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(text.style.textOverflow).toBe('ellipsis')
   })
 
+  it('a failed row shows the whole message, also the part that says what to do', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: 'OpenAI API error 401' }]) } })
+    render(createElement(RecordingsView))
+    expect((await screen.findByText(/Check it in Settings, Providers/)).style.whiteSpace).toBe('normal')
+  })
+
+  it('shows no made-up sound wave, and says when there is no audio', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    await openDetail()
+    expect(await screen.findByText(/audio file is not on this computer/)).toBeTruthy()
+    expect(screen.queryByLabelText('Play')).toBeNull()
+  })
+
+  it('focus goes to the next recording after a delete, and to the list when it was the last', async () => {
+    const all = ['a', 'b'].map((id, i) => ({ ...RECORDING, id, timestamp: RECORDING.timestamp - i, transcription: `text ${id}` }))
+    let left = all
+    mockApi({ recordings: { list: vi.fn(async () => left), delete: vi.fn(async (id: string) => { left = left.filter((r) => r.id !== id); return true }) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('text a')
+    for (const expected of ['recording-b', 'recordings-list']) {
+      fireEvent.click(screen.getAllByLabelText('Delete')[0])
+      fireEvent.click(screen.getByLabelText(/Press again to confirm/))
+      await waitFor(() => expect(document.activeElement?.id).toBe(expected))
+    }
+  })
+
+  it('"Clean up" is a menu that the arrow keys walk through', async () => {
+    mockApi({ settings: { load: vi.fn().mockResolvedValue({ cleanupEnabled: true, cleanupMode: 'full', cleanupTemplates: TEMPLATES }) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    await waitFor(() => expect((screen.getByText('Clean up').closest('button') as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByText('Clean up'))
+    const items = screen.getAllByRole('menuitem')
+    expect(screen.getByRole('menu').contains(items[0])).toBe(true)
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(items[0], { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[1])
+    fireEvent.keyDown(items[1], { key: 'End' })
+    expect(document.activeElement).toBe(items.at(-1))
+    fireEvent.keyDown(items.at(-1)!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[0])
+  })
+
   it('a failure that the settings can fix has a way there', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: 'OpenAI API error 401' }]) } })
     const openTab = vi.fn()

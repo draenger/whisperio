@@ -20,9 +20,14 @@ const bus = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   listeners: new Map<string, (...a: unknown[]) => unknown>(),
   renderer: new Map<string, Set<(...a: unknown[]) => unknown>>(),
-  visible: false
+  visible: false,
+  /** Channels whose next message gets lost, as when the page is not listening yet. */
+  lose: new Set<string>(),
+  notified: [] as string[],
+  replaced: 0
 }))
-const OWN = { senderFrame: { url: pathToFileURL(resolve(__dirname, '../src/renderer/dictation/overlay.html')).href } }
+const toBar = (channel: string, ...args: unknown[]): void => { for (const fn of bus.renderer.get(channel) ?? []) fn(...args) }
+const OWN = { sender: { send: toBar }, senderFrame: { url: pathToFileURL(resolve(__dirname, '../src/renderer/dictation/overlay.html')).href } }
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/mock/userData' },
@@ -42,11 +47,13 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] }
 }))
 vi.mock('../src/main/dictation/overlayWindow', () => {
-  const send = (channel: string, ...args: unknown[]): void => { for (const fn of bus.renderer.get(channel) ?? []) fn(...args) }
+  const send = (channel: string, ...args: unknown[]): void => { if (bus.lose.delete(channel)) return; for (const fn of bus.renderer.get(channel) ?? []) fn(...args) }
   return {
     showOverlay: () => { bus.visible = true },
     hideOverlay: () => { bus.visible = false },
     ensureOverlayReady: async () => ({}),
+    isRecorder: () => true,
+    replaceRecorder: () => { bus.replaced++ },
     broadcastToOverlays: send,
     sendToPrimaryOverlay: send
   }
@@ -61,7 +68,7 @@ vi.mock('../src/main/settingsManager', () => ({
 const drafts = vi.hoisted(() => ({ startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => true) }))
 vi.mock('../src/main/recordingDrafts', () => drafts)
 vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true, rewriteClipboardForCommand: async () => ({ ok: true, text: 'rewritten' }) }))
-vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(), notifyInfo: vi.fn(), handleCommandError: vi.fn() }))
+vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(), notifyInfo: (title: string) => { bus.notified.push(title) }, handleCommandError: vi.fn() }))
 vi.mock('../src/main/dictation/keyHold', () => ({ watchKeyRelease: () => null, setKeyHoldNotifier: vi.fn() }))
 
 // --- the microphone ---
@@ -116,6 +123,9 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   for (const m of [bus.shortcuts, bus.handlers, bus.listeners, bus.renderer]) m.clear()
   bus.visible = false
+  bus.lose.clear()
+  bus.notified = []
+  bus.replaced = 0
   open = maxOpen = micDelay = 0
   tracks = []
   conversationSave.mockClear()
@@ -139,6 +149,7 @@ beforeEach(async () => {
       onCancel: on('dictation:cancel'), onStateChanged: on('dictation:state-changed'),
       onOverlayInfo: on('dictation:overlay-info'), onMicLive: on('dictation:mic-live'), onPasted: on('dictation:pasted'),
       sendResult: invoke('dictation:result'), requestStop: send('dictation:stop'), reportMicLive: send('dictation:mic-live'),
+      reportReady: send('dictation:overlay-ready'), reportBarShown: send('dictation:bar-shown'),
       appendDraft: vi.fn(async () => {}), reportError: vi.fn(async () => {}), transcribe: async () => 'two words'
     },
     settings: { load: async () => ({ saveRecordings: true, sttProvider: 'openai', providerChain: ['openai'], inputDeviceId: '' }) },
@@ -149,10 +160,12 @@ beforeEach(async () => {
   const main = await import('../src/main/dictation/hotkeyManager')
   main.registerHotkey()
   const { DictationOverlay } = await import('../src/renderer/components/dictation/DictationOverlay')
-  view = render(createElement(DictationOverlay))
+  mountBar = () => { view = render(createElement(DictationOverlay)) }
+  mountBar()
   startConversation = main.startConversation
   reRegister = main.reRegisterHotkeys
 })
+let mountBar: () => void
 let startConversation: () => Promise<boolean>
 let reRegister: () => void
 afterEach(() => {
@@ -214,6 +227,58 @@ describe('an open microphone is always visible and can be stopped', () => {
     }
     expect(maxOpen).toBe(1)
   }, 60_000)
+})
+
+describe('no microphone before the bar is on screen', () => {
+  const START = ['dictate', 'send', 'output', 'command', 'conversation']
+
+  it.each(START)('%s: a bar page that is still loading gets the state later, and only then the microphone opens', async (step) => {
+    cleanup()
+    await EVENTS[step]()
+    await flush(300)
+    expect(tracks).toHaveLength(0)
+    await act(async () => mountBar())
+    check('page loaded')
+    await flush(200)
+    expect(open).toBe(1)
+    check('bar shown')
+  })
+
+  it.each(START)('%s: a bar that never shows up means no recording, and the user is told', async (step) => {
+    bus.lose.add('dictation:state-changed')
+    await EVENTS[step]()
+    await flush(300)
+    expect(tracks).toHaveLength(0)
+    await flush(1000)
+    expect(tracks).toHaveLength(0)
+    expect(bus.visible).toBe(false)
+    expect(bus.notified).toEqual(['Recording did not start'])
+    // The next attempt is a new one.
+    await EVENTS[step]()
+    await flush(300)
+    expect(open).toBe(1)
+    check('second attempt')
+  })
+
+  it('a page that does not answer twice in a row is replaced', async () => {
+    cleanup()
+    for (let i = 0; i < 2; i++) { await EVENTS.dictate(); await flush(1100) }
+    expect(bus.replaced).toBe(1)
+  })
+
+  it.each([['dictate', 'dictate'], ['command', 'command'], ['conversation', 'dictate'], ['dictate', 'escape']])('%s, then %s before the bar is there: nothing is recorded and nothing hangs', async (first, second) => {
+    cleanup()
+    await EVENTS[first]()
+    await EVENTS[second]()
+    await act(async () => mountBar())
+    await flush(1200)
+    expect(tracks).toHaveLength(0)
+    expect(bus.visible).toBe(false)
+    expect(bus.notified).toEqual([])
+    await EVENTS.dictate()
+    await flush(300)
+    expect(open).toBe(1)
+  })
 })
 
 describe('a conversation is never thrown away', () => {

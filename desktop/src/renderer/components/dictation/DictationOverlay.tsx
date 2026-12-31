@@ -14,6 +14,7 @@ type MainState = 'idle' | 'recording' | 'transcribing' | 'pasting' | 'command'
 type Phase = 'armed' | 'recording' | 'command' | 'transcribing' | 'pasting' | 'done'
 
 interface OverlayInfo {
+  sessionId?: number
   sourceName: string
   stopHotkey: string
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
@@ -181,6 +182,23 @@ export function DictationOverlay(): JSX.Element {
     }
   }, [startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording])
 
+  // Last of the listeners: from here on nothing is missed, and main repeats what already was.
+  useEffect(() => window.api.dictation.reportReady?.(), [])
+
+  // Main opens the microphone only after this. The second frame starts when the first one, with the
+  // Stop button in it, has been handed over for drawing; a hidden page gets no frames at all.
+  const sessionId = overlayInfo?.sessionId
+  const capturing = mainState === 'recording' || mainState === 'command'
+  useEffect(() => {
+    if (!capturing || sessionId === undefined) return undefined
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (document.querySelector('[data-testid="overlay-stop"]')) window.api.dictation.reportBarShown?.(sessionId)
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [capturing, sessionId])
+
   if (mainState === 'idle' && doneWordCount === null) {
     return <div />
   }
@@ -263,6 +281,7 @@ export function DictationOverlay(): JSX.Element {
             <Icon d={OVL_ICONS.mic} size={14} style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
             <span style={styles.armedHotkey}>{stopHotkey}</span>
             {isLocalProvider && <OnDeviceBadge />}
+            <StopButton />
           </>
         )}
         {phase === 'recording' && (

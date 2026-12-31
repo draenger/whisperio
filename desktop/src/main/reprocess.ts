@@ -1,6 +1,6 @@
 import { coerceWavArg } from './audioFormat'
 import type { DictationContext } from './context'
-import { transcribeStoredConversation } from './conversationRecording'
+import { AUDIO_GONE_MESSAGE, transcribeStoredConversation } from './conversationRecording'
 import { getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
 import { transcribeAudio } from './transcribe'
 
@@ -19,9 +19,9 @@ export async function reprocessRecording(id: string, wavArg?: unknown): Promise<
       error: err instanceof Error ? err.message : 'Audio could not be decrypted'
     })
   }
-  if (!audioBuffer) return null
 
   try {
+    if (!audioBuffer) throw new Error(AUDIO_GONE_MESSAGE)
     // Context-aware tone (v1.5 Work Item B): reuse the ORIGINAL recording's
     // captured context, never a live snapshot of whatever's in the
     // foreground right now (which could be the Settings window itself, since

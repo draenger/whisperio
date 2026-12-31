@@ -4,7 +4,7 @@ import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
-import { formatClock } from '../../formatClock'
+import { formatClock, formatDuration } from '../../formatClock'
 import { friendlyError, needsProviderSettings } from '../../../shared/errorText'
 import { planAudioFormats } from '../../audio/formatPlan'
 import { webmToWav } from '../../audio/webmToWav'
@@ -324,6 +324,13 @@ export function RecordingsView(): ReactElement {
     }
   }, [deleteConfirmId, loadRecordings])
 
+  /** The button that had the focus is gone: go on with the next recording, or the list itself. */
+  const focusAfterDelete = (id: string): void => {
+    const at = recordings.findIndex((r) => r.id === id)
+    const next = recordings[at + 1] ?? recordings[at - 1]
+    requestAnimationFrame(() => (document.getElementById(next ? `recording-${next.id}` : 'recordings-list') ?? document.getElementById('recordings-list'))?.focus())
+  }
+
   const handleDeleteAll = useCallback(async () => {
     if (!deleteAllConfirm) {
       setDeleteAllConfirm(true)
@@ -428,13 +435,6 @@ export function RecordingsView(): ReactElement {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
   }
 
-  const formatDuration = (seconds: number): string => {
-    if (seconds < 60) return `${seconds.toFixed(1)}s`
-    const mins = Math.floor(seconds / 60)
-    const secs = Math.round(seconds % 60)
-    return `${mins}m ${secs}s`
-  }
-
   const truncateText = (text: string, maxLen: number = 400): string => {
     if (text.length <= maxLen) return text
     return text.slice(0, maxLen) + '...'
@@ -515,10 +515,10 @@ export function RecordingsView(): ReactElement {
             onDelete={async () => {
               if (await handleDelete(selectedRec.id)) {
                 setSelectedId(null)
+                focusAfterDelete(selectedRec.id)
               }
             }}
             formatDate={formatDate}
-            formatDuration={formatDuration}
             formatSize={formatSize}
             statusIcon={statusIcon}
             cleanupEnabled={cleanupDefaults.cleanupEnabled}
@@ -705,7 +705,7 @@ export function RecordingsView(): ReactElement {
       )}
 
       {/* Recordings list */}
-      <div style={s.scrollArea}>
+      <div id="recordings-list" tabIndex={-1} style={{ ...s.scrollArea, outline: 'none' }}>
         <div style={s.container}>
           {/* Full-text search across every saved transcript. Owns its own
               query/results state; activating a result reuses this view's
@@ -863,7 +863,7 @@ export function RecordingsView(): ReactElement {
                         </span>
                       )}
                     </span>
-                    <span style={s.recordingText}>
+                    <span style={rec.status === 'failed' ? { ...s.recordingText, whiteSpace: 'normal' } : s.recordingText}>
                       {workingIds.includes(rec.id)
                         ? 'Transcribing again…'
                         : rec.status === 'completed' && rec.transcription
@@ -932,7 +932,7 @@ export function RecordingsView(): ReactElement {
                       </svg>
                     </button>
                     <button
-                      onClick={() => handleDelete(rec.id)}
+                      onClick={async () => { if (await handleDelete(rec.id)) focusAfterDelete(rec.id) }}
                       style={deleteConfirmId === rec.id ? { ...s.actionButton, width: 'auto', padding: '0 8px', color: theme.danger, fontSize: '12px', fontWeight: 600 } : s.actionButton}
                       title={deleteConfirmId === rec.id ? 'Click again to delete' : 'Delete'}
                       aria-label={deleteConfirmId === rec.id ? 'Delete this recording? Press again to confirm' : 'Delete'}
@@ -1104,7 +1104,6 @@ function RecordingDetail({
   onDelete,
   deleteConfirm,
   formatDate,
-  formatDuration,
   formatSize,
   statusIcon,
   cleanupEnabled,
@@ -1129,7 +1128,6 @@ function RecordingDetail({
   /** Delete was pressed once; the next press deletes. */
   deleteConfirm: boolean
   formatDate: (t: number) => string
-  formatDuration: (s: number) => string
   formatSize: (b: number) => string
   statusIcon: (status: string) => { char: string; color: string }
   cleanupEnabled: boolean
@@ -1144,6 +1142,7 @@ function RecordingDetail({
 }): ReactElement {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [audioGone, setAudioGone] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const failed = rec.status === 'failed'
@@ -1153,7 +1152,9 @@ function RecordingDetail({
     let url: string | null = null
     let cancelled = false
     window.api.recordings.getAudio(rec.id).then((buf) => {
-      if (cancelled || !buf) return
+      if (cancelled) return
+      setAudioGone(!buf)
+      if (!buf) return
       const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer)
       const blob = new Blob([bytes as BlobPart], { type: mimeFromName(rec.filename) })
       url = URL.createObjectURL(blob)
@@ -1177,12 +1178,7 @@ function RecordingDetail({
     }
   }
 
-  // 40 deterministic waveform bars seeded from the recording id
-  const bars = Array.from({ length: 40 }, (_, i) => {
-    const seed = rec.id.charCodeAt(i % rec.id.length) || 12
-    return 7 + ((seed * (i + 3)) % 24)
-  })
-  const progress = rec.duration > 0 ? current / rec.duration : 0
+  const progress = rec.duration > 0 ? Math.min(1, current / rec.duration) : 0
 
   const ghostBtn: React.CSSProperties = {
     display: 'flex',
@@ -1231,7 +1227,8 @@ function RecordingDetail({
           fontSize: 13,
           fontWeight: 500,
           padding: 0,
-          marginBottom: 18
+          minHeight: 24,
+          marginBottom: 14
         }}
         onMouseEnter={(e) => (e.currentTarget.style.color = theme.text)}
         onMouseLeave={(e) => (e.currentTarget.style.color = theme.textSecondary)}
@@ -1283,8 +1280,11 @@ function RecordingDetail({
         ))}
       </div>
 
-      {!failed && (
-        <div style={s.waveformCard}>
+      {!failed && audioGone && (
+        <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>The audio file is not on this computer, so it cannot be played or transcribed again.</div>
+      )}
+      {!failed && !audioGone && (
+        <div style={s.playerCard}>
           <button
             onClick={togglePlay}
             disabled={!audioUrl}
@@ -1298,18 +1298,8 @@ function RecordingDetail({
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z" /></svg>
             )}
           </button>
-          <div style={s.waveformTrack}>
-            {bars.map((h, bi) => (
-              <span
-                key={bi}
-                style={{
-                  flex: 1,
-                  height: h + 'px',
-                  background: bi / bars.length <= progress ? theme.accent : theme.borderHover,
-                  borderRadius: 2
-                }}
-              />
-            ))}
+          <div style={s.progressTrack}>
+            <div style={{ width: `${progress * 100}%`, height: '100%', background: theme.accent }} />
           </div>
           <span style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: 12, color: theme.textMuted, flexShrink: 0 }}>
             {formatClock(current)} / {formatDuration(rec.duration)}
@@ -1468,6 +1458,18 @@ function CleanupMenu({
   const [customOpen, setCustomOpen] = useState(false)
   const [customText, setCustomText] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const items = (): HTMLElement[] => [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+  useEffect(() => { if (open) items()[0]?.focus() }, [open])
+  const walk = (e: React.KeyboardEvent): void => {
+    const all = items()
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    if (at < 0) return // typing the custom instruction
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1 + all.length, Home: 0, End: all.length - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    all[to % all.length].focus()
+  }
   const defaultMode: 'light' | 'full' = mode === 'off' ? 'full' : mode
 
   const closeMenu = (): void => {
@@ -1502,6 +1504,7 @@ function CleanupMenu({
     >
       <button
         ref={triggerRef}
+        aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => { if (enabled) setOpen((v) => !v) }}
         disabled={busy || !enabled}
@@ -1516,7 +1519,11 @@ function CleanupMenu({
 
       {open && !busy && enabled && (
         <div
+          ref={menuRef}
           data-testid="cleanup-menu"
+          role={customOpen ? 'group' : 'menu'}
+          aria-label="Clean up"
+          onKeyDown={walk}
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
@@ -1536,6 +1543,7 @@ function CleanupMenu({
           }}
         >
           <button
+            role="menuitem"
             style={menuItemStyle}
             onClick={() => {
               closeMenu()
@@ -1550,6 +1558,7 @@ function CleanupMenu({
           {templates.map((t) => (
             <button
               key={t.id}
+              role="menuitem"
               style={menuItemStyle}
               onClick={() => {
                 closeMenu()
@@ -1564,6 +1573,7 @@ function CleanupMenu({
 
           {!customOpen ? (
             <button
+              role="menuitem"
               style={menuItemStyle}
               onClick={() => setCustomOpen(true)}
               onMouseEnter={(e) => (e.currentTarget.style.background = theme.bgTertiary)}
@@ -1840,7 +1850,7 @@ function makeStyles(theme: Theme) {
       textTransform: 'capitalize' as const,
       flexShrink: 0
     },
-    waveformCard: {
+    playerCard: {
       display: 'flex',
       alignItems: 'center',
       gap: '14px',
@@ -1865,12 +1875,12 @@ function makeStyles(theme: Theme) {
       flexShrink: 0,
       boxShadow: `0 10px 24px -14px ${theme.accentGlow}`
     } as React.CSSProperties,
-    waveformTrack: {
+    progressTrack: {
       flex: 1,
-      display: 'flex',
-      alignItems: 'center',
-      gap: '2px',
-      height: 34
+      height: 4,
+      borderRadius: 2,
+      overflow: 'hidden',
+      background: theme.borderHover
     }
   }
 }

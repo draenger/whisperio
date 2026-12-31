@@ -71,8 +71,18 @@ vi.mock('../src/main/dictation/overlayWindow', () => ({
   hideOverlay: (...args: unknown[]) => mockHideOverlay(...args),
   getOverlayWindow: (...args: unknown[]) => mockGetOverlayWindow(...args),
   ensureOverlayReady: (...args: unknown[]) => mockEnsureOverlayReady(...args),
-  broadcastToOverlays: (...args: unknown[]) => mockBroadcastToOverlays(...args),
-  sendToPrimaryOverlay: (...args: unknown[]) => mockSendToPrimaryOverlay(...args)
+  broadcastToOverlays: (...args: unknown[]) => {
+    mockBroadcastToOverlays(...args)
+    // This bar is on screen at once (tests/micInvariant.test.ts has the slow ones).
+    const info = args[1] as { sessionId?: number } | null
+    if (args[0] === 'dictation:overlay-info' && info?.sessionId !== undefined) {
+      const shown = mockIpcOn.mock.calls.findLast((c) => c[0] === 'dictation:bar-shown')?.[1] as (e: unknown, id: number) => void
+      shown?.(OWN_FRAME, info.sessionId)
+    }
+  },
+  sendToPrimaryOverlay: (...args: unknown[]) => mockSendToPrimaryOverlay(...args),
+  isRecorder: () => true,
+  replaceRecorder: vi.fn()
 }))
 
 // --- AutoPaste mocks ---

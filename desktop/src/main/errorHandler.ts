@@ -182,7 +182,7 @@ export function getRecentErrors(): WhisperioError[] {
 }
 
 /** Settings tab that fixes the problem; a click on the notification opens it. */
-export type ErrorFixTab = 'providers' | 'audio'
+export type ErrorFixTab = 'providers' | 'audio' | 'hotkeys'
 let openSettings: (tab: ErrorFixTab) => void = () => {}
 /** Wired by main/index.ts, so this module does not have to know about windows. */
 export function setErrorClickHandler(open: (tab: ErrorFixTab) => void): void {

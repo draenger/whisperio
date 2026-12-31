@@ -72,6 +72,7 @@ test('speech is recorded, transcribed by the configured server and put on the cl
   uploads.length = 0
   const page = await openSettingsWindow(launched.app)
   await openTab(page, 'Recordings')
+  await page.getByText('Hello from the test microphone.').first().hover() // the row shows its buttons then
   await page.getByRole('button', { name: 'Reprocess', exact: true }).first().click()
   await expect.poll(() => uploads.length, { timeout: 20_000 }).toBe(1)
   const start = uploads[0].body.indexOf('RIFF')
