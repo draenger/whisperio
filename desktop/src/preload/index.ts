@@ -6,16 +6,28 @@ export interface OverlayInfo {
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
   recordingType: 'input' | 'output'
+  /** A multi-speaker recording: saved to the history, not pasted. */
+  conversation?: boolean
 }
 
 export interface DictationAPI {
   onActivate: (callback: (sessionId?: number) => void) => () => void
   onActivateOutput: (callback: (sessionId?: number) => void) => () => void
+  onActivateConversation: (callback: (sessionId?: number) => void) => () => void
   onDeactivate: (callback: (sessionId: number) => void) => () => void
+  /** The recording window's stream opened or closed (sent to every display's bar). */
+  onMicLive: (callback: (live: boolean) => void) => () => void
+  /** Word count to confirm after a paste; null takes the confirmation away. */
+  onPasted: (callback: (words: number | null) => void) => () => void
+  reportMicLive: (live: boolean) => void
+  /** Stop recording and hand the audio on, as the hotkey does. */
+  requestStop: () => void
+  /** Safety copy of the recording in progress. */
+  appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
-  sendResult: (text: string, sessionId?: number, reason?: 'silent') => Promise<void>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty') => Promise<void>
   reportError?: (title: string, body: string) => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
 }
@@ -150,6 +162,8 @@ export interface SettingsAPI {
   // for provider API keys (see src/main/secure/keyStore.ts). Purely
   // informational — used to render an honest hint next to key fields; never
   // gates saving/loading, which always falls back to settings.json.
+  /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
+  askMicrophoneAccess: () => Promise<boolean>
   keyStorageAvailable: () => Promise<boolean>
   linuxKeyringWarning: () => Promise<string | null>
   onSecureStorageWarning: (callback: (message: string) => void) => () => void
@@ -236,7 +250,9 @@ export interface RecordingsAPI {
   openWindow: () => void
   list: () => Promise<RecordingEntry[]>
   get: (id: string) => Promise<RecordingEntry | null>
-  save: (audioData: ArrayBuffer, metadata: { duration: number; provider: string }) => Promise<RecordingEntry>
+  save: (audioData: ArrayBuffer, metadata: { duration: number; provider: string; sessionId?: number }) => Promise<RecordingEntry>
+  /** The history changed outside this window (a conversation finished, a recording was recovered). */
+  onChanged: (callback: () => void) => () => void
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
@@ -267,10 +283,17 @@ export interface ConversationAPI {
    * currently configured — gates the Conversation record button, mirroring
    * the mobile app's makeConversationTranscriber() guard. */
   available: () => Promise<boolean>
-  /** Transcribe + save a captured multi-speaker clip. Always resolves to the
-   * saved RecordingEntry, even on a provider failure (status: 'failed' with
-   * `error` set) — the audio is never lost. */
-  save: (audioData: ArrayBuffer, metadata: { duration: number; filename?: string }) => Promise<RecordingEntry>
+  /** Record a conversation. False when something else is already being recorded. */
+  start: () => Promise<boolean>
+  state: () => Promise<ConversationState>
+  onState: (callback: (state: ConversationState) => void) => () => void
+  /** Store a finished conversation; it is transcribed in the background. */
+  save: (audioData: ArrayBuffer, metadata: { duration: number; sessionId?: number }) => Promise<void>
+}
+
+export interface ConversationState {
+  active: boolean
+  startedAt: number | null
 }
 
 export interface WhisperioError {
@@ -475,7 +498,20 @@ export interface WhisperioAPI {
   conversation: ConversationAPI
 }
 
+/** Subscribe to a main-process message; returns the unsubscribe function. */
+function listen<T>(channel: string, callback: (value: T) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, value: T): void => callback(value)
+  ipcRenderer.on(channel, handler)
+  return () => { ipcRenderer.removeListener(channel, handler) }
+}
+
 const dictationApi: DictationAPI = {
+  onActivateConversation: (callback) => listen('dictation:activate-conversation', callback),
+  onMicLive: (callback) => listen('dictation:mic-live', callback),
+  onPasted: (callback) => listen('dictation:pasted', callback),
+  reportMicLive: (live) => ipcRenderer.send('dictation:mic-live', live),
+  requestStop: () => ipcRenderer.send('dictation:stop'),
+  appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),
   onActivate: (callback: (sessionId?: number) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, sessionId?: number): void => {
       callback(sessionId)
@@ -527,7 +563,7 @@ const dictationApi: DictationAPI = {
       ipcRenderer.removeListener('dictation:overlay-info', handler)
     }
   },
-  sendResult: (text: string, sessionId?: number, reason?: 'silent') =>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty') =>
     reason
       ? ipcRenderer.invoke('dictation:result', text, sessionId, reason)
       : ipcRenderer.invoke('dictation:result', text, sessionId),
@@ -542,6 +578,7 @@ const settingsApi: SettingsAPI = {
   save: (settings) => ipcRenderer.invoke('settings:save', settings),
   pauseHotkeys: () => ipcRenderer.send('hotkeys:pause'),
   resumeHotkeys: () => ipcRenderer.send('hotkeys:resume'),
+  askMicrophoneAccess: () => ipcRenderer.invoke('settings:askMicrophoneAccess'),
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),
   linuxKeyringWarning: () => ipcRenderer.invoke('settings:linuxKeyringWarning'),
   onSecureStorageWarning: (callback) => {
@@ -571,6 +608,7 @@ const recordingsApi: RecordingsAPI = {
   get: (id) => ipcRenderer.invoke('recordings:get', id),
   save: (audioData, metadata) =>
     ipcRenderer.invoke('recordings:save', Buffer.from(audioData), metadata),
+  onChanged: (callback) => listen<void>('recordings:changed', callback),
   update: (id, updates) => ipcRenderer.invoke('recordings:update', id, updates),
   delete: (id) => ipcRenderer.invoke('recordings:delete', id),
   deleteAll: () => ipcRenderer.invoke('recordings:deleteAll'),
@@ -680,6 +718,9 @@ const contextApi: ContextAPI = {
 
 const conversationApi: ConversationAPI = {
   available: () => ipcRenderer.invoke('conversation:available'),
+  start: () => ipcRenderer.invoke('conversation:start'),
+  state: () => ipcRenderer.invoke('conversation:state'),
+  onState: (callback) => listen('conversation:state', callback),
   save: (audioData, metadata) =>
     ipcRenderer.invoke('conversation:save', Buffer.from(audioData), metadata)
 }

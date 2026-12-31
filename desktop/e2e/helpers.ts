@@ -101,8 +101,10 @@ export async function launchApp(opts: {
   usage?: SeedUsage
   /** Extra Chromium/Electron command-line switches. */
   args?: string[]
+  /** Start again on the profile of an earlier launch instead of a new one. */
+  userDataDir?: string
 } = {}): Promise<LaunchedApp> {
-  const userDataDir = mkdtempSync(join(tmpdir(), 'whisperio-e2e-'))
+  const userDataDir = opts.userDataDir ?? mkdtempSync(join(tmpdir(), 'whisperio-e2e-'))
   seedUserDataDir(userDataDir, opts)
 
   const app = await electron.launch({

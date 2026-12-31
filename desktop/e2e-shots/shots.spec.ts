@@ -196,7 +196,13 @@ test.describe('recording bar', () => {
         const bar = await l.app.firstWindow()
         await bar.waitForLoadState('domcontentloaded')
         const send = (state: string): Promise<void> =>
-          l.app.evaluate(({ BrowserWindow }, st) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('dictation:state-changed', st) }, state)
+          l.app.evaluate(({ BrowserWindow }, st) => { 
+            for (const w of BrowserWindow.getAllWindows()) {
+              if (st !== 'idle') w.showInactive() // a hidden window cannot be photographed
+              w.webContents.send('dictation:state-changed', st)
+              w.webContents.send('dictation:mic-live', st !== 'idle')
+            }
+          }, state)
 
         await step(`bar-recording-${s}`, async () => {
           await control(l, '--toggle')
@@ -211,7 +217,7 @@ test.describe('recording bar', () => {
           await bar.waitForTimeout(1200)
           await shot(bar, `bar-transcribing-${s}`, { transparent: true })
           release()
-          await bar.waitForTimeout(1500)
+          await bar.waitForTimeout(3000) // paste, then the confirmation goes away
         })
         await step(`bar-command-${s}`, async () => {
           await send('command')

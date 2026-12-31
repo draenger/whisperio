@@ -1,0 +1,25 @@
+import { transcriptText } from './dictation/conversation'
+import { getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
+import { transcribeConversation } from './transcribe'
+
+/**
+ * Transcribe a conversation that is already in the history. The audio is stored first and transcribed
+ * second, so a provider that never answers cannot take the recording with it.
+ */
+export async function transcribeStoredConversation(id: string): Promise<RecordingEntry | null> {
+  const entry = getRecording(id)
+  if (!entry) return null
+  try {
+    const audio = getRecordingAudio(id)
+    if (!audio) return null
+    const { segments, text } = await transcribeConversation(audio, entry.filename)
+    return await updateRecording(id, {
+      status: 'completed',
+      segments,
+      transcription: segments.length > 0 ? transcriptText(segments, entry.speakerNames ?? {}) : text,
+      error: undefined
+    })
+  } catch (err) {
+    return updateRecording(id, { status: 'failed', error: err instanceof Error ? err.message : String(err) })
+  }
+}

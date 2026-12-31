@@ -4,16 +4,28 @@ export interface OverlayInfo {
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
   recordingType: 'input' | 'output'
+  /** A multi-speaker recording: saved to the history, not pasted. */
+  conversation?: boolean
 }
 
 export interface DictationAPI {
   onActivate: (callback: (sessionId?: number) => void) => () => void
   onActivateOutput: (callback: (sessionId?: number) => void) => () => void
+  onActivateConversation: (callback: (sessionId?: number) => void) => () => void
   onDeactivate: (callback: (sessionId: number) => void) => () => void
+  /** The recording window's stream opened or closed (sent to every display's bar). */
+  onMicLive: (callback: (live: boolean) => void) => () => void
+  /** Word count to confirm after a paste; null takes the confirmation away. */
+  onPasted: (callback: (words: number | null) => void) => () => void
+  reportMicLive: (live: boolean) => void
+  /** Stop recording and hand the audio on, as the hotkey does. */
+  requestStop: () => void
+  /** Safety copy of the recording in progress. */
+  appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
-  sendResult: (text: string, sessionId?: number, reason?: 'silent') => Promise<void>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty') => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
   reportError?: (title: string, body: string) => Promise<void>
 }
@@ -143,6 +155,8 @@ export interface SettingsAPI {
   // Whether OS-backed secure storage is available for provider API keys (see
   // src/main/secure/keyStore.ts). Informational only — used to render an
   // honest hint next to key fields; never gates saving/loading.
+  /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
+  askMicrophoneAccess: () => Promise<boolean>
   keyStorageAvailable: () => Promise<boolean>
   linuxKeyringWarning: () => Promise<string | null>
   onSecureStorageWarning: (callback: (message: string) => void) => () => void
@@ -229,7 +243,9 @@ export interface RecordingsAPI {
   openWindow: () => void
   list: () => Promise<RecordingEntry[]>
   get: (id: string) => Promise<RecordingEntry | null>
-  save: (audioData: ArrayBuffer, metadata: { duration: number; provider: string }) => Promise<RecordingEntry>
+  save: (audioData: ArrayBuffer, metadata: { duration: number; provider: string; sessionId?: number }) => Promise<RecordingEntry>
+  /** The history changed outside this window (a conversation finished, a recording was recovered). */
+  onChanged: (callback: () => void) => () => void
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
@@ -411,9 +427,17 @@ export interface ConversationAPI {
   /** Whether a diarizing provider (ElevenLabs/Deepgram/AssemblyAI) is
    * currently configured — gates the Conversation record button. */
   available: () => Promise<boolean>
-  /** Transcribe + save a captured multi-speaker clip. Always resolves to the
-   * saved RecordingEntry, even on a provider failure. */
-  save: (audioData: ArrayBuffer, metadata: { duration: number; filename?: string }) => Promise<RecordingEntry>
+  /** Record a conversation. False when something else is already being recorded. */
+  start: () => Promise<boolean>
+  state: () => Promise<ConversationState>
+  onState: (callback: (state: ConversationState) => void) => () => void
+  /** Store a finished conversation; it is transcribed in the background. */
+  save: (audioData: ArrayBuffer, metadata: { duration: number; sessionId?: number }) => Promise<void>
+}
+
+export interface ConversationState {
+  active: boolean
+  startedAt: number | null
 }
 
 export interface HistoryEncryptionStatus {

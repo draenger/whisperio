@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState } from 'react'
+import { useRef, useCallback } from 'react'
 import { isIndexUnavailable } from '../recordings/historyError'
 import { analyzeSpeech, mixToMono, clampThresholdDbfs, shouldApplySilenceGate } from '../audio/silenceGate'
 import { trimToWav } from '../audio/silenceTrim'
@@ -79,239 +79,223 @@ async function webmToWav(webmBuffer: ArrayBuffer): Promise<ArrayBuffer> {
   }
 }
 
+type CaptureSource = 'input' | 'output' | 'conversation'
+
+/** One open audio stream and everything recorded from it. */
+interface Capture {
+  source: CaptureSource
+  stream: MediaStream
+  recorder: MediaRecorder | null
+  chunks: Blob[]
+  startedAt: number
+}
+
 interface UseDictationReturn {
-  isRecording: boolean
-  /** Word count of the most recently transcribed (non-empty) result — real
-   * data from the actual transcript, used by DictationOverlay to render the
-   * post-paste "done" confirmation. Null once no transcript is available. */
-  lastWordCount: number | null
   startRecording: (sessionId?: number) => Promise<void>
   startOutputRecording: (sessionId?: number) => Promise<void>
+  startConversation: (sessionId?: number) => Promise<void>
   stopAndTranscribe: (sessionId?: number) => Promise<void>
   cancelRecording: () => void
 }
 
-export function useDictation(): UseDictationReturn {
-  const [isRecording, setIsRecording] = useState(false)
-  const [lastWordCount, setLastWordCount] = useState<number | null>(null)
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
-  const streamRef = useRef<MediaStream | null>(null)
-  const recordingStartTimeRef = useRef<number>(0)
-  const startGuardRef = useRef(new StartGuard())
+async function openMicrophone(source: CaptureSource, isCurrent: () => boolean): Promise<MediaStream | null> {
+  // Honor the user's selected input device (Settings > Audio > Input
+  // Device). Empty string means "System Default": omit the constraint.
+  const settings = await window.api.settings.load()
+  if (!isCurrent()) return null
+  const baseConstraints: MediaTrackConstraints = {
+    ...(source === 'input' ? { sampleRate: 16000 } : {}),
+    echoCancellation: true,
+    noiseSuppression: true
+  }
+  const usedSpecificDevice = !!settings.inputDeviceId
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: usedSpecificDevice
+        ? { ...baseConstraints, deviceId: { exact: settings.inputDeviceId } }
+        : baseConstraints
+    })
+  } catch (err) {
+    if (decideAfterGetUserMediaFailure(err, usedSpecificDevice) !== 'retry-default') throw err
+    console.warn('[Whisperio] Selected input device unavailable, falling back to system default:', err)
+    if (!isCurrent()) return null
+    return navigator.mediaDevices.getUserMedia({ audio: baseConstraints })
+  }
+}
 
-  const stopTracks = useCallback(() => {
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    mediaRecorderRef.current = null
-    setIsRecording(false)
+/** System audio (loopback); main's setDisplayMediaRequestHandler picks the source. */
+function openSystemAudio(): Promise<MediaStream> {
+  return navigator.mediaDevices.getDisplayMedia({ audio: true, video: false } as MediaStreamConstraints)
+}
+
+/** Stops the recorder and resolves with the whole clip. Never loses it: a recorder that does not answer yields what it delivered so far. */
+function finishRecorder(capture: Capture): Promise<Blob> {
+  const { recorder, chunks } = capture
+  const clip = (): Blob => new Blob(chunks, { type: recorder?.mimeType })
+  if (!recorder || recorder.state === 'inactive') return Promise.resolve(clip())
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      console.error('[Whisperio] recorder.onstop timed out after 5s')
+      resolve(clip())
+    }, 5000)
+    recorder.onstop = () => {
+      clearTimeout(timeout)
+      resolve(clip())
+    }
+    recorder.stop()
+  })
+}
+
+/**
+ * The only code in the app that opens an audio stream, and it holds at most one. Which window runs it
+ * and when is decided in the main process (dictation/hotkeyManager.ts).
+ */
+export function useDictation(): UseDictationReturn {
+  const captureRef = useRef<Capture | null>(null)
+  const startGuardRef = useRef(new StartGuard())
+  const openingRef = useRef<Promise<void>>(Promise.resolve())
+
+  /** Close the stream. Safe to call at any time. */
+  const release = useCallback(() => {
+    const capture = captureRef.current
+    if (!capture) return
+    captureRef.current = null
+    capture.stream.getTracks().forEach((t) => t.stop())
+    window.api.dictation.reportMicLive?.(false)
   }, [])
 
-  const startRecording = useCallback(async (sessionId?: number) => {
-    console.log('[Whisperio] startRecording called')
+  /** Close the stream and forget what was recorded. */
+  const discard = useCallback(() => {
+    const recorder = captureRef.current?.recorder
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.ondataavailable = null
+      try { recorder.stop() } catch { /* already stopped */ }
+    }
+    release()
+  }, [release])
+
+  const start = useCallback(async (source: CaptureSource, sessionId?: number) => {
     // Supersede any earlier in-flight start and release a stream/recorder left
     // from a previous session so a second press never leaks the first mic.
     const token = startGuardRef.current.begin()
-    const prevRecorder = mediaRecorderRef.current
-    if (prevRecorder && prevRecorder.state !== 'inactive') {
-      try { prevRecorder.stop() } catch { /* already stopped */ }
-    }
-    stopTracks()
+    const isCurrent = (): boolean => startGuardRef.current.isCurrent(token)
+    discard()
     // Main is waiting in 'recording'; on a failed start reset it to idle FIRST
     // (tagged with this session so a later session is never reset), then tell
     // the user via the error toast.
     const failStart = async (message: string): Promise<void> => {
+      release()
       try { await window.api.dictation.sendResult('', sessionId) } catch { /* best effort */ }
-      try { await window.api.dictation.reportError?.('Microphone unavailable', message) } catch { /* best effort */ }
+      const title = source === 'output' ? 'System audio unavailable' : 'Microphone unavailable'
+      try { await window.api.dictation.reportError?.(title, message) } catch { /* best effort */ }
     }
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        console.error('[Whisperio] getUserMedia not available in this context')
+      if (source !== 'output' && !navigator.mediaDevices?.getUserMedia) {
         await failStart('Audio capture is not available.')
         return
       }
-
-      // Honor the user's selected input device (Settings > Audio > Input
-      // Device). Empty string means "System Default": omit the constraint.
-      const settings = await window.api.settings.load()
-      if (!startGuardRef.current.isCurrent(token)) return
-      const baseConstraints: MediaTrackConstraints = {
-        sampleRate: 16000,
-        echoCancellation: true,
-        noiseSuppression: true
-      }
-      const usedSpecificDevice = !!settings.inputDeviceId
-      let stream: MediaStream
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: usedSpecificDevice
-            ? { ...baseConstraints, deviceId: { exact: settings.inputDeviceId } }
-            : baseConstraints
-        })
-      } catch (err) {
-        if (decideAfterGetUserMediaFailure(err, usedSpecificDevice) !== 'retry-default') throw err
-        console.warn('[Whisperio] Selected input device unavailable, falling back to system default:', err)
-        if (!startGuardRef.current.isCurrent(token)) return
-        stream = await navigator.mediaDevices.getUserMedia({ audio: baseConstraints })
-      }
-      // Stopped/cancelled/superseded while getUserMedia was pending: release
-      // the mic immediately instead of recording with nobody listening.
-      if (!startGuardRef.current.isCurrent(token)) {
+      // One request at a time: a start that was cancelled while the system was still
+      // opening the device must give it back before the next one asks for it.
+      const opening = openingRef.current.then(async () => {
+        if (!isCurrent()) return null
+        const opened = await (source === 'output' ? openSystemAudio() : openMicrophone(source, isCurrent))
+        if (isCurrent()) return opened
+        opened?.getTracks().forEach((t) => t.stop())
+        return null
+      })
+      openingRef.current = opening.then(() => {}, () => {})
+      const stream = await opening
+      if (!stream) return
+      if (!isCurrent()) {
         stream.getTracks().forEach((t) => t.stop())
-        console.log('[Whisperio] Start superseded — released freshly acquired stream')
         return
       }
-      console.log('[Whisperio] Got audio stream:', stream.getAudioTracks().length, 'tracks')
-      streamRef.current = stream
-      chunksRef.current = []
-      recordingStartTimeRef.current = Date.now()
+      // Owned from the first moment, so any failure below still closes it.
+      const chunks: Blob[] = []
+      const capture: Capture = { source, stream, recorder: null, chunks, startedAt: Date.now() }
+      captureRef.current = capture
+      window.api.dictation.reportMicLive?.(true)
+      if (source === 'output') {
+        // We only need the audio tracks — drop any video tracks
+        stream.getVideoTracks().forEach((t) => t.stop())
+        if (stream.getAudioTracks().length === 0) {
+          await failStart('No system audio track was available.')
+          return
+        }
+      }
+
+      // The device was unplugged: end the recording and keep it, as if Stop was pressed.
+      stream.getAudioTracks()[0]?.addEventListener?.('ended', () => {
+        if (captureRef.current === capture) window.api.dictation.requestStop?.()
+      })
 
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : 'audio/webm'
-      console.log('[Whisperio] Using mimeType:', mimeType)
-
-      const recorder = new MediaRecorder(stream, { mimeType })
-      mediaRecorderRef.current = recorder
-
+      const recorder = new MediaRecorder(source === 'output' ? new MediaStream(stream.getAudioTracks()) : stream, { mimeType })
+      capture.recorder = recorder
+      // Every piece also goes to disk at once, in order, so a crash or quit cannot lose it.
+      let writing: Promise<unknown> = Promise.resolve()
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunksRef.current.push(e.data)
-        }
+        if (e.data.size === 0) return
+        chunks.push(e.data)
+        if (sessionId === undefined) return
+        writing = writing
+          .then(() => e.data.arrayBuffer())
+          .then((piece) => window.api.dictation.appendDraft(sessionId, piece))
+          .catch(() => { /* the recording in memory is still complete */ })
       }
-
       recorder.onerror = (e) => {
         console.error('[Whisperio] MediaRecorder error:', e)
       }
-
       recorder.start(250)
-      setIsRecording(true)
-      console.log('[Whisperio] Recording started')
     } catch (err) {
       console.error('[Whisperio] Failed to start recording:', err)
-      if (startGuardRef.current.isCurrent(token)) {
-        stopTracks()
-        await failStart(micErrorMessage(err))
+      if (isCurrent()) {
+        await failStart(source === 'output' ? (err instanceof Error ? err.message : String(err)) : micErrorMessage(err))
       }
     }
-  }, [stopTracks])
+  }, [discard, release])
 
-  const startOutputRecording = useCallback(async (sessionId?: number) => {
-    console.log('[Whisperio] startOutputRecording called (system audio)')
-    const token = startGuardRef.current.begin()
-    const prevRecorder = mediaRecorderRef.current
-    if (prevRecorder && prevRecorder.state !== 'inactive') {
-      try { prevRecorder.stop() } catch { /* already stopped */ }
-    }
-    stopTracks()
-    const failStart = async (message: string): Promise<void> => {
-      try { await window.api.dictation.sendResult('', sessionId) } catch { /* best effort */ }
-      try { await window.api.dictation.reportError?.('System audio unavailable', message) } catch { /* best effort */ }
-    }
-    try {
-      // Use getDisplayMedia to capture system audio (loopback)
-      // The main process setDisplayMediaRequestHandler auto-selects the source
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        audio: true,
-        video: false
-      } as MediaStreamConstraints)
-
-      // Stopped/cancelled/superseded while the request was pending: release now.
-      if (!startGuardRef.current.isCurrent(token)) {
-        stream.getTracks().forEach((t) => t.stop())
-        console.log('[Whisperio] Output start superseded — released freshly acquired stream')
-        return
-      }
-
-      // We only need the audio tracks — drop any video tracks
-      stream.getVideoTracks().forEach((t) => t.stop())
-
-      const audioTracks = stream.getAudioTracks()
-      if (audioTracks.length === 0) {
-        console.error('[Whisperio] No audio tracks in display media stream')
-        await failStart('No system audio track was available.')
-        return
-      }
-      console.log('[Whisperio] Got system audio stream:', audioTracks.length, 'tracks')
-
-      // Create a new stream with only audio
-      const audioStream = new MediaStream(audioTracks)
-      streamRef.current = audioStream
-      chunksRef.current = []
-      recordingStartTimeRef.current = Date.now()
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm'
-
-      const recorder = new MediaRecorder(audioStream, { mimeType })
-      mediaRecorderRef.current = recorder
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunksRef.current.push(e.data)
-        }
-      }
-
-      recorder.onerror = (e) => {
-        console.error('[Whisperio] MediaRecorder error (output):', e)
-      }
-
-      recorder.start(250)
-      setIsRecording(true)
-      console.log('[Whisperio] Output recording started')
-    } catch (err) {
-      console.error('[Whisperio] Failed to start output recording:', err)
-      if (startGuardRef.current.isCurrent(token)) {
-        stopTracks()
-        await failStart(err instanceof Error ? err.message : String(err))
-      }
-    }
-  }, [])
+  const startRecording = useCallback((sessionId?: number) => start('input', sessionId), [start])
+  const startOutputRecording = useCallback((sessionId?: number) => start('output', sessionId), [start])
+  const startConversation = useCallback((sessionId?: number) => start('conversation', sessionId), [start])
 
   const stopAndTranscribe = useCallback(async (sessionId?: number) => {
-    console.log('[Whisperio] stopAndTranscribe called')
     // A start still awaiting getUserMedia must not begin recording after this.
     startGuardRef.current.invalidate()
     // Hoisted so the catch can mark a saved recording as failed instead of
     // leaving it stuck on 'pending' (rendered forever as "Processing...").
     let savedRecordingId: string | null = null
     try {
-      const recorder = mediaRecorderRef.current
-      if (!recorder || recorder.state === 'inactive') {
+      const capture = captureRef.current
+      if (!capture) {
         console.warn('[Whisperio] No active recorder — sending empty result to reset state')
-        setLastWordCount(null)
-        await window.api.dictation.sendResult('', sessionId)
+        await window.api.dictation.sendResult('', sessionId, 'empty')
         return
       }
 
-      const durationSec = Math.round((Date.now() - recordingStartTimeRef.current) / 1000)
-
-      const audioBlob = await new Promise<Blob>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          console.error('[Whisperio] recorder.onstop timed out after 5s')
-          stopTracks()
-          reject(new Error('recorder.onstop timeout'))
-        }, 5000)
-        recorder.onstop = () => {
-          clearTimeout(timeout)
-          const blob = new Blob(chunksRef.current, { type: recorder.mimeType })
-          console.log(`[Whisperio] Audio blob: ${blob.size} bytes, type: ${blob.type}`)
-          resolve(blob)
-        }
-        try {
-          recorder.stop()
-        } catch (err) {
-          clearTimeout(timeout)
-          reject(err)
-        }
-      })
-
-      stopTracks()
+      const seconds = (Date.now() - capture.startedAt) / 1000
+      const durationSec = Math.round(seconds)
+      const finished = finishRecorder(capture)
+      release()
+      const audioBlob = await finished
+      console.log(`[Whisperio] Audio blob: ${audioBlob.size} bytes, type: ${audioBlob.type}`)
 
       if (audioBlob.size < 1000) {
         console.warn('[Whisperio] Audio too short, sending empty result')
-        setLastWordCount(null)
+        await window.api.dictation.sendResult('', sessionId, 'empty')
+        return
+      }
+
+      if (capture.source === 'conversation') {
+        // Main stores it, then transcribes in the background; nothing is pasted.
+        try {
+          await window.api.conversation.save(await audioBlob.arrayBuffer(), { duration: seconds, sessionId })
+        } catch (err) {
+          console.error('[Whisperio] Failed to save the conversation:', err)
+          await window.api.dictation.reportError?.('Conversation not saved yet', 'Whisperio kept the audio and will try again at the next start.')
+        }
         await window.api.dictation.sendResult('', sessionId)
         return
       }
@@ -327,7 +311,7 @@ export function useDictation(): UseDictationReturn {
         try {
           const savedRecording = await window.api.recordings.save(
             arrayBuffer,
-            { duration: durationSec, provider: settings.sttProvider }
+            { duration: durationSec, provider: settings.sttProvider, sessionId }
           )
           savedRecordingId = savedRecording.id
           console.log(`[Whisperio] Recording saved: ${savedRecordingId}`)
@@ -349,7 +333,6 @@ export function useDictation(): UseDictationReturn {
         !(await recordingHasSpeech(arrayBuffer, settings.silenceGateThresholdDbfs))
       ) {
         console.warn('[Whisperio] Recording is silent — skipping transcription')
-        setLastWordCount(null)
         if (savedRecordingId) {
           try {
             await window.api.recordings.update(savedRecordingId, {
@@ -400,11 +383,6 @@ export function useDictation(): UseDictationReturn {
       const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer)
       console.log(`[Whisperio] Transcription result: ${text.length} chars`) // never log what was said
 
-      // Real word count of the actual transcript — consumed by the overlay's
-      // post-paste "done" confirmation (docs/design/wz-overlay.jsx phase 'done').
-      const trimmed = text ? text.trim() : ''
-      setLastWordCount(trimmed ? trimmed.split(/\s+/).filter(Boolean).length : null)
-
       // Update recording with successful transcription
       if (savedRecordingId) {
         try {
@@ -420,7 +398,6 @@ export function useDictation(): UseDictationReturn {
       await window.api.dictation.sendResult(text || '', sessionId)
     } catch (err) {
       console.error('[Whisperio] stopAndTranscribe error:', err)
-      setLastWordCount(null)
       // Mark the saved recording as failed so the Recordings UI stops showing
       // it as "Processing..." forever, and surface the error text.
       if (savedRecordingId) {
@@ -440,18 +417,12 @@ export function useDictation(): UseDictationReturn {
         console.error('[Whisperio] Failed to send empty result:', sendErr)
       }
     }
-  }, [stopTracks])
+  }, [release])
 
   const cancelRecording = useCallback(() => {
     startGuardRef.current.invalidate()
-    const recorder = mediaRecorderRef.current
-    if (recorder && recorder.state !== 'inactive') {
-      recorder.stop()
-    }
-    stopTracks()
-    chunksRef.current = []
-    setLastWordCount(null)
-  }, [stopTracks])
+    discard()
+  }, [discard])
 
-  return { isRecording, lastWordCount, startRecording, startOutputRecording, stopAndTranscribe, cancelRecording }
+  return { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording }
 }

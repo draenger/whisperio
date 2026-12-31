@@ -140,10 +140,11 @@ const coordinator = new ClipboardRestoreCoordinator(
 )
 setSharedCoordinator(coordinator)
 
+/** Resolves to false when the text only reached the clipboard. */
 export async function autoPaste(
   text: string,
   opts: { restoreClipboard?: boolean; restoreDelayMs?: number } = {}
-): Promise<void> {
+): Promise<boolean> {
   // Never log dictated content in production (privacy); log length only.
   if (isDev()) {
     console.log(`[Whisperio] autoPaste: "${text.substring(0, 80)}..."`)
@@ -165,7 +166,7 @@ export async function autoPaste(
       title: 'Whisperio — enable auto-paste',
       body: 'Your text is on the clipboard (press ⌘V). To paste automatically, enable Whisperio in System Settings → Privacy & Security → Accessibility.'
     }).show()
-    return
+    return false
   }
 
   // Wait for modifier keys from hotkey to release
@@ -175,7 +176,7 @@ export async function autoPaste(
   if (!(await sendKeystroke('paste'))) {
     // Nothing was pasted: keep the text on the clipboard so the user can paste it.
     if (handle) coordinator.cancel(handle)
-    return
+    return false
   }
 
   if (handle) {
@@ -191,6 +192,7 @@ export async function autoPaste(
     }
   }
   console.log('[Whisperio] autoPaste done')
+  return true
 }
 
 export function sendEnter(): void {

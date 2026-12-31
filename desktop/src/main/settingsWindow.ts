@@ -36,6 +36,7 @@ export function openSettingsWindow(initialTab?: string): void {
     title: 'Whisperio Settings',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      spellcheck: false,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true

@@ -38,6 +38,15 @@ test('start time, memory and idle CPU', async () => {
       await closeApp(l)
     }
   }
+  // The very first start: no settings file yet.
+  const first = await launchApp()
+  try {
+    await first.app.firstWindow()
+    await new Promise((r) => setTimeout(r, 1500))
+    report.measures['first-run-opens-settings'] = first.app.windows().some((w) => w.url().includes('settings'))
+  } finally {
+    await closeApp(first)
+  }
   const median = (v: number[]): number => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]
   report.measures['start-ms'] = { median: median(starts), all: starts }
   report.measures['open-settings-ms'] = { median: median(opens), all: opens }

@@ -545,7 +545,7 @@ function enqueue<T>(fn: () => T): Promise<T> {
   return result
 }
 
-function generateId(): string {
+export function generateId(): string {
   return `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 }
 
@@ -568,10 +568,14 @@ export async function saveRecording(
     segments?: SpeakerSegment[]
     transcription?: string
     status?: 'completed' | 'failed' | 'pending'
+    error?: string
+    /** Set for a recording that already had a safety copy (recordingDrafts.ts). */
+    id?: string
+    timestamp?: number
   }
 ): Promise<RecordingEntry> {
-  const id = generateId()
-  const timestamp = Date.now()
+  const id = metadata.id ?? generateId()
+  const timestamp = metadata.timestamp ?? Date.now()
   const base = `recording-${formatTimestamp(timestamp)}`
 
   // The seal decision AND the file write happen inside the mutation queue, i.e. serialized with
@@ -623,7 +627,8 @@ export async function saveRecording(
       recordedProcessName: metadata.recordedProcessName,
       recordedWindowTitle: metadata.recordedWindowTitle,
       segments: metadata.segments,
-      transcription: metadata.transcription
+      transcription: metadata.transcription,
+      error: metadata.error
     }
     try {
       const index = loadIndexForWrite()
@@ -648,6 +653,25 @@ export function updateRecording(id: string, updates: Partial<RecordingEntry>): P
     index.recordings[idx] = { ...index.recordings[idx], ...updates, updatedAt: Date.now() }
     saveIndex(index)
     return index.recordings[idx]
+  })
+}
+
+/** True when anything written about recordings must be encrypted. */
+export function historyIsSealed(): boolean {
+  return readIndexState().sealedOnDisk || encryptHistoryReader()
+}
+
+/**
+ * At start nothing can still be transcribing, so an entry left 'pending' by the last run would say
+ * "Processing..." forever. Turn it into a failed one, which offers to transcribe again.
+ */
+export function failInterruptedRecordings(error: string): Promise<number> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const stuck = index.recordings.filter((r) => r.status === 'pending' && !r.deletedAt)
+    for (const r of stuck) Object.assign(r, { status: 'failed', error, updatedAt: Date.now() })
+    if (stuck.length > 0) saveIndex(index)
+    return stuck.length
   })
 }
 

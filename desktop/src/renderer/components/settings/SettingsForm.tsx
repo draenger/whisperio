@@ -708,31 +708,27 @@ export function SettingsForm(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // --- Enumerate media devices ---
-  useEffect(() => {
-    async function loadDevices(): Promise<void> {
-      try {
-        // Request permission first so labels are populated
-        await navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
-          s.getTracks().forEach((t) => t.stop())
-        })
-        const devices = await navigator.mediaDevices.enumerateDevices()
-        setInputDevices(
-          devices
-            .filter((d) => d.kind === 'audioinput')
-            .map((d) => ({ deviceId: d.deviceId, label: d.label || `Microphone (${d.deviceId.slice(0, 8)})` }))
-        )
-        setOutputDevices(
-          devices
-            .filter((d) => d.kind === 'audiooutput')
-            .map((d) => ({ deviceId: d.deviceId, label: d.label || `Speaker (${d.deviceId.slice(0, 8)})` }))
-        )
-      } catch {
-        // Ignore — permissions may not be granted
-      }
+  // --- Device names. Reading them never opens the microphone. ---
+  const [deviceNamesHidden, setDeviceNamesHidden] = useState(false)
+  const loadDevices = useCallback(async (): Promise<void> => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      const list = (kind: MediaDeviceKind, fallback: string): MediaDeviceOption[] =>
+        devices
+          .filter((d) => d.kind === kind && d.deviceId)
+          .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `${fallback} ${i + 1}` }))
+      setInputDevices(list('audioinput', 'Microphone'))
+      setOutputDevices(list('audiooutput', 'Speaker'))
+      setDeviceNamesHidden(devices.some((d) => d.kind === 'audioinput' && !d.label))
+    } catch {
+      // No device list: "System Default" still works.
     }
-    loadDevices()
   }, [])
+  useEffect(() => { void loadDevices() }, [loadDevices])
+  const showDeviceNames = useCallback(async () => {
+    await window.api.settings.askMicrophoneAccess()
+    await loadDevices()
+  }, [loadDevices])
 
   // --- Save ---
   const handleSave = useCallback(async () => {
@@ -1084,6 +1080,7 @@ export function SettingsForm(): ReactElement {
                       setSaveRecordings={setSaveRecordings}
                       inputDevices={inputDevices}
                       outputDevices={outputDevices}
+                      onShowDeviceNames={deviceNamesHidden ? showDeviceNames : undefined}
                       s={s}
                       theme={theme}
                     />
@@ -2264,7 +2261,7 @@ function AudioTab({
   silenceGate, setSilenceGate,
   silenceGateThresholdDbfs, setSilenceGateThresholdDbfs,
   trimSilence, setTrimSilence,
-  inputDevices, outputDevices,
+  inputDevices, outputDevices, onShowDeviceNames,
   s, theme
 }: {
   inputDeviceId: string
@@ -2281,6 +2278,8 @@ function AudioTab({
   setTrimSilence: (v: boolean) => void
   inputDevices: MediaDeviceOption[]
   outputDevices: MediaDeviceOption[]
+  /** Set only when the system hides the names until access is granted. */
+  onShowDeviceNames?: () => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
@@ -2305,6 +2304,11 @@ function AudioTab({
             <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
           ))}
         </select>
+        {onShowDeviceNames && (
+          <button type="button" onClick={onShowDeviceNames} style={{ ...s.button, marginTop: 8 }}>
+            Allow microphone access to see device names
+          </button>
+        )}
       </div>
 
       <div style={s.card}>

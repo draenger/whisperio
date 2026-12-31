@@ -31,17 +31,22 @@ export function broadcastToOverlays(channel: string, ...args: unknown[]): void {
   }
 }
 
+/** The one window that records. Kept until it closes, so Stop always reaches the window that started. */
+let recorder: BrowserWindow | null = null
+let onRecorderGone: (() => void) | null = null
+
+/** Called when the recording window closes or crashes (its display was unplugged, for example). */
+export function setRecorderGoneHandler(handler: () => void): void {
+  onRecorderGone = handler
+}
+
 /**
- * Send an IPC message to only the FIRST (primary) overlay window.
+ * Send an IPC message to only the recording overlay window (the first one).
  * Used for recording commands so only one window actually records audio.
  */
 export function sendToPrimaryOverlay(channel: string, ...args: unknown[]): void {
-  for (const win of overlayWindows.values()) {
-    if (!win.isDestroyed()) {
-      win.webContents.send(channel, ...args)
-      return
-    }
-  }
+  if (!recorder || recorder.isDestroyed()) recorder = getOverlayWindow()
+  recorder?.webContents.send(channel, ...args)
 }
 
 /**
@@ -105,6 +110,7 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
     focusable: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      spellcheck: false,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
@@ -158,11 +164,22 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
     )
   })
 
+  // A crashed page cannot record or show anything: drop the window, the next session makes a new one.
+  win.webContents.on('render-process-gone', () => {
+    if (!win.isDestroyed()) win.destroy()
+  })
+
   win.on('closed', () => {
-    overlayWindows.delete(display.id)
-    overlayReadyState.delete(display.id)
-    overlayReadyPromises.delete(display.id)
-    overlayReadyResolvers.delete(display.id)
+    if (overlayWindows.get(display.id) === win) {
+      overlayWindows.delete(display.id)
+      overlayReadyState.delete(display.id)
+      overlayReadyPromises.delete(display.id)
+      overlayReadyResolvers.delete(display.id)
+    }
+    if (win === recorder) {
+      recorder = null
+      onRecorderGone?.()
+    }
   })
 
   overlayWindows.set(display.id, win)
@@ -239,6 +256,7 @@ export function hideOverlay(): void {
 }
 
 export function destroyOverlay(): void {
+  onRecorderGone = null // quitting: what was recorded is on disk and is picked up at the next start
   for (const win of overlayWindows.values()) {
     if (!win.isDestroyed()) {
       win.close()

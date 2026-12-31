@@ -6,7 +6,6 @@ import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
 import { formatClock } from '../../formatClock'
 import { providerName } from '../../providerNames'
-import { micErrorMessage } from '../../audio/micError'
 import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
 
 // Group-conversation mode (multi-speaker transcription) — mirrors
@@ -173,14 +172,23 @@ export function RecordingsView(): ReactElement {
   // whether a diarizing provider (ElevenLabs/Deepgram/AssemblyAI) is
   // configured, same guard as SettingsStore.makeConversationTranscriber().
   const [conversationAvailable, setConversationAvailable] = useState(true)
-  const [isCapturing, setIsCapturing] = useState(false)
+  // The recording itself belongs to the bar (see useDictation.ts), so closing or
+  // leaving this view does not touch it. Here we only show it and offer Stop.
+  const [captureStartedAt, setCaptureStartedAt] = useState<number | null>(null)
   const [captureElapsed, setCaptureElapsed] = useState(0)
-  const [captureBusy, setCaptureBusy] = useState(false)
-  const captureRecorderRef = useRef<MediaRecorder | null>(null)
-  const captureStreamRef = useRef<MediaStream | null>(null)
-  const captureChunksRef = useRef<Blob[]>([])
-  const captureStartRef = useRef(0)
-  const captureTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const isCapturing = captureStartedAt !== null
+  useEffect(() => {
+    const show = (st: { active: boolean; startedAt: number | null }): void => setCaptureStartedAt(st.active ? st.startedAt : null)
+    window.api.conversation.state().then(show).catch(() => {})
+    return window.api.conversation.onState(show)
+  }, [])
+  useEffect(() => {
+    if (captureStartedAt === null) return undefined
+    const tick = (): void => setCaptureElapsed(Math.max(0, (Date.now() - captureStartedAt) / 1000))
+    tick()
+    const iv = setInterval(tick, 250)
+    return () => clearInterval(iv)
+  }, [captureStartedAt])
 
   useEffect(() => {
     let cancelled = false
@@ -216,6 +224,7 @@ export function RecordingsView(): ReactElement {
   useEffect(() => {
     loadRecordings()
     refreshLocked()
+    return window.api.recordings.onChanged(() => { void loadRecordings() })
   }, [loadRecordings, refreshLocked])
 
   const handleTryAgain = useCallback(async () => {
@@ -355,81 +364,15 @@ export function RecordingsView(): ReactElement {
     setTimeout(() => setCopiedId(null), 1500)
   }, [])
 
-  const stopCaptureTimer = (): void => {
-    if (captureTimerRef.current) {
-      clearInterval(captureTimerRef.current)
-      captureTimerRef.current = null
-    }
-  }
-
-  const startConversationCapture = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia) return
+  const startConversation = useCallback(async () => {
     setActionError(null)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true }
-      })
-      captureStreamRef.current = stream
-      captureChunksRef.current = []
-      captureStartRef.current = Date.now()
-      setCaptureElapsed(0)
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm'
-      const recorder = new MediaRecorder(stream, { mimeType })
-      captureRecorderRef.current = recorder
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) captureChunksRef.current.push(e.data)
-      }
-      recorder.start(250)
-      setIsCapturing(true)
-      captureTimerRef.current = setInterval(() => {
-        setCaptureElapsed((Date.now() - captureStartRef.current) / 1000)
-      }, 250)
+      if (!(await window.api.conversation.start())) setActionError('Something else is being recorded. Stop it first.')
     } catch (err) {
-      console.error('[Whisperio] Conversation capture failed to start:', err)
-      captureStreamRef.current?.getTracks().forEach((t) => t.stop())
-      captureStreamRef.current = null
-      setActionError(micErrorMessage(err))
+      console.error('[Whisperio] Conversation did not start:', err)
+      setActionError('The recording did not start. Please try again.')
     }
   }, [])
-
-  const stopConversationCapture = useCallback(async () => {
-    const recorder = captureRecorderRef.current
-    if (!recorder) return
-    const duration = (Date.now() - captureStartRef.current) / 1000
-    stopCaptureTimer()
-
-    const stopped = new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve()
-    })
-    recorder.stop()
-    captureStreamRef.current?.getTracks().forEach((t) => t.stop())
-    captureStreamRef.current = null
-    captureRecorderRef.current = null
-    setIsCapturing(false)
-    await stopped
-
-    setCaptureBusy(true)
-    try {
-      const blob = new Blob(captureChunksRef.current, { type: 'audio/webm' })
-      const buffer = await blob.arrayBuffer()
-      await window.api.conversation.save(buffer, { duration, filename: 'conversation.webm' })
-      await loadRecordings()
-    } catch (err) {
-      console.error('[Whisperio] Failed to save the conversation:', err)
-      setActionError('The conversation could not be saved.')
-    } finally {
-      setCaptureBusy(false)
-    }
-  }, [loadRecordings])
-
-  // Leaving this view ends the recording and saves it. Otherwise the microphone
-  // would stay on with no button left to stop it.
-  const stopCaptureRef = useRef(stopConversationCapture)
-  stopCaptureRef.current = stopConversationCapture
-  useEffect(() => () => { void stopCaptureRef.current() }, [])
 
   const formatDate = (timestamp: number): string => {
     const d = new Date(timestamp)
@@ -565,8 +508,8 @@ export function RecordingsView(): ReactElement {
             </span>
           )}
           <button
-            onClick={isCapturing ? stopConversationCapture : startConversationCapture}
-            disabled={(!conversationAvailable && !isCapturing) || captureBusy}
+            onClick={isCapturing ? () => window.api.dictation.requestStop() : startConversation}
+            disabled={!conversationAvailable && !isCapturing}
             data-testid="conversation-record-button"
             title={
               conversationAvailable || isCapturing
@@ -596,11 +539,7 @@ export function RecordingsView(): ReactElement {
                 background: isCapturing ? theme.bg : theme.danger
               }}
             />
-            {captureBusy
-              ? 'Transcribing…'
-              : isCapturing
-                ? `Stop · ${formatClock(captureElapsed)}`
-                : 'New Conversation'}
+            {isCapturing ? `Stop · ${formatClock(captureElapsed)}` : 'New Conversation'}
           </button>
           <button
             onClick={loadRecordings}

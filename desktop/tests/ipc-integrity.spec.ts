@@ -107,7 +107,8 @@ const preloadSrc = fs.readFileSync(PRELOAD_FILE, 'utf8')
 
 const preloadInvokeChannels = new Set(matchAll(/ipcRenderer\.invoke\(\s*'([^']+)'/g, preloadSrc))
 const preloadSendChannels = new Set(matchAll(/ipcRenderer\.send\(\s*'([^']+)'/g, preloadSrc))
-const preloadOnChannels = new Set(matchAll(/ipcRenderer\.on\(\s*'([^']+)'/g, preloadSrc))
+// listen(channel, callback) is the preload's own helper around ipcRenderer.on.
+const preloadOnChannels = new Set(matchAll(/(?:ipcRenderer\.on|\blisten(?:<\w+>)?)\(\s*'([^']+)'/g, preloadSrc))
 
 // contextBridge.exposeInMainWorld('api', { dictation: dictationApi, ... })
 function parseBridgeSurface(src: string): Set<string> {

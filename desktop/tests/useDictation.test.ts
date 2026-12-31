@@ -55,16 +55,20 @@ function mockApi(overrides: { saveRecordings: boolean; inputDeviceId?: string; s
   update: ReturnType<typeof vi.fn>
   transcribe: ReturnType<typeof vi.fn>
   sendResult: ReturnType<typeof vi.fn>
+  reportMicLive: ReturnType<typeof vi.fn>
 } {
   const save = vi.fn().mockResolvedValue({ id: 'rec-1' })
   const update = vi.fn().mockResolvedValue(null)
   const transcribe = vi.fn().mockResolvedValue('hello world')
   const sendResult = vi.fn().mockResolvedValue(undefined)
+  const reportMicLive = vi.fn()
 
   const api = {
     dictation: {
       transcribe,
-      sendResult
+      sendResult,
+      reportMicLive,
+      appendDraft: vi.fn().mockResolvedValue(undefined)
     },
     settings: {
       load: vi.fn().mockResolvedValue({
@@ -82,7 +86,7 @@ function mockApi(overrides: { saveRecordings: boolean; inputDeviceId?: string; s
   }
   // @ts-expect-error minimal test double — only the methods this hook calls are exercised
   window.api = api
-  return { save, update, transcribe, sendResult }
+  return { save, update, transcribe, sendResult, reportMicLive }
 }
 
 beforeEach(() => {
@@ -132,7 +136,7 @@ describe('useDictation — saveRecordings gate', () => {
     expect(save).toHaveBeenCalledTimes(1)
     const [audioData, metadata] = save.mock.calls[0]
     expect(audioData).toBeInstanceOf(ArrayBuffer)
-    expect(metadata).toEqual({ duration: expect.any(Number), provider: 'openai' })
+    expect(metadata).toEqual({ duration: expect.any(Number), provider: 'openai', sessionId: 9 })
     expect(update).toHaveBeenCalledWith('rec-1', { status: 'completed', transcription: 'hello world' })
     expect(sendResult).toHaveBeenCalledWith('hello world', 9)
   })
@@ -260,21 +264,20 @@ describe('useDictation — start race and device fallback', () => {
     let startP!: Promise<void>
     await act(async () => { startP = result.current.startRecording() })
     await act(async () => { await result.current.stopAndTranscribe(3) })
-    expect(sendResult).toHaveBeenCalledWith('', 3)
+    expect(sendResult).toHaveBeenCalledWith('', 3, 'empty')
     await act(async () => { resolveGum(stream); await startP })
     expect(stream.getTracks()[0].stop).toHaveBeenCalled()
-    expect(result.current.isRecording).toBe(false)
   })
 
   it('falls back to the default device when the selected one is gone', async () => {
-    mockApi({ saveRecordings: false, inputDeviceId: 'gone' })
+    const { reportMicLive } = mockApi({ saveRecordings: false, inputDeviceId: 'gone' })
     const gum = navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>
     gum.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'OverconstrainedError' }))
     const { result } = renderHook(() => useDictation())
     await act(async () => { await result.current.startRecording() })
     expect(gum).toHaveBeenCalledTimes(2)
     expect(gum.mock.calls[1][0].audio.deviceId).toBeUndefined()
-    expect(result.current.isRecording).toBe(true)
+    expect(reportMicLive).toHaveBeenLastCalledWith(true)
   })
 
   it('reports an error and resets main when no mic can be opened', async () => {
@@ -305,6 +308,5 @@ describe('useDictation — start race and device fallback', () => {
     await act(async () => { result.current.cancelRecording() })
     await act(async () => { resolveGdm(stream); await startP })
     expect(stream.getTracks()[0].stop).toHaveBeenCalled()
-    expect(result.current.isRecording).toBe(false)
   })
 })

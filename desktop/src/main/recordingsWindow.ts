@@ -31,6 +31,7 @@ export function openRecordingsWindow(): void {
     title: 'Whisperio Recordings',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      spellcheck: false,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true

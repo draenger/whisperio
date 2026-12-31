@@ -6,6 +6,7 @@
 - Only pages inside the app's own folder can use the microphone or call the main process. Before, any local
   HTML file opened in a Whisperio window was trusted and could read the settings.
 - The recording bar now runs in the sandbox like the other windows, and every message to the main process is checked.
+- The app no longer asks a Google server for spelling dictionaries.
 - The windows no longer contact Google for fonts; the same fonts now come with the app.
 - The packaged app can no longer be started as a plain Node.js runtime or with a debugger attached.
 - Updated build tools with known vulnerabilities.
@@ -20,7 +21,16 @@
 - The recording timer no longer starts over after a minute.
 - Global hotkeys keep working when you leave the Hotkeys tab or close the window while setting a new one.
 - Errors name the missing key or the microphone problem, and a click on the notification opens the right settings.
-- Leaving the history while recording a conversation stops the microphone and saves the recording.
+- The microphone is never on without a sign: one part of the app opens it, the recording bar is on screen on
+  every display while it is open, and the bar has a Stop button. Before, the command hotkey during a dictation
+  (or the other way round) and a double click on "New Conversation" could leave it on unseen.
+- Recordings are written to disk while you speak. Closing a window, quitting or a crash no longer loses them:
+  they are in the history after the next start, ready to transcribe again. This also covers a provider that
+  never answers. With "Save recordings to disk" off, dictations are still never written to disk.
+- A conversation keeps recording when you close the window or change the tab.
+- Opening the settings no longer turns the microphone on to read device names.
+- "Pasted" is shown after the text was pasted, and no longer stays over the next recording.
+- "on-device" is shown only when the server runs on this computer, not elsewhere in your network.
 - Text is readable in both themes with every accent color, and missing borders and backgrounds are back.
 - The Sync tab no longer says that keys can be restored on another computer. They cannot.
 - A voice command that finishes after you cancelled it is no longer pasted.

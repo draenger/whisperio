@@ -62,6 +62,8 @@ const mockEnsureOverlayReady = vi.fn()
 const mockBroadcastToOverlays = vi.fn()
 const mockSendToPrimaryOverlay = vi.fn()
 
+vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
+
 vi.mock('../src/main/dictation/overlayWindow', () => ({
   showOverlay: (...args: unknown[]) => mockShowOverlay(...args),
   hideOverlay: (...args: unknown[]) => mockHideOverlay(...args),
@@ -285,7 +287,7 @@ describe('hotkeyManager edge branches', () => {
       mod.registerHotkey()
       await registered('F10')()
       expect(mod.getState()).toBe('idle')
-      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('cannot activate command mode'))
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('cannot record'))
       expect(mockShowOverlay).not.toHaveBeenCalled()
     })
 
@@ -321,7 +323,7 @@ describe('hotkeyManager edge branches', () => {
       expect(mod.getState()).toBe(target)
       await registered('F10')()
       expect(mod.getState()).toBe('idle')
-      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('(command hotkey)'))
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Force-resetting from'))
     })
 
     it('cliStop ends a command recording (-> transcribing)', async () => {

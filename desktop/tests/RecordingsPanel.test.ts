@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { createElement } from 'react'
-import { render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { RecordingsView } from '../src/renderer/components/recordings/RecordingsPanel'
 
 /**
@@ -46,15 +46,19 @@ function mockApi(overrides: Partial<Record<string, unknown>> = {}): {
       deleteByDate,
       reprocess: vi.fn().mockResolvedValue(null),
       cleanup,
+      onChanged: vi.fn(() => () => {}),
       ...((overrides.recordings as Record<string, unknown>) ?? {})
     },
     settings: {
       load: vi.fn().mockResolvedValue({ cleanupMode: 'full', cleanupTemplates: TEMPLATES }),
       ...((overrides.settings as Record<string, unknown>) ?? {})
     },
+    dictation: { requestStop: vi.fn() },
     conversation: {
       available: vi.fn().mockResolvedValue(true),
-      save: vi.fn().mockResolvedValue({ ...RECORDING }),
+      start: vi.fn().mockResolvedValue(true),
+      state: vi.fn().mockResolvedValue({ active: false, startedAt: null }),
+      onState: vi.fn(() => () => {}),
       ...((overrides.conversation as Record<string, unknown>) ?? {})
     }
   }
@@ -343,42 +347,54 @@ describe('RecordingsView history unreadable notice', () => {
 })
 
 describe('RecordingsPanel — conversation recording', () => {
-  const stopTrack = vi.fn()
-  class FakeRecorder {
-    static isTypeSupported = (): boolean => true
-    ondataavailable: ((e: { data: Blob }) => void) | null = null
-    onstop: (() => void) | null = null
-    start(): void {}
-    stop(): void { setTimeout(() => this.onstop?.(), 0) }
+  type State = { active: boolean; startedAt: number | null }
+  const withState = (): ((st: State) => void) => {
+    let push: (st: State) => void = () => {}
+    mockApi({ conversation: { onState: (cb: (st: State) => void) => { push = cb; return () => {} } } })
+    return (st) => act(() => push(st))
   }
-  const setMicrophone = (getUserMedia: () => Promise<unknown>): void => {
-    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })
-    vi.stubGlobal('MediaRecorder', FakeRecorder)
-  }
-  afterEach(() => {
-    stopTrack.mockClear()
-    vi.unstubAllGlobals()
-    Reflect.deleteProperty(navigator, 'mediaDevices')
-  })
 
-  it('says why the recording did not start', async () => {
-    mockApi()
-    setMicrophone(() => Promise.reject(Object.assign(new Error('Requested device not found'), { name: 'NotFoundError' })))
+  it('asks the main process to record and never opens the microphone itself', async () => {
+    withState()
+    const getUserMedia = vi.fn()
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })
     render(createElement(RecordingsView))
     fireEvent.click(await screen.findByText('New Conversation'))
-    expect((await screen.findByRole('alert')).textContent).toContain('No microphone found')
+    await waitFor(() => expect(window.api.conversation.start).toHaveBeenCalledTimes(1))
+    expect(getUserMedia).not.toHaveBeenCalled()
   })
 
-  it('leaving the view stops the microphone and saves what was recorded', async () => {
-    mockApi()
-    const save = window.api.conversation.save
-    setMicrophone(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }] }))
-    const view = render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText('New Conversation'))
+  it('shows the running recording with Stop, also when the window is opened in the middle of it', async () => {
+    mockApi({ conversation: { state: vi.fn().mockResolvedValue({ active: true, startedAt: Date.now() - 65_000 }) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(/^Stop · 1:05/))
+    expect(window.api.dictation.requestStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back to New Conversation when the recording ends elsewhere', async () => {
+    const push = withState()
+    render(createElement(RecordingsView))
+    await screen.findByText('New Conversation')
+    push({ active: true, startedAt: Date.now() })
     await screen.findByText(/^Stop · 0:00/)
-    expect(stopTrack).not.toHaveBeenCalled()
-    view.unmount()
-    expect(stopTrack).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    push({ active: false, startedAt: null })
+    await screen.findByText('New Conversation')
+  })
+
+  it('says so when something else is being recorded', async () => {
+    mockApi({ conversation: { start: vi.fn().mockResolvedValue(false) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('New Conversation'))
+    expect((await screen.findByRole('alert')).textContent).toContain('Stop it first')
+  })
+
+  it('reloads the list when the history changes elsewhere', async () => {
+    let changed: () => void = () => {}
+    mockApi({ recordings: { onChanged: (cb: () => void) => { changed = cb; return () => {} } } })
+    render(createElement(RecordingsView))
+    await screen.findByText('New Conversation')
+    const before = vi.mocked(window.api.recordings.list).mock.calls.length
+    act(() => changed())
+    await waitFor(() => expect(window.api.recordings.list).toHaveBeenCalledTimes(before + 1))
   })
 })

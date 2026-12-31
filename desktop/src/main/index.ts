@@ -1,8 +1,10 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell, systemPreferences } from 'electron'
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener } from './dictation'
+import { appendDraft, deleteLeftoverDrafts, draftId, dropDraft, recoverLeftoverDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
+import { transcribeStoredConversation } from './conversationRecording'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -22,7 +24,6 @@ import { errName } from './secure/errName'
 import { isEncryptionAvailable as isKeyStoreAvailable } from './secure/keyStore'
 import {
   transcribeAudio,
-  transcribeConversation,
   getConfiguredDiarizingProvider,
   handleRecordingsCleanup,
   type OnDemandCleanupRequest
@@ -30,7 +31,7 @@ import {
 import { coerceWavArg } from './audioFormat'
 import { transcriptText } from './dictation/conversation'
 import { openSettingsWindow } from './settingsWindow'
-import { getRecentErrors, notifyError, setErrorClickHandler } from './errorHandler'
+import { getRecentErrors, notifyError, notifyInfo, setErrorClickHandler } from './errorHandler'
 import { openRecordingsWindow } from './recordingsWindow'
 import {
   getRecordings,
@@ -42,6 +43,7 @@ import {
   getRecordingAudio,
   resumeAudioMigration,
   updateRecording,
+  failInterruptedRecordings,
   getHistoryEncryptionStatus,
   setHistoryEncryption,
   getEncryptionProgress,
@@ -191,6 +193,7 @@ if (!gotSingleInstanceLock) {
 async function reprocessRecording(id: string) {
   const entry = getRecording(id)
   if (!entry) return null
+  if (entry.provider === 'conversation') return transcribeStoredConversation(id)
 
   let audioBuffer: Buffer | null
   try {
@@ -221,32 +224,27 @@ async function reprocessRecording(id: string) {
   }
 }
 
-// Group-conversation mode (multi-speaker recording): transcribe a captured
-// clip through the first configured diarizing provider, then save it as a
-// RecordingEntry carrying `segments` (see recordingStore.ts's doc comment)
-// alongside a labeled plain-text rendering (conversation.ts's
-// transcriptText()) so every existing text-only consumer — search, copy,
-// on-demand cleanup — keeps working unchanged. Mirrors reprocessRecording()
-// above's fail-soft shape: a provider failure still saves a 'failed' entry
-// with the error message rather than losing the captured audio.
-async function saveConversationRecording(audioBuffer: Buffer, filename: string, duration: number) {
+function sendToAllWindows(channel: string, ...args: unknown[]): void {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send(channel, ...args)
+  }
+}
+
+function announceRecovered(): void {
+  sendToAllWindows('recordings:changed')
+  notifyInfo('Recording recovered', 'It was interrupted before it was transcribed. You will find it in Recordings.')
+}
+
+/** What the last run could not finish: safety copies become recordings, "Processing..." becomes a retry. */
+async function recoverLastRun(): Promise<void> {
   try {
-    const { segments, text } = await transcribeConversation(audioBuffer, filename)
-    const labeled = segments.length > 0 ? transcriptText(segments, {}) : text
-    return saveRecording(audioBuffer, {
-      duration,
-      provider: 'conversation',
-      segments,
-      transcription: labeled,
-      status: 'completed'
-    })
+    const stuck = await failInterruptedRecordings(INTERRUPTED_MESSAGE)
+    const recovered = await recoverLeftoverDrafts()
+    if (recovered > 0) announceRecovered()
+    else if (stuck > 0) sendToAllWindows('recordings:changed')
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    return saveRecording(audioBuffer, {
-      duration,
-      provider: 'conversation',
-      status: 'failed'
-    }).then((entry) => updateRecording(entry.id, { error: message }))
+    // Locked or unreadable history: nothing was touched, the next start tries again.
+    console.error('[Whisperio] Recovery postponed:', (err as Error).name)
   }
 }
 
@@ -265,6 +263,9 @@ app.whenReady().then(() => {
   // Screen-lock state for URL gating (start-class URL commands are ignored while locked).
   powerMonitor.on('lock-screen', () => { screenLocked = true })
   powerMonitor.on('unlock-screen', () => { screenLocked = false })
+  // The spell checker would download dictionaries from a Google server.
+  session.defaultSession.setSpellCheckerEnabled(false)
+
   // Grant media (microphone) permission ONLY to our own renderer windows.
   // Fail closed for any other origin so a future remote/iframe navigation can't
   // silently obtain mic access.
@@ -405,6 +406,10 @@ app.whenReady().then(() => {
   // any functionality — keys entered while storage is unavailable still work
   // for the session, they are just not persisted (fail closed).
   ipcMain.handle('settings:linuxKeyringWarning', guard(() => (isLinuxKeyringIssue() ? LINUX_KEYRING_WARNING : null)))
+  // Device names are hidden until the app may use the microphone. Ask for that, without opening it.
+  ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
+    process.platform === 'darwin' ? systemPreferences.askForMediaAccess('microphone') : true
+  ))
   ipcMain.handle('settings:keyStorageAvailable', guard(() => isKeyStoreAvailable()))
 
   // Pause/resume hotkeys during shortcut recording in settings
@@ -499,15 +504,18 @@ app.whenReady().then(() => {
   }))
   ipcMain.handle('history:encryption:status', guard(() => getEncryptionProgress()))
   // Locked-history recovery: crypto-shred + start fresh. Refuses unless history is really locked.
-  ipcMain.handle('history:reset', guard((_e, opts?: { confirmDestroy?: boolean }) =>
-    resetLockedHistory(opts?.confirmDestroy === true)
-  ))
+  ipcMain.handle('history:reset', guard(async (_e, opts?: { confirmDestroy?: boolean }) => {
+    const report = await resetLockedHistory(opts?.confirmDestroy === true)
+    if (report.ok) deleteLeftoverDrafts()
+    return report
+  }))
   // Resume an interrupted audio migration (quit/crash mid-job) once at startup.
   try { sweepShreddedOrphans() } catch { /* best-effort */ }
   void resumeAudioMigration()
+  void recoverLastRun()
   ipcMain.handle('recordings:list', guard(() => getRecordings()))
   ipcMain.handle('recordings:get', guard((_e, id: string) => getRecording(id)))
-  ipcMain.handle('recordings:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; provider: string }) => {
+  ipcMain.handle('recordings:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; provider: string; sessionId?: number }) => {
     // Context-aware tone (v1.5 Work Item B): captured HERE, at recording
     // time, and persisted onto the entry (recordingStore.ts's
     // RecordingEntry.recordedProcessName/recordedWindowTitle) — so a later
@@ -519,11 +527,16 @@ app.whenReady().then(() => {
     const context = settings.contextAwareTone
       ? await getActiveContext({ includeWindowTitle: settings.windowTitlePermissionEnabled })
       : null
-    return saveRecording(audioBuffer, {
-      ...metadata,
+    const { duration, provider, sessionId } = metadata
+    const entry = await saveRecording(audioBuffer, {
+      duration,
+      provider,
+      id: draftId(sessionId),
       recordedProcessName: context?.processName,
       recordedWindowTitle: context?.windowTitle
     })
+    if (sessionId !== undefined) dropDraft(sessionId)
+    return entry
   }))
   ipcMain.handle('recordings:update', guard((_e, id: string, updates: unknown) =>
     // Allowlist: only status/transcription/error are renderer-editable. filepath,
@@ -531,7 +544,11 @@ app.whenReady().then(() => {
     updateRecording(String(id), sanitizeRecordingUpdate(updates))
   ))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
-  ipcMain.handle('recordings:deleteAll', guard(() => deleteAllRecordings()))
+  ipcMain.handle('recordings:deleteAll', guard(async () => {
+    const report = await deleteAllRecordings()
+    deleteLeftoverDrafts()
+    return report
+  }))
   ipcMain.handle('recordings:deleteByDate', guard((_e, date: string) => deleteRecordingsByDate(date)))
   ipcMain.handle('recordings:getAudio', guard((_e, id: string) => {
     try {
@@ -562,11 +579,18 @@ app.whenReady().then(() => {
   // Deepgram/AssemblyAI) is configured, checked BEFORE the renderer even
   // starts capturing audio.
   ipcMain.handle('conversation:available', guard(() => getConfiguredDiarizingProvider(getEffectiveSettings()) !== null))
-  ipcMain.handle(
-    'conversation:save',
-    guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; filename?: string }) =>
-      saveConversationRecording(audioBuffer, metadata.filename || 'conversation.webm', metadata.duration)
-  ))
+  ipcMain.handle('conversation:start', guard(() => startConversation()))
+  ipcMain.handle('conversation:state', guard(() => getConversationState()))
+  setConversationListener((st) => sendToAllWindows('conversation:state', st))
+  ipcMain.handle('conversation:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; sessionId?: number }) => {
+    const { duration, sessionId } = metadata
+    const entry = await saveRecording(audioBuffer, { duration, provider: 'conversation', id: draftId(sessionId) })
+    if (sessionId !== undefined) dropDraft(sessionId)
+    sendToAllWindows('recordings:changed')
+    // Not awaited: the audio is safe, and a slow provider must not hold up the next dictation.
+    void transcribeStoredConversation(entry.id).finally(() => sendToAllWindows('recordings:changed'))
+  }))
+  ipcMain.handle('dictation:draft', guard((_e, sessionId: number, piece: Buffer) => appendDraft(sessionId, Buffer.from(piece))))
   ipcMain.handle('recordings:renameSpeaker', guard(async (_e, id: string, speakerId: string, name: string) => {
     const entry = getRecording(id)
     if (!entry) return null
@@ -681,7 +705,7 @@ app.whenReady().then(() => {
   ipcMain.handle('app:getVersion', guard(() => app.getVersion()))
 
   // Initialize Whisperio dictation (overlay + hotkey)
-  initDictation()
+  initDictation(announceRecovered)
 
   // Create system tray icon (replaces anchor window)
   createTray()
