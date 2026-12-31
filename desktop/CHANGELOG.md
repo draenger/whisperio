@@ -10,7 +10,19 @@
 - The packaged app can no longer be started as a plain Node.js runtime or with a debugger attached.
 - Updated build tools with known vulnerabilities.
 
+### New
+- The first start opens the settings with three short steps, and the status says "Needs setup" until a
+  provider can transcribe.
+- Settings and history work from the keyboard and with a screen reader. Animations stop when the system
+  asks for reduced motion.
+
 ### Fixes
+- The recording timer no longer starts over after a minute.
+- Global hotkeys keep working when you leave the Hotkeys tab or close the window while setting a new one.
+- Errors name the missing key or the microphone problem, and a click on the notification opens the right settings.
+- Leaving the history while recording a conversation stops the microphone and saves the recording.
+- Text is readable in both themes with every accent color, and missing borders and backgrounds are back.
+- The Sync tab no longer says that keys can be restored on another computer. They cannot.
 - A voice command that finishes after you cancelled it is no longer pasted.
 - Linux: when `xdotool` is missing or fails, you get a message and your text stays in the clipboard.
 - Transcript cleanup through Claude uses the same default model as the model picker.
