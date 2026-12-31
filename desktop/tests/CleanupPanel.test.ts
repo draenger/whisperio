@@ -4,13 +4,13 @@ import { createElement, type CSSProperties } from 'react'
 import { render, cleanup, fireEvent, screen } from '@testing-library/react'
 import {
   CleanupPanel,
-  isOnDeviceBaseUrl,
   type CleanupPanelProps,
   type CleanupMode,
   type AiProvider,
   type CleanupTemplate
 } from '../src/renderer/components/settings/CleanupPanel'
 import { darkTheme } from '../src/renderer/theme'
+import { isOnDeviceBaseUrl, isPrivateBaseUrl, runsOnDevice } from '../src/shared/onDevice'
 
 /**
  * PACZKA A-UI: renderer coverage for the "AI Cleanup" settings panel.
@@ -67,20 +67,29 @@ function makeProps(overrides: Partial<CleanupPanelProps> = {}): CleanupPanelProp
 afterEach(() => cleanup())
 
 describe('isOnDeviceBaseUrl', () => {
-  it('treats loopback and private hostnames as on-device', () => {
+  it('is only true for this computer', () => {
     expect(isOnDeviceBaseUrl('http://127.0.0.1:11434')).toBe(true)
     expect(isOnDeviceBaseUrl('127.0.0.1:11434')).toBe(true) // bare host:port, no scheme
     expect(isOnDeviceBaseUrl('localhost:8080')).toBe(true)
-    expect(isOnDeviceBaseUrl('http://10.0.0.5:9000')).toBe(true)
-    expect(isOnDeviceBaseUrl('http://192.168.1.20')).toBe(true)
-    expect(isOnDeviceBaseUrl('http://172.20.0.4')).toBe(true)
-    expect(isOnDeviceBaseUrl('http://my-mac.local:11434')).toBe(true)
+    for (const elsewhere of ['http://10.0.0.5:9000', 'http://192.168.1.20', 'http://172.20.0.4', 'http://my-mac.local:11434']) {
+      expect(isOnDeviceBaseUrl(elsewhere)).toBe(false)
+      expect(isPrivateBaseUrl(elsewhere)).toBe(true) // still somebody's own server: free-text model name
+    }
+  })
+
+  it('decides per provider, by where its server is', () => {
+    expect(runsOnDevice('selfhosted', { openaiBaseUrl: 'http://127.0.0.1:8178/v1' })).toBe(true)
+    expect(runsOnDevice('selfhosted', { openaiBaseUrl: 'http://192.168.1.20:8080/v1' })).toBe(false)
+    expect(runsOnDevice('selfhosted', {})).toBe(false)
+    expect(runsOnDevice('local', { aiBaseUrl: 'localhost:11434' })).toBe(true)
+    expect(runsOnDevice('parakeet', {})).toBe(true)
+    expect(runsOnDevice('openai', { openaiBaseUrl: 'http://127.0.0.1:8178/v1' })).toBe(false)
   })
 
   it('treats hosted cloud APIs as not on-device', () => {
     expect(isOnDeviceBaseUrl('https://api.openai.com')).toBe(false)
     expect(isOnDeviceBaseUrl('https://api.anthropic.com')).toBe(false)
-    expect(isOnDeviceBaseUrl('https://172.32.0.4')).toBe(false) // just outside 172.16-31 private range
+    expect(isPrivateBaseUrl('https://172.32.0.4')).toBe(false) // just outside 172.16-31 private range
   })
 
   it('fails soft (false, never throws) on empty or malformed input', () => {

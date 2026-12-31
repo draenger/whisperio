@@ -53,7 +53,7 @@ function mockUsageApi(
   const get = vi.fn().mockResolvedValue(fullStore)
   const reset = vi.fn().mockResolvedValue({})
   // @ts-expect-error minimal test double — only usage.get/reset are exercised
-  window.api = { usage: { get, reset } }
+  window.api = { settings: { load: vi.fn().mockResolvedValue({ openaiBaseUrl: 'http://127.0.0.1:8178', aiBaseUrl: 'http://localhost:11434' }) }, usage: { get, reset } }
   return { get, reset }
 }
 
@@ -69,7 +69,7 @@ describe('UsagePanel', () => {
   it('omits a provider that only has past-month data (no bucket for the current month)', async () => {
     const get = vi.fn().mockResolvedValue({ openai: { '2020-01': usageMonthly({ requests: 99 }) } })
     // @ts-expect-error minimal test double
-    window.api = { usage: { get, reset: vi.fn() } }
+    window.api = { settings: { load: vi.fn().mockResolvedValue({ openaiBaseUrl: 'http://127.0.0.1:8178', aiBaseUrl: 'http://localhost:11434' }) }, usage: { get, reset: vi.fn() } }
     render(createElement(UsagePanel, { s: FAKE_STYLES, theme: darkTheme }))
     await waitFor(() => expect(screen.getByText('No usage recorded yet this month.')).toBeTruthy())
   })
@@ -122,7 +122,7 @@ describe('UsagePanel', () => {
 
   it('fails soft to an empty table if the usage bridge rejects', async () => {
     // @ts-expect-error minimal test double — only usage.get/reset are exercised
-    window.api = { usage: { get: vi.fn().mockRejectedValue(new Error('not wired yet')), reset: vi.fn() } }
+    window.api = { settings: { load: vi.fn().mockResolvedValue({ openaiBaseUrl: 'http://127.0.0.1:8178', aiBaseUrl: 'http://localhost:11434' }) }, usage: { get: vi.fn().mockRejectedValue(new Error('not wired yet')), reset: vi.fn() } }
     render(createElement(UsagePanel, { s: FAKE_STYLES, theme: darkTheme }))
     await waitFor(() => expect(screen.getByText('No usage recorded yet this month.')).toBeTruthy())
   })

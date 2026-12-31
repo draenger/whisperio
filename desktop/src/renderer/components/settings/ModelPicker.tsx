@@ -51,11 +51,11 @@ export interface ModelPickerProps {
   setAiModel: (v: string) => void
   /**
    * True when `aiBaseUrl` resolves to a loopback/private/mDNS host (see
-   * `isOnDeviceBaseUrl` in CleanupPanel.tsx) — a private server never has a
+   * `isPrivateBaseUrl` in shared/onDevice.ts) — a private server never has a
    * curated catalog, so the field is always free text regardless of
    * `aiProvider`, same as `aiProvider === 'local'`.
    */
-  onDevice: boolean
+  ownServer: boolean
   s: SettingsStyles
   theme: Theme
 }
@@ -67,8 +67,8 @@ export interface ModelPickerProps {
  * on-device base URL, it's ALWAYS a free-text field — there is no catalog
  * for a self-hosted endpoint, so a dropdown would be actively misleading.
  */
-export function ModelPicker({ aiProvider, aiModel, setAiModel, onDevice, s, theme }: ModelPickerProps): ReactElement {
-  const forceFreeText = aiProvider === 'local' || onDevice
+export function ModelPicker({ aiProvider, aiModel, setAiModel, ownServer, s, theme }: ModelPickerProps): ReactElement {
+  const forceFreeText = aiProvider === 'local' || ownServer
   const [customMode, setCustomMode] = useState(() => !shouldShowDropdown(aiProvider, aiModel))
 
   // Re-derive dropdown vs. free-text whenever the provider (or the on-device

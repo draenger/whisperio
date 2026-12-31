@@ -3,6 +3,7 @@ import type { Theme } from '../../theme'
 import { ToggleRow, Segmented, SectionHeader } from './SettingsForm'
 import { ModelPicker } from './ModelPicker'
 import { ApiKeyField } from './ApiKeyField'
+import { isOnDeviceBaseUrl, isPrivateBaseUrl } from '../../../shared/onDevice'
 
 /*
  * AI Cleanup panel (desktop v1.4 cleanup line).
@@ -75,41 +76,6 @@ const AI_PROVIDER_OPTIONS: { value: AiProvider; label: string }[] = [
   { value: 'replicate', label: 'Replicate (cloud)' },
   { value: 'local', label: 'Local (on-device)' }
 ]
-
-/*
- * Loopback / RFC1918-private / mDNS-local hostname check, used ONLY to decide
- * whether to show the quiet "on-device" reassurance badge next to the AI Base
- * URL field. This mirrors the semantics of isLocalHost() in
- * src/main/llm/provider.ts (the real enforcement point that picks providers
- * and decides fail-soft-to-local behavior) — but this is a separate, renderer-
- * only copy: the renderer bundle can't import src/main code (different
- * electron-vite build target), and this copy only drives a cosmetic badge, not
- * any actual provider selection. If the two ever need to diverge that's fine;
- * if you're touching the *real* local/remote decision, edit provider.ts, not this.
- */
-const LOCAL_HOSTNAME_RE = /^(localhost|127(?:\.\d{1,3}){3}|::1|\[::1\]|0\.0\.0\.0)$/i
-const PRIVATE_HOSTNAME_RE = /^(10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})$/
-const MDNS_LOCAL_RE = /\.local$/i
-
-/**
- * True when `rawUrl`'s host is loopback, RFC1918-private, or `.local` mDNS —
- * i.e. it never leaves this machine/LAN. Tolerates bare `host:port` input
- * (no scheme) since that's exactly what users type for e.g. Ollama. Never
- * throws: a malformed or mid-typed URL just reads as "not on-device" rather
- * than breaking the settings form.
- */
-export function isOnDeviceBaseUrl(rawUrl: string): boolean {
-  const trimmed = rawUrl.trim()
-  if (!trimmed) return false
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`
-  let hostname: string
-  try {
-    hostname = new URL(withScheme).hostname
-  } catch {
-    return false
-  }
-  return LOCAL_HOSTNAME_RE.test(hostname) || PRIVATE_HOSTNAME_RE.test(hostname) || MDNS_LOCAL_RE.test(hostname)
-}
 
 /** Quiet green "on-device" badge — ported from docs/design/wz-overlay.jsx's
  * OvlOnDevice, using the --wsp-ondevice-* tokens (no hardcoded hex). Exported
@@ -298,7 +264,7 @@ export function CleanupPanel({
               aiProvider={aiProvider}
               aiModel={aiModel}
               setAiModel={setAiModel}
-              onDevice={onDevice}
+              ownServer={isPrivateBaseUrl(aiBaseUrl)}
               s={s}
               theme={theme}
             />

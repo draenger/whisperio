@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { OnDeviceBadge } from './CleanupPanel'
+import { runsOnDevice } from '../../../shared/onDevice'
 import { SectionHeader } from './SettingsForm'
 import { providerName } from '../../providerNames'
 
@@ -22,11 +23,6 @@ import { providerName } from '../../providerNames'
  * decide whether to show the on-device badge next to that $0.00.
  */
 type UsageMonthly = Awaited<ReturnType<Window['api']['usage']['get']>>[string][string]
-
-/** Providers metered as always-free (see usageTracker.ts's LOCAL_PROVIDER_IDS) —
- * used here only to decide whether to show the on-device badge next to the
- * (already-zeroed) cost, never to override a real number. */
-const FREE_PROVIDERS = new Set(['local', 'selfhosted', 'parakeet'])
 
 /** "YYYY-MM" (local time) for right now — mirrors usageTracker.ts's `monthKey()`
  * default. Kept in sync by hand (preload doesn't re-export that helper). */
@@ -103,6 +99,12 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
     refresh()
   }, [refresh])
 
+  // A self-hosted server is only "on-device" when it runs on this computer.
+  const [addresses, setAddresses] = useState<{ openaiBaseUrl?: string; aiBaseUrl?: string }>({})
+  useEffect(() => {
+    window.api.settings.load().then(setAddresses).catch(() => {})
+  }, [])
+
   const handleReset = useCallback(async () => {
     setResetting(true)
     try {
@@ -169,7 +171,6 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
             </thead>
             <tbody>
               {rows.map((r) => {
-                const free = FREE_PROVIDERS.has(r.provider)
                 const hasCredits = r.credits > 0
                 return (
                   <tr key={r.provider}>
@@ -192,7 +193,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
                         ) : (
                           <span style={{ color: theme.text, fontWeight: 500 }}>{formatUsd(r.estimatedCostUsd)}</span>
                         )}
-                        {free && <OnDeviceBadge />}
+                        {runsOnDevice(r.provider, addresses) && <OnDeviceBadge />}
                       </div>
                     </td>
                   </tr>

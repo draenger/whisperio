@@ -24,7 +24,7 @@ function makeProps(overrides: Partial<ModelPickerProps> = {}): ModelPickerProps 
     aiProvider: 'openai',
     aiModel: '',
     setAiModel: vi.fn(),
-    onDevice: false,
+    ownServer: false,
     s: FAKE_STYLES,
     theme: darkTheme,
     ...overrides
@@ -49,13 +49,13 @@ describe('ModelPicker', () => {
   })
 
   it('always renders free text for the local provider, even with an empty base URL', () => {
-    render(createElement(ModelPicker, makeProps({ aiProvider: 'local', onDevice: false })))
+    render(createElement(ModelPicker, makeProps({ aiProvider: 'local', ownServer: false })))
     expect(screen.getByTestId('model-freetext')).toBeTruthy()
     expect(screen.queryByTestId('model-select')).toBeNull()
   })
 
-  it('always renders free text when onDevice is true, even for a hosted provider', () => {
-    render(createElement(ModelPicker, makeProps({ aiProvider: 'replicate', onDevice: true })))
+  it('always renders free text when ownServer is true, even for a hosted provider', () => {
+    render(createElement(ModelPicker, makeProps({ aiProvider: 'replicate', ownServer: true })))
     expect(screen.getByTestId('model-freetext')).toBeTruthy()
     expect(screen.queryByTestId('model-select')).toBeNull()
   })
