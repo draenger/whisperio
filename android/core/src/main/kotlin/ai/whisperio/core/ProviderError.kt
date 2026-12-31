@@ -139,9 +139,9 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
                 "%(?:25){0,3}$hex",
                 "&(?:amp;){0,3}(?:$html);",
                 "\\\\{0,8}u00$hex",
-                "\\\\{0,8}$c".takeIf { c in "\"'/" },
                 "\\+".takeIf { c == ' ' },
-                Regex.escape(c.toString()),
+                // Each text must fit in one way only, or a long key that is cut short takes forever.
+                if (c in "\"'/") "\\\\{0,8}$c" else Regex.escape(c.toString()),
             )
             return forms.joinToString("|", "(?:", ")")
         }

@@ -114,6 +114,15 @@ class PasswordEchoGridTest {
         }
     }
 
+    /** A form that fits a character in two ways would double the work with every such character. */
+    @Test(timeout = 10_000) fun aPasswordThatTheServerCutsShortIsFollowedInTime() {
+        for (c in ' '..'~') for (write in written.values) {
+            val key = "$c".repeat(60) + "~!"
+            val cut = write("$c".repeat(60))
+            assertEquals("<$cut>", ProviderError.maskKey("<$cut>", key), "$c")
+        }
+    }
+
     @Test fun aPasswordCutOffByTheLengthLimitIsNotShown() {
         val key = "correct horse battery"
         for (cut in 1..key.length) {
