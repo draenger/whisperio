@@ -9,11 +9,11 @@ import { recordSTT, estimateAudioSeconds } from './usageTracker'
 import { resolveProviderAudio, LOCAL_MODEL_NEEDS_WAV_MESSAGE, type AudioPayload } from './audioFormat'
 import type { DictationContext } from './context'
 import { parakeetTranscribe, parakeetAllowed } from './stt/parakeet'
-import { isParakeetModelReady } from './stt/parakeetModel'
 import { groqTranscribe } from './llm/groq'
 import { deepgramTranscribe } from './llm/deepgram'
 import { assemblyAITranscribe } from './llm/assembly'
 import { mistralTranscribe } from './llm/mistral'
+import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
 import { isDev, STT_TIMEOUT_MS } from './stt/common'
 import { DEFAULT_OPENAI_BASE, whisperTranscribe } from './stt/openai'
 import { applyCleanup } from './cleanup'
@@ -40,18 +40,6 @@ const DEFAULT_REPLICATE_MODEL = 'openai/whisper'
 /** Re-transcribing blocks nothing, and a model on the user's own computer may need minutes. */
 export const PATIENT_TIMEOUT_MS = 15 * 60_000
 
-const PROVIDER_LABELS: Record<ProviderId, string> = {
-  openai: 'OpenAI',
-  elevenlabs: 'ElevenLabs',
-  selfhosted: 'Local Model',
-  replicate: 'Replicate',
-  groq: 'Groq',
-  deepgram: 'Deepgram',
-  assemblyai: 'AssemblyAI',
-  mistral: 'Mistral',
-  parakeet: 'On-device (Parakeet)'
-}
-
 export async function transcribeAudio(
   audioBuffer: Buffer,
   filename: string,
@@ -73,22 +61,12 @@ export async function transcribeAudio(
   const settings = getEffectiveSettings()
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
 
-  // Build effective chain: use providerChain if set, otherwise legacy sttProvider + fallback
-  let chain: ProviderId[]
-  if (settings.providerChain && settings.providerChain.length > 0) {
-    chain = settings.providerChain
-  } else {
-    chain = [settings.sttProvider || 'openai']
-    if (settings.fallbackEnabled) {
-      const fallback: ProviderId = settings.sttProvider === 'openai' ? 'elevenlabs' : 'openai'
-      chain.push(fallback)
-    }
-  }
-  // EXPERIMENTAL: with the flag off 'parakeet' is ignored entirely (a stale
-  // chain entry must never run, nor become the only provider).
-  if (!parakeetAllowed(settings)) {
-    chain = chain.filter((p) => p !== 'parakeet')
-    if (chain.length === 0) chain = ['openai']
+  const chain = chosenProviders(settings)
+  if (chain.length === 0) {
+    const err = new Error('The on-device model is switched off, and no other provider is turned on. Open Settings to choose one.')
+    recordTranscriptionError(err, 'parakeet')
+    notifyTranscriptionFailure([describeTranscriptionError(err, 'parakeet')])
+    throw err
   }
 
   // Filter to only configured providers, but keep at least the first one to get a proper error
@@ -170,33 +148,10 @@ export async function transcribeAudio(
 export function canTranscribe(): boolean {
   try {
     const settings = getEffectiveSettings()
-    const chain = settings.providerChain?.length ? settings.providerChain : [settings.sttProvider || 'openai', ...(settings.fallbackEnabled ? ['openai', 'elevenlabs'] : [])]
-    return chain.some((id) => isProviderConfigured(settings, id as ProviderId))
+    return chosenProviders(settings).some((id) => isProviderConfigured(settings, id))
   } catch {
     return true
   }
-}
-
-function isProviderConfigured(settings: AppSettings, provider: ProviderId): boolean {
-  // 'openai' means api.openai.com, full stop: the openai branch of
-  // transcribeWithProvider() hardcodes DEFAULT_OPENAI_BASE and never reads
-  // settings.openaiBaseUrl -- that setting belongs to the 'selfhosted'
-  // provider below. Counting a bare base URL as "configured" here kept a
-  // keyless openai in the fallback chain, so the chain burned its first hop
-  // on a provider guaranteed to throw 'No OpenAI API key configured' instead
-  // of going straight to the next configured provider. The api key is the
-  // only thing this branch actually needs.
-  if (provider === 'openai') return !!settings.openaiApiKey
-  if (provider === 'elevenlabs') return !!settings.elevenlabsApiKey
-  if (provider === 'selfhosted') return !!settings.openaiBaseUrl?.trim()
-  if (provider === 'replicate') return !!settings.replicateApiKey
-  if (provider === 'groq') return !!settings.groqApiKey
-  if (provider === 'deepgram') return !!settings.deepgramApiKey
-  if (provider === 'assemblyai') return !!settings.assemblyaiApiKey
-  if (provider === 'mistral') return !!settings.mistralApiKey
-  // EXPERIMENTAL: hidden/unconfigured unless the flag is on AND the model files exist.
-  if (provider === 'parakeet') return parakeetAllowed(settings) && isParakeetModelReady()
-  return false
 }
 
 /**

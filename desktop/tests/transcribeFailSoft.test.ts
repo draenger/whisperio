@@ -143,14 +143,14 @@ const NET_CLIENTS: NetClientCase[] = [
     name: 'ElevenLabs diarized (conversation)',
     provider: 'elevenlabs',
     label: 'ElevenLabs',
-    setup: () => (settings = { elevenlabsApiKey: 'el' }),
+    setup: () => (settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el' }),
     run: () => transcribeConversation(AUDIO, 'a.webm')
   },
   {
     name: 'OpenAI diarized (conversation)',
     provider: 'openai',
     label: 'OpenAI',
-    setup: () => (settings = { openaiApiKey: 'sk' }),
+    setup: () => (settings = { providerChain: ['openai'], openaiApiKey: 'sk' }),
     run: () => transcribeConversation(AUDIO, 'a.webm')
   }
 ]
@@ -228,7 +228,7 @@ describe.each(NET_CLIENTS)('$name fail-soft paths', ({ provider, label, setup, r
 
 describe('diarized response shape fallbacks', () => {
   it('ElevenLabs: defaults a missing word type to "word" and builds segments', async () => {
-    settings = { elevenlabsApiKey: 'el' }
+    settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el' }
     mockNetRequest.mockReturnValue(
       scriptedNetRequest((c) =>
         c.respond(
@@ -243,19 +243,19 @@ describe('diarized response shape fallbacks', () => {
   })
 
   it('ElevenLabs: falls back to data.text when no words are returned', async () => {
-    settings = { elevenlabsApiKey: 'el' }
+    settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el' }
     mockNetRequest.mockReturnValue(scriptedNetRequest((c) => c.respond(200, JSON.stringify({ text: 'flat text' }))))
     await expect(transcribeConversation(AUDIO, 'a.webm')).resolves.toEqual({ segments: [], text: 'flat text' })
   })
 
   it('ElevenLabs: resolves empty text when neither words nor text are present', async () => {
-    settings = { elevenlabsApiKey: 'el' }
+    settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el' }
     mockNetRequest.mockReturnValue(scriptedNetRequest((c) => c.respond(200, '{}')))
     await expect(transcribeConversation(AUDIO, 'a.webm')).resolves.toEqual({ segments: [], text: '' })
   })
 
   it('OpenAI: falls back to data.text / empty string without segments', async () => {
-    settings = { openaiApiKey: 'sk' }
+    settings = { providerChain: ['openai'], openaiApiKey: 'sk' }
     mockNetRequest.mockReturnValueOnce(scriptedNetRequest((c) => c.respond(200, JSON.stringify({ text: 'flat' }))))
     await expect(transcribeConversation(AUDIO, 'a.webm')).resolves.toEqual({ segments: [], text: 'flat' })
 
@@ -264,7 +264,7 @@ describe('diarized response shape fallbacks', () => {
   })
 
   it('sends language_code / language only when not auto', async () => {
-    settings = { elevenlabsApiKey: 'el', transcriptionLanguage: 'pl', customVocabulary: 'Kubernetes, , Vitest' }
+    settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el', transcriptionLanguage: 'pl', customVocabulary: 'Kubernetes, , Vitest' }
     const req = scriptedNetRequest((c) => c.respond(200, '{}'))
     mockNetRequest.mockReturnValue(req)
     await transcribeConversation(AUDIO, 'a.webm')
@@ -272,7 +272,7 @@ describe('diarized response shape fallbacks', () => {
     expect(body).toContain('name="language_code"')
     expect(body.match(/name="keyterms"/g)?.length).toBe(2)
 
-    settings = { openaiApiKey: 'sk', transcriptionLanguage: 'de' }
+    settings = { providerChain: ['openai'], openaiApiKey: 'sk', transcriptionLanguage: 'de' }
     const req2 = scriptedNetRequest((c) => c.respond(200, '{}'))
     mockNetRequest.mockReturnValue(req2)
     await transcribeConversation(AUDIO, 'a.webm')
@@ -287,12 +287,12 @@ describe('transcribeConversation wiring', () => {
         throw new Error('keystore locked')
       })
       .mockImplementation(() => ({}))
-    await expect(transcribeConversation(AUDIO, 'a.webm')).rejects.toThrow(/Add an ElevenLabs/)
+    await expect(transcribeConversation(AUDIO, 'a.webm')).rejects.toThrow(/No OpenAI API key/)
     expect(mockNotifyFailure).toHaveBeenCalledWith([expect.objectContaining({ provider: 'unknown' })])
   })
 
   it('wraps a non-Error rejection for the failure toast and rethrows it unchanged', async () => {
-    settings = { deepgramApiKey: 'dg' }
+    settings = { providerChain: ['deepgram'], deepgramApiKey: 'dg' }
     mockDeepgramDiarized.mockRejectedValue('plain string failure')
     await expect(transcribeConversation(AUDIO, 'a.webm')).rejects.toBe('plain string failure')
     expect(mockNotifyFailure).toHaveBeenCalledWith([
@@ -301,12 +301,12 @@ describe('transcribeConversation wiring', () => {
   })
 
   it('passes default model/lang to Deepgram and AssemblyAI diarized clients', async () => {
-    settings = { deepgramApiKey: 'dg', sttDeepgramModel: '  ' }
+    settings = { providerChain: ['deepgram'], deepgramApiKey: 'dg', sttDeepgramModel: '  ' }
     mockDeepgramDiarized.mockResolvedValue({ segments: [], text: 'd' })
     await transcribeConversation(AUDIO, 'a.webm')
     expect(mockDeepgramDiarized).toHaveBeenCalledWith('dg', AUDIO, '', 'auto')
 
-    settings = { assemblyaiApiKey: 'aa', sttAssemblyaiModel: 'best', transcriptionLanguage: 'fr' }
+    settings = { providerChain: ['assemblyai'], assemblyaiApiKey: 'aa', sttAssemblyaiModel: 'best', transcriptionLanguage: 'fr' }
     mockAssemblyDiarized.mockResolvedValue({ segments: [], text: 'a' })
     await transcribeConversation(AUDIO, 'a.webm')
     expect(mockAssemblyDiarized).toHaveBeenCalledWith('aa', AUDIO, 'best', 'fr')

@@ -1,33 +1,17 @@
-import { AppSettings, getActiveVocabulary, type ProviderId } from '../settingsManager'
+import { getActiveVocabulary } from '../settingsManager'
 import { getEffectiveSettings } from '../secure/keyAccessor'
 import { recordTranscriptionError, describeTranscriptionError, notifyTranscriptionFailure } from '../errorHandler'
 import { deepgramTranscribeDiarized } from '../llm/deepgram'
 import { assemblyAITranscribeDiarized } from '../llm/assembly'
+import { chosenForConversation, noConversationProviderMessage } from './chosen'
 import type { DiarizedResult } from './common'
 import { elevenLabsTranscribeDiarized } from './elevenlabs'
 import { openAITranscribeDiarized } from './openai'
 
 /** Conversations: which provider tells the speakers apart, and what it returned. */
 
-/**
- * Conversation mode (group/multi-speaker transcription) — mirrors the mobile
- * app's `SettingsStore.makeConversationTranscriber()` (see
- * Engine/SettingsStore.swift): the first diarization-capable provider that's
- * actually configured, in the fixed order ElevenLabs -> OpenAI -> Deepgram ->
- * AssemblyAI. Unlike transcribeAudio()'s chain, there is no "fall through the
- * user's whole providerChain" behavior here — only these four engines can
- * diarize at all, so a non-diarizing primary provider (Groq, …) is simply
- * skipped for this purpose. Returns null when no diarizing provider is
- * configured, so callers (the IPC handler / renderer) can show the same
- * "add a key" guard the mobile app's Conversation record button shows.
- */
-export function getConfiguredDiarizingProvider(settings: AppSettings): ProviderId | null {
-  if (settings.elevenlabsApiKey) return 'elevenlabs'
-  if (settings.openaiApiKey) return 'openai'
-  if (settings.deepgramApiKey) return 'deepgram'
-  if (settings.assemblyaiApiKey) return 'assemblyai'
-  return null
-}
+/** The provider that gets the conversation, or null: then the record button is off and says why. */
+export const getConfiguredDiarizingProvider = chosenForConversation
 
 export async function transcribeConversation(
   audioBuffer: Buffer,
@@ -60,9 +44,7 @@ async function transcribeConversationInner(
   const provider = getConfiguredDiarizingProvider(settings)
 
   if (!provider) {
-    const err = new Error(
-      'Add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key to transcribe conversations. Open Settings to set one up.'
-    )
+    const err = new Error(noConversationProviderMessage(settings))
     recordTranscriptionError(err, 'elevenlabs')
     throw err
   }

@@ -93,9 +93,10 @@ beforeEach(() => {
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')])
 
 describe('parakeet provider (experimental)', () => {
-  it('flag off: a stale parakeet-only chain is ignored and never runs', async () => {
-    mockLoadSettings.mockReturnValue({ ...base, experimentalParakeet: false })
-    await expect(transcribeAudio(Buffer.from('a'), 'a.wav')).rejects.toThrow(/OpenAI API key/)
+  it('flag off: a stale parakeet-only chain never runs, and no other provider takes its place', async () => {
+    mockLoadSettings.mockReturnValue({ ...base, experimentalParakeet: false, openaiApiKey: 'sk-test' })
+    await expect(transcribeAudio(Buffer.from('a'), 'a.wav')).rejects.toThrow(/on-device model is switched off/)
+    expect(mockNet).not.toHaveBeenCalled()
     expect(mockParakeet).not.toHaveBeenCalled()
   })
 

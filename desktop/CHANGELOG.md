@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Security
+- Conversations are sent only to a provider that is turned on in Providers. Before, a stored key was enough: a
+  conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that provider off. If none
+  of the providers you turned on can tell speakers apart, nothing is sent and the app says so.
 - Only pages inside the app's own folder can use the microphone or call the main process. Before, any local
   HTML file opened in a Whisperio window was trusted and could read the settings.
 - The recording bar now runs in the sandbox like the other windows, and every message to the main process is checked.

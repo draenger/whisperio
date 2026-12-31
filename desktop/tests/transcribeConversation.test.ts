@@ -69,39 +69,18 @@ import {
 } from '../src/main/transcribe'
 
 describe('getConfiguredDiarizingProvider', () => {
-  it('returns null when no diarizing provider is configured', () => {
-    expect(getConfiguredDiarizingProvider({} as never)).toBeNull()
+  const keys = { elevenlabsApiKey: 'e', openaiApiKey: 'o', deepgramApiKey: 'd', assemblyaiApiKey: 'a' }
+  const pick = (over: object): unknown => getConfiguredDiarizingProvider({ ...keys, ...over } as never)
+
+  it('takes the first turned-on provider that can tell speakers apart, in the order of the list', () => {
+    expect(pick({ providerChain: ['openai', 'elevenlabs'] })).toBe('openai')
+    expect(pick({ providerChain: ['groq', 'assemblyai', 'deepgram'] })).toBe('assemblyai')
   })
 
-  it('prefers ElevenLabs over OpenAI, Deepgram and AssemblyAI', () => {
-    expect(
-      getConfiguredDiarizingProvider({
-        elevenlabsApiKey: 'e',
-        openaiApiKey: 'o',
-        deepgramApiKey: 'd',
-        assemblyaiApiKey: 'a'
-      } as never)
-    ).toBe('elevenlabs')
-  })
-
-  it('falls back to OpenAI when ElevenLabs is not configured', () => {
-    expect(
-      getConfiguredDiarizingProvider({
-        openaiApiKey: 'o',
-        deepgramApiKey: 'd',
-        assemblyaiApiKey: 'a'
-      } as never)
-    ).toBe('openai')
-  })
-
-  it('falls back to Deepgram when ElevenLabs and OpenAI are not configured', () => {
-    expect(
-      getConfiguredDiarizingProvider({ deepgramApiKey: 'd', assemblyaiApiKey: 'a' } as never)
-    ).toBe('deepgram')
-  })
-
-  it('falls back to AssemblyAI when only it is configured', () => {
-    expect(getConfiguredDiarizingProvider({ assemblyaiApiKey: 'a' } as never)).toBe('assemblyai')
+  it('skips one without a key, and never takes one that is off', () => {
+    expect(pick({ providerChain: ['openai', 'deepgram'], openaiApiKey: '' })).toBe('deepgram')
+    expect(pick({ providerChain: ['groq'] })).toBeNull()
+    expect(pick({ providerChain: ['openai'], openaiApiKey: '' })).toBeNull()
   })
 })
 
@@ -112,15 +91,15 @@ describe('transcribeConversation', () => {
     vi.clearAllMocks()
   })
 
-  it('throws a "add a key" error when no diarizing provider is configured', async () => {
+  it('names the missing key of the turned-on provider', async () => {
     mockLoadSettings.mockReturnValue({})
     await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow(
-      'Add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key'
+      'No OpenAI API key configured'
     )
   })
 
   it('maps ElevenLabs words into speaker segments when configured', async () => {
-    mockLoadSettings.mockReturnValue({ elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['elevenlabs'], elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
     const body = JSON.stringify({
       text: 'Hi there',
       words: [
@@ -136,7 +115,7 @@ describe('transcribeConversation', () => {
   })
 
   it('maps OpenAI segments into speaker segments when ElevenLabs is not configured', async () => {
-    mockLoadSettings.mockReturnValue({ openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['openai'], openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
     const body = JSON.stringify({
       text: 'Hi there',
       segments: [
@@ -155,7 +134,7 @@ describe('transcribeConversation', () => {
   })
 
   it('sends a WAV buffer as audio/wav (ElevenLabs diarized)', async () => {
-    mockLoadSettings.mockReturnValue({ elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['elevenlabs'], elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'x', words: [] }))
     mockNetRequest.mockReturnValue(mockReq)
     await transcribeConversation(WAV_BUF, 'clip.wav')
@@ -165,7 +144,7 @@ describe('transcribeConversation', () => {
   })
 
   it('sends a WAV buffer as audio/wav (OpenAI diarized)', async () => {
-    mockLoadSettings.mockReturnValue({ openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['openai'], openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'x', segments: [] }))
     mockNetRequest.mockReturnValue(mockReq)
     await transcribeConversation(WAV_BUF, 'clip.wav')
@@ -175,7 +154,7 @@ describe('transcribeConversation', () => {
   })
 
   it('falls back to the plain transcript when OpenAI returns no segments', async () => {
-    mockLoadSettings.mockReturnValue({ openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['openai'], openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
     mockNetRequest.mockReturnValue(createMockNetRequest(200, JSON.stringify({ text: 'plain text' })))
 
     const result = await transcribeConversation(Buffer.from('audio'), 'clip.webm')
@@ -184,7 +163,7 @@ describe('transcribeConversation', () => {
   })
 
   it('propagates an OpenAI API error', async () => {
-    mockLoadSettings.mockReturnValue({ openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['openai'], openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
     mockNetRequest.mockReturnValue(createMockNetRequest(401, '{"error":"unauthorized"}'))
 
     await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow(
@@ -193,7 +172,7 @@ describe('transcribeConversation', () => {
   })
 
   it('maps Deepgram utterances into speaker segments when ElevenLabs is not configured', async () => {
-    mockLoadSettings.mockReturnValue({ deepgramApiKey: 'dg-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['deepgram'], deepgramApiKey: 'dg-key', transcriptionLanguage: 'auto' })
     const body = JSON.stringify({
       results: {
         channels: [{ alternatives: [{ transcript: 'fallback' }] }],
@@ -208,7 +187,7 @@ describe('transcribeConversation', () => {
   })
 
   it('maps AssemblyAI utterances into speaker segments when only it is configured', async () => {
-    mockLoadSettings.mockReturnValue({ assemblyaiApiKey: 'aai-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['assemblyai'], assemblyaiApiKey: 'aai-key', transcriptionLanguage: 'auto' })
     mockFetch
       .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ upload_url: 'https://x/upload' }) })
       .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ id: 'job-1' }) })
@@ -228,7 +207,7 @@ describe('transcribeConversation', () => {
   }, 10_000)
 
   it('falls back to the plain transcript when ElevenLabs returns no diarized words', async () => {
-    mockLoadSettings.mockReturnValue({ elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['elevenlabs'], elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
     mockNetRequest.mockReturnValue(createMockNetRequest(200, JSON.stringify({ text: 'plain text' })))
 
     const result = await transcribeConversation(Buffer.from('audio'), 'clip.webm')
@@ -237,7 +216,7 @@ describe('transcribeConversation', () => {
   })
 
   it('propagates an ElevenLabs API error', async () => {
-    mockLoadSettings.mockReturnValue({ elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['elevenlabs'], elevenlabsApiKey: 'el-key', transcriptionLanguage: 'auto' })
     mockNetRequest.mockReturnValue(createMockNetRequest(401, '{"error":"unauthorized"}'))
 
     await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow(
@@ -246,7 +225,7 @@ describe('transcribeConversation', () => {
   })
 
   it('propagates a Deepgram API error', async () => {
-    mockLoadSettings.mockReturnValue({ deepgramApiKey: 'dg-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['deepgram'], deepgramApiKey: 'dg-key', transcriptionLanguage: 'auto' })
     mockNetRequest.mockReturnValue(createMockNetRequest(500, '{"error":"boom"}'))
 
     await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow(
@@ -255,7 +234,7 @@ describe('transcribeConversation', () => {
   })
 
   it('falls back to the plain transcript when Deepgram returns no utterances', async () => {
-    mockLoadSettings.mockReturnValue({ deepgramApiKey: 'dg-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['deepgram'], deepgramApiKey: 'dg-key', transcriptionLanguage: 'auto' })
     const body = JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: 'fallback text' }] }] } })
     mockNetRequest.mockReturnValue(createMockNetRequest(200, body))
 
@@ -265,7 +244,7 @@ describe('transcribeConversation', () => {
   })
 
   it('propagates an AssemblyAI upload error', async () => {
-    mockLoadSettings.mockReturnValue({ assemblyaiApiKey: 'aai-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['assemblyai'], assemblyaiApiKey: 'aai-key', transcriptionLanguage: 'auto' })
     mockFetch.mockResolvedValueOnce({ ok: false, status: 401, text: async () => '{"error":"bad key"}' })
 
     await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow(
@@ -274,7 +253,7 @@ describe('transcribeConversation', () => {
   })
 
   it('falls back to the plain transcript when AssemblyAI returns no utterances', async () => {
-    mockLoadSettings.mockReturnValue({ assemblyaiApiKey: 'aai-key', transcriptionLanguage: 'auto' })
+    mockLoadSettings.mockReturnValue({ providerChain: ['assemblyai'], assemblyaiApiKey: 'aai-key', transcriptionLanguage: 'auto' })
     mockFetch
       .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ upload_url: 'https://x/upload' }) })
       .mockResolvedValueOnce({ ok: true, text: async () => JSON.stringify({ id: 'job-1' }) })
