@@ -269,6 +269,50 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     await waitFor(() => expect(window.api.recordings.delete).toHaveBeenCalledWith('rec-1'))
   })
 
+  describe('Re-transcribe and local models, which read only WAV', () => {
+    const decode = vi.fn()
+    beforeEach(() => {
+      decode.mockReset()
+      decode.mockResolvedValue({ getChannelData: () => new Float32Array([0, 1, -1]) })
+      vi.stubGlobal('AudioContext', class { decodeAudioData = decode; close = async (): Promise<void> => {} })
+    })
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    async function retranscribe(settings: Record<string, unknown>): Promise<unknown[][]> {
+      const reprocess = vi.fn().mockResolvedValue(null)
+      mockApi({
+        recordings: { reprocess, getAudio: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])) },
+        settings: { load: vi.fn().mockResolvedValue({ cleanupMode: 'full', cleanupTemplates: [], ...settings }) }
+      })
+      render(createElement(RecordingsView))
+      await openDetail()
+      fireEvent.click(screen.getByText('Re-transcribe'))
+      await waitFor(() => expect(reprocess).toHaveBeenCalledTimes(1))
+      return reprocess.mock.calls
+    }
+
+    it('sends the recording along as 16 kHz mono WAV', async () => {
+      const [[id, wav]] = await retranscribe({ providerChain: ['openai', 'selfhosted'] })
+      expect(id).toBe('rec-1')
+      const view = new DataView(wav as ArrayBuffer)
+      const text = (at: number): string => String.fromCharCode(...[0, 1, 2, 3].map((i) => view.getUint8(at + i)))
+      expect([text(0), text(8), text(36)]).toEqual(['RIFF', 'WAVE', 'data'])
+      expect([view.getUint16(22, true), view.getUint32(24, true)]).toEqual([1, 16000])
+      expect([0, 2, 4].map((i) => view.getInt16(44 + i, true))).toEqual([0, 32767, -32768])
+    })
+
+    it('converts nothing for a chain of cloud providers', async () => {
+      expect(await retranscribe({ providerChain: ['openai'] })).toEqual([['rec-1', null]])
+      expect(decode).not.toHaveBeenCalled()
+    })
+
+    it('still tries the other providers when the recording cannot be converted', async () => {
+      decode.mockRejectedValue(new Error('damaged'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(await retranscribe({ providerChain: ['selfhosted', 'openai'] })).toEqual([['rec-1', null]])
+    })
+  })
+
   it('shows an inline error when reprocessing a recording rejects, without an unhandled rejection', async () => {
     mockApi({
       recordings: {

@@ -3,7 +3,7 @@ import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { launchApp, closeApp, type LaunchedApp } from './helpers'
+import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp } from './helpers'
 
 // The product's core path, end to end in the real app: record (Chromium's fake
 // microphone) -> send to a speech-to-text server (a stub on localhost, so no
@@ -67,4 +67,17 @@ test('speech is recorded, transcribed by the configured server and put on the cl
     const index = JSON.parse(readFileSync(join(launched.userDataDir, 'recordings', 'index.json'), 'utf-8'))
     return index.recordings.map((r: { status: string; transcription?: string }) => [r.status, r.transcription])
   }).toEqual([['completed', 'Hello from the test microphone.']])
+
+  // Re-transcribe starts from the stored WebM; the local server must get WAV again, with sound in it.
+  uploads.length = 0
+  const page = await openSettingsWindow(launched.app)
+  await openTab(page, 'Recordings')
+  await page.getByRole('button', { name: 'Reprocess', exact: true }).first().click()
+  await expect.poll(() => uploads.length, { timeout: 20_000 }).toBe(1)
+  const start = uploads[0].body.indexOf('RIFF')
+  expect(start).toBeGreaterThan(-1)
+  // At least half a second at 16 kHz, 16 bit, and not only silence (the end is the rest of the form).
+  const samples = uploads[0].body.subarray(start + 44)
+  expect(samples.length).toBeGreaterThan(16_000)
+  expect(samples.subarray(0, -1_000).some((b) => b !== 0)).toBe(true)
 })
