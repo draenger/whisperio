@@ -66,7 +66,9 @@ beforeEach(() => {
   h.app.isPackaged = false
   h.isTrusted.mockReset().mockReturnValue(true)
   h.loadSettings.mockReset().mockReturnValue({})
-  h.execFile.mockReset()
+  h.execFile.mockReset().mockImplementation((...args: unknown[]) => {
+    ;(args.at(-1) as (e: null, o: string, s: string) => void)?.(null, '', '')
+  })
   h.notifCtor.mockReset()
   h.notifShow.mockReset()
   h.clipboard.writeText.mockClear()
@@ -86,13 +88,13 @@ describe('autoPaste (linux / xdotool)', () => {
     await vi.advanceTimersByTimeAsync(299)
     expect(h.execFile).not.toHaveBeenCalled() // still waiting for hotkey modifiers to release
     await run(p, 5)
-    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'])
+    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'], expect.anything(), expect.any(Function))
   })
 
   it('sendEnter fires Return via xdotool', async () => {
     const m = await load('linux')
     m.sendEnter()
-    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'Return'])
+    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'Return'], expect.anything(), expect.any(Function))
   })
 
   it('does not touch the clipboard restore path when restore is off (default)', async () => {
@@ -131,7 +133,7 @@ describe('autoPaste (linux / xdotool)', () => {
     h.loadSettings.mockImplementation(() => { throw new Error('corrupt') })
     const m = await load('linux')
     await run(m.autoPaste('safe'))
-    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'])
+    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'], expect.anything(), expect.any(Function))
     expect(h.state.text).toBe('safe')
   })
 
@@ -142,6 +144,18 @@ describe('autoPaste (linux / xdotool)', () => {
     h.state.text = 'USER COPIED SOMETHING'
     await vi.advanceTimersByTimeAsync(3000)
     expect(h.state.text).toBe('USER COPIED SOMETHING')
+  })
+
+  it('without xdotool: tells the user, and keeps the text on the clipboard even when restore is on', async () => {
+    h.execFile.mockImplementation((_b: string, _a: string[], _o: unknown, cb: (e: Error, o: string, s: string) => void) =>
+      cb(Object.assign(new Error('spawn xdotool ENOENT'), { code: 'ENOENT' }), '', '')
+    )
+    const m = await load('linux')
+    await run(m.autoPaste('keep me', { restoreClipboard: true, restoreDelayMs: 300 }))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(h.state.text).toBe('keep me')
+    expect(h.notifCtor).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining('xdotool') }))
+    expect(h.notifShow).toHaveBeenCalledTimes(1)
   })
 
   it('logs only the length in a packaged build (dictated speech never reaches stdout)', async () => {

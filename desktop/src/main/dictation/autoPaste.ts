@@ -29,9 +29,12 @@ function isMac(): boolean {
   return process.platform === 'darwin'
 }
 
+// xdotool normally returns at once; never let a stuck X server block dictation.
+const XDOTOOL_TIMEOUT_MS = 3000
+
 // Platform-specific keystroke simulation
-// Returns a promise on macOS (osascript is async) so callers can await completion.
-let sendKeystroke: (vk: 'paste' | 'enter') => void | Promise<void>
+// Resolves once the keystroke was sent; false means it could not be sent.
+let sendKeystroke: (vk: 'paste' | 'enter') => boolean | Promise<boolean>
 
 if (isWindows()) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -56,18 +59,19 @@ if (isWindows()) {
       keybd_event(VK_RETURN, 0, 0, 0)
       keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, 0)
     }
+    return true
   }
 } else if (isMac()) {
   sendKeystroke = (vk) => {
     const script = vk === 'paste'
       ? 'tell application "System Events" to keystroke "v" using command down'
       : 'tell application "System Events" to key code 36'
-    return new Promise<void>((resolve) => {
+    return new Promise<boolean>((resolve) => {
       execFile('osascript', ['-e', script], (err, _stdout, stderr) => {
         if (err || stderr) {
           console.error('[Whisperio] keystroke failed (Accessibility permission?):', stderr || err?.message)
         }
-        resolve()
+        resolve(!err)
       })
     })
   }
@@ -75,7 +79,23 @@ if (isWindows()) {
   // Linux — xdotool
   sendKeystroke = (vk) => {
     const key = vk === 'paste' ? 'ctrl+v' : 'Return'
-    execFile('xdotool', ['key', key])
+    return new Promise<boolean>((resolve) => {
+      execFile('xdotool', ['key', key], { timeout: XDOTOOL_TIMEOUT_MS }, (err) => {
+        if (err) {
+          const missing = (err as NodeJS.ErrnoException).code === 'ENOENT'
+          console.error(`[Whisperio] xdotool failed: ${missing ? 'not installed' : err.message}`)
+          if (vk === 'paste') {
+            new Notification({
+              title: 'Whisperio — text not pasted',
+              body: missing
+                ? 'Your text is on the clipboard (press Ctrl+V). To paste automatically, install xdotool.'
+                : 'Your text is on the clipboard (press Ctrl+V).'
+            }).show()
+          }
+        }
+        resolve(!err)
+      })
+    })
   }
 }
 
@@ -151,8 +171,12 @@ export async function autoPaste(
   // Wait for modifier keys from hotkey to release
   await new Promise((r) => setTimeout(r, 300))
 
-  // await: on macOS this resolves when osascript finished (a no-op on Windows/Linux).
-  await sendKeystroke('paste')
+  // await: resolves when osascript (macOS) or xdotool (Linux) finished.
+  if (!(await sendKeystroke('paste'))) {
+    // Nothing was pasted: keep the text on the clipboard so the user can paste it.
+    if (handle) coordinator.cancel(handle)
+    return
+  }
 
   if (handle) {
     // The target app reads the clipboard asynchronously after the keystroke;
@@ -170,5 +194,5 @@ export async function autoPaste(
 }
 
 export function sendEnter(): void {
-  sendKeystroke('enter')
+  void sendKeystroke('enter')
 }
