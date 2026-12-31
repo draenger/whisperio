@@ -61,9 +61,9 @@ configs they consume (absorbed from the legacy `.devops/README.md`).
 ## Desktop — runtime configuration
 
 No env vars or ports for end users. Everything is configured in the Settings window and
-persisted to `userData/settings.json` (`desktop/src/main/settingsManager.ts:64`):
+persisted to `userData/settings.json` (`desktop/src/main/settingsManager.ts`), except the API keys:
 
-- **API keys**: OpenAI and/or ElevenLabs — bring your own; or a self-hosted OpenAI-compatible
+- **API keys**: bring your own, for any supported provider; stored in the system's secure storage; or a self-hosted OpenAI-compatible
   base URL (e.g. `http://localhost:8080/v1`) with the model your server expects
   (`desktop/src/main/transcribe.ts:116`).
 - **Bundled local server** (Windows): runs on port `8178`
