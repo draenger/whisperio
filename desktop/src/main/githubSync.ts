@@ -289,7 +289,8 @@ export async function pullSecrets(): Promise<SyncResult> {
 
   const patch: Partial<AppSettings> = {}
   for (const k of SECRET_KEYS) {
-    if (typeof recovered[k] === 'string') patch[k] = recovered[k]
+    // Push writes '' for every unset key: that means "nothing stored", not "clear the local one".
+    if (typeof recovered[k] === 'string' && recovered[k]) patch[k] = recovered[k]
   }
   // Recovered provider keys must go through the key accessor (encrypted store / session-only),
   // never straight into settings.json as plaintext.

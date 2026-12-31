@@ -28,6 +28,8 @@
 - Deleting a single recording asks first.
 
 ### Fixes
+- GitHub Pull no longer deletes a key saved on this computer when the copy on GitHub has no such key. To remove a key
+  from a second computer, remove it there.
 - The recording timer no longer starts over after a minute.
 - Global hotkeys keep working when you leave the Hotkeys tab or close the window while setting a new one.
 - Errors name the missing key or the microphone problem, and a click on the notification opens the right settings.
