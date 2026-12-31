@@ -2736,7 +2736,7 @@ function HotkeysTab({
         <HotkeyInput
           label="Command Mode Hotkey"
           value={commandHotkey}
-          placeholder="Ctrl+Shift+C (default)"
+          placeholder="Speak an instruction, and the copied text is rewritten"
           isRecording={recordingField === 'command'}
           liveKeys={recordingField === 'command' ? liveKeys : ''}
           onStartRecording={() => startRecording('command')}

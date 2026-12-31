@@ -17,6 +17,11 @@
 - Settings and history work from the keyboard and with a screen reader. Animations stop when the system
   asks for reduced motion.
 
+### Changed
+- The command mode has no hotkey until you choose one; Ctrl+Shift+C took copying away from terminals. If you already
+  use Whisperio, your hotkey stays.
+- Deleting a single recording asks first.
+
 ### Fixes
 - The recording timer no longer starts over after a minute.
 - Global hotkeys keep working when you leave the Hotkeys tab or close the window while setting a new one.

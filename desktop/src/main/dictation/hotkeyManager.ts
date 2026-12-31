@@ -615,8 +615,7 @@ export function registerHotkey(): void {
     }
   }
 
-  // Register COMMAND-mode hotkey (defaults to Ctrl+Shift+C — see
-  // settingsManager.ts's DEFAULT_SETTINGS.commandHotkey; empty string opts out)
+  // Register COMMAND-mode hotkey (none by default; the user picks one)
   if (settings.commandHotkey) {
     try {
       const registered = globalShortcut.register(settings.commandHotkey, activateCommand)

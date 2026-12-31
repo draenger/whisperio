@@ -339,7 +339,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   linuxKeyringWarningShownFor: '',
   dictationHotkey: '',
   dictateAndSendHotkey: '',
-  commandHotkey: 'Ctrl+Shift+C',
+  // Empty on purpose: a global Ctrl+Shift+C took copying away from terminals. See LEGACY_COMMAND_HOTKEY.
+  commandHotkey: '',
   hotkeyMode: 'toggle',
   theme: 'dark',
   accentColor: 'blue',
@@ -534,6 +535,9 @@ export function clampSilenceGateThreshold(v: unknown): number {
   return Math.min(-30, Math.max(-70, n))
 }
 
+/** The default until 1.6.1. A settings file from then that never stored the key keeps the hotkey it had. */
+const LEGACY_COMMAND_HOTKEY = 'Ctrl+Shift+C'
+
 export function loadSettings(): AppSettings {
   const filePath = getSettingsPath()
   if (!existsSync(filePath)) {
@@ -563,7 +567,7 @@ export function loadSettings(): AppSettings {
   }
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
-  const merged = { ...DEFAULT_SETTINGS, ...migrated }
+  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, ...migrated }
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)

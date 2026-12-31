@@ -85,7 +85,7 @@ const DEFAULT_SETTINGS = {
   linuxKeyringWarningShownFor: '',
   dictationHotkey: '',
   dictateAndSendHotkey: '',
-  commandHotkey: 'Ctrl+Shift+C',
+  commandHotkey: '',
   hotkeyMode: 'toggle',
   theme: 'dark',
   accentColor: 'blue',
@@ -125,7 +125,7 @@ describe('settingsManager', () => {
       mockExistsSync.mockReturnValue(true)
       mockReadFileSync.mockReturnValue(JSON.stringify({ openaiApiKey: 'sk-test' }))
       const result = loadSettings()
-      expect(result).toEqual({ ...DEFAULT_SETTINGS, openaiApiKey: 'sk-test' })
+      expect(result).toEqual({ ...DEFAULT_SETTINGS, commandHotkey: 'Ctrl+Shift+C', openaiApiKey: 'sk-test' })
     })
 
     it('returns defaults on broken JSON', () => {
@@ -145,6 +145,7 @@ describe('settingsManager', () => {
 
       expect(result).toEqual({
         ...DEFAULT_SETTINGS,
+        commandHotkey: 'Ctrl+Shift+C',
         openaiApiKey: 'sk-old',
         transcriptionPrompt: 'New prompt'
       })
@@ -330,6 +331,18 @@ describe('settingsManager', () => {
       for (const bad of ['push', 42, null, 'HOLD']) {
         mockReadFileSync.mockReturnValue(JSON.stringify({ hotkeyMode: bad }))
         expect(loadSettings().hotkeyMode).toBe('toggle')
+      }
+    })
+  })
+
+  describe('command mode hotkey', () => {
+    it('is empty for a new user, stays as it was for everybody else', () => {
+      mockExistsSync.mockReturnValue(false)
+      expect(loadSettings().commandHotkey).toBe('')
+      mockExistsSync.mockReturnValue(true)
+      for (const [stored, expected] of [[{}, 'Ctrl+Shift+C'], [{ commandHotkey: 'Ctrl+Shift+C' }, 'Ctrl+Shift+C'], [{ commandHotkey: 'F8' }, 'F8'], [{ commandHotkey: '' }, '']] as const) {
+        mockReadFileSync.mockReturnValue(JSON.stringify({ openaiApiKey: 'x', ...stored }))
+        expect(loadSettings().commandHotkey).toBe(expected)
       }
     })
   })
