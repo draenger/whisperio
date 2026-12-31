@@ -131,6 +131,7 @@ export function ContextTonePanel({
                 />
                 <select
                   value={profile}
+                  aria-label={`Tone for ${key}`}
                   onChange={(e) => setProfileFor(key, e.target.value as ToneProfileId)}
                   style={s.select}
                 >
@@ -167,10 +168,12 @@ export function ContextTonePanel({
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
               placeholder="app name substring, e.g. slack"
+              aria-label="New app name"
               style={{ ...s.input, flex: 1 }}
             />
             <select
               value={newProfile}
+              aria-label="Tone for the new app"
               onChange={(e) => setNewProfile(e.target.value as ToneProfileId)}
               style={s.select}
             >

@@ -219,6 +219,18 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
   })
 
+  it('every switch can take keyboard focus and has a name and a description', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    const box = screen.getByRole('checkbox', { name: 'Check for updates' }) as HTMLInputElement
+    box.focus()
+    expect(document.activeElement).toBe(box)
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toContain('GitHub')
+    fireEvent.click(box)
+    expect(box.checked).toBe(false)
+  })
+
   it('switches the global hotkeys back on when the tab is left while recording a new one', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))
@@ -248,7 +260,7 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
     // @ts-expect-error minimal test double — only what the Providers tab touches.
     window.api = {
       parakeet: { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) },
-      settings: { load, save, pauseHotkeys: vi.fn(), resumeHotkeys: vi.fn(), onSetTab: vi.fn().mockReturnValue(() => {}) },
+      settings: { load, save, keyStorageAvailable: vi.fn().mockResolvedValue(true), pauseHotkeys: vi.fn(), resumeHotkeys: vi.fn(), onSetTab: vi.fn().mockReturnValue(() => {}) },
       window: { getVersion: vi.fn().mockResolvedValue('1.5.0'), minimize: vi.fn(), maximize: vi.fn(), close: vi.fn() },
       updater: {
         getStatus: vi.fn().mockResolvedValue({ status: 'idle', currentVersion: '1.5.0' }),
@@ -268,6 +280,17 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
 
     await waitFor(() => expect(screen.getByText('Snippets')).toBeTruthy())
     expect((screen.getAllByLabelText('Snippet trigger phrase')[0] as HTMLInputElement).value).toBe('my address')
+
+    // Every field and control of the longest tab has a name.
+    fireEvent.click(screen.getByRole('button', { name: 'OpenAI settings' }))
+    expect(screen.getByLabelText('OpenAI API Key').getAttribute('type')).toBe('password')
+    const unnamed = Array.from(document.querySelectorAll('button, input, select, textarea')).filter((el) => {
+      const field = el as HTMLInputElement
+      const own = el.tagName === 'BUTTON' ? el.textContent ?? '' : ''
+      const label = Array.from(field.labels ?? []).map((l) => l.textContent).join('')
+      return !/[a-z]/i.test(`${own}${label}${el.getAttribute('aria-label') ?? ''}${el.getAttribute('aria-labelledby') ?? ''}`)
+    })
+    expect(unnamed.map((el) => el.outerHTML.slice(0, 160))).toEqual([])
 
     fireEvent.change(screen.getByLabelText('New snippet trigger phrase'), { target: { value: 'sig' } })
     fireEvent.change(screen.getByLabelText('New snippet text'), { target: { value: 'Best, Ana' } })

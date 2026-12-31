@@ -91,6 +91,7 @@ export function ModelPicker({ aiProvider, aiModel, setAiModel, onDevice, s, them
         onChange={(e) => setAiModel(e.target.value)}
         placeholder={AI_MODEL_PLACEHOLDER[aiProvider]}
         style={s.input}
+        aria-label="AI model"
         data-testid="model-freetext"
       />
     )
@@ -108,7 +109,8 @@ export function ModelPicker({ aiProvider, aiModel, setAiModel, onDevice, s, them
           onChange={(e) => setAiModel(e.target.value)}
           placeholder={AI_MODEL_PLACEHOLDER[aiProvider]}
           style={s.input}
-          data-testid="model-freetext"
+          aria-label="AI model"
+        data-testid="model-freetext"
         />
         <button
           type="button"
@@ -143,6 +145,7 @@ export function ModelPicker({ aiProvider, aiModel, setAiModel, onDevice, s, them
         setAiModel(e.target.value)
       }}
       style={s.select}
+      aria-label="AI model"
       data-testid="model-select"
     >
       <option value="">Default — {catalogModels.find((m) => m.default)?.label ?? catalogModels[0]?.label}</option>

@@ -1,5 +1,6 @@
 import { type ReactElement } from 'react'
 import { useTheme } from '../../ThemeContext'
+import { tint } from '../../theme'
 import { Ghost } from './Ghost'
 
 interface TitleBarProps {
@@ -29,9 +30,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
       display: 'flex',
       alignItems: 'center',
       height: '38px',
-      background: mode === 'dark'
-        ? 'rgba(8, 13, 21, 0.9)'
-        : 'rgba(248, 250, 252, 0.94)',
+      background: 'var(--wsp-titlebar-bg)',
       borderBottom: `1px solid ${theme.border}`,
       boxShadow: `0 8px 24px -18px ${theme.accentGlow}`,
       backdropFilter: 'blur(18px)',
@@ -55,7 +54,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
           gap: '8px',
           padding: '5px 10px 5px 8px',
           borderRadius: '999px',
-          background: mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)',
+          background: tint(theme.text, 3),
           border: `1px solid ${theme.border}`,
           flexShrink: 0
         }}>
@@ -87,16 +86,17 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
       <button
         onClick={toggleTheme}
         title={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
         style={{
           WebkitAppRegion: 'no-drag',
-          background: mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)',
+          background: tint(theme.text, 3),
           border: `1px solid ${theme.border}`,
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          width: '32px',
-          height: '32px',
+          width: '30px',
+          height: '30px',
           borderRadius: '999px',
           color: theme.textMuted,
           transition: 'background 0.15s, color 0.15s, border-color 0.15s'
@@ -106,7 +106,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
           e.currentTarget.style.color = theme.accent
         }}
         onMouseLeave={(e) => {
-          e.currentTarget.style.background = mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)'
+          e.currentTarget.style.background = tint(theme.text, 3)
           e.currentTarget.style.color = theme.textMuted
         }}
       >
@@ -140,7 +140,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
         marginLeft: '8px',
         padding: '2px',
         borderRadius: '999px',
-        background: mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)',
+        background: tint(theme.text, 3),
         border: `1px solid ${theme.border}`,
         WebkitAppRegion: 'no-drag'
       }}>
@@ -148,6 +148,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
         <button
           onClick={handleMinimize}
           title="Minimize"
+          aria-label="Minimize"
           style={controlButtonStyle(theme)}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = theme.bgTertiary
@@ -165,6 +166,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
         <button
           onClick={handleMaximize}
           title="Maximize"
+          aria-label="Maximize"
           style={controlButtonStyle(theme)}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = theme.bgTertiary
@@ -182,9 +184,10 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
         <button
           onClick={handleClose}
           title="Close"
+          aria-label="Close"
           style={controlButtonStyle(theme)}
           onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'
+            e.currentTarget.style.background = tint(theme.danger, 15)
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.background = 'transparent'
@@ -210,8 +213,8 @@ function controlButtonStyle(theme: { textMuted: string }): React.CSSProperties {
     alignItems: 'center',
     justifyContent: 'center',
     width: '32px',
-    height: '32px',
-    borderRadius: '6px',
+    height: '24px',
+    borderRadius: '999px',
     color: theme.textMuted,
     transition: 'background 0.15s',
     WebkitAppRegion: 'no-drag' as unknown as string

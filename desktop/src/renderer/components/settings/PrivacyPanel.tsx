@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type CSSProperties, type ReactElement } from 'react'
+import { useState, useEffect, useCallback, useRef, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { SectionHeader, ToggleRow } from './SettingsForm'
 import {
@@ -152,6 +152,26 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
     dialogConfirm = r.confirmLabel
     dialogBody = [r.body]
   }
+  // Keyboard: focus moves into the dialog (on the safe choice), stays there,
+  // and goes back to where it was; Escape cancels.
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const open = pending !== null
+  useEffect(() => {
+    if (!open) return
+    const before = document.activeElement as HTMLElement | null
+    cancelRef.current?.focus()
+    return () => before?.focus()
+  }, [open])
+  const onDialogKey = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === 'Escape' && !busy) setPending(null)
+    if (e.key !== 'Tab') return
+    const items = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input') ?? [])
+    const edge = e.shiftKey ? items[0] : items[items.length - 1]
+    if (document.activeElement !== edge) return
+    e.preventDefault()
+    ;(e.shiftKey ? items[items.length - 1] : items[0]).focus()
+  }
   const enableDialog = pending?.type === 'toggle' && pending.dialog.kind === 'enable'
 
   const dangerBtn: CSSProperties = {
@@ -247,6 +267,8 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
 
       {pending && (
         <div
+          ref={dialogRef}
+          onKeyDown={onDialogKey}
           role="dialog"
           aria-modal="true"
           aria-label={dialogTitle}
@@ -285,6 +307,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
             )}
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '14px' }}>
               <button
+                ref={cancelRef}
                 onClick={() => setPending(null)}
                 disabled={busy}
                 style={{

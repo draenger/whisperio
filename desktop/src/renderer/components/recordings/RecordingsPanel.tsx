@@ -88,6 +88,12 @@ interface CleanupUIResult {
   cleanedWith: string
 }
 
+const STATUS_LABELS: Record<RecordingEntry['status'], string> = {
+  completed: 'Completed',
+  failed: 'Failed',
+  pending: 'Pending'
+}
+
 const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
 
 export function RecordingsView(): ReactElement {
@@ -481,7 +487,8 @@ export function RecordingsView(): ReactElement {
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         {actionError && (
           <div
-            data-testid="recordings-action-error"
+            role="alert"
+          data-testid="recordings-action-error"
             style={{
               margin: '14px 14px 0',
               padding: '8px 12px',
@@ -584,6 +591,7 @@ export function RecordingsView(): ReactElement {
             onClick={loadRecordings}
             style={s.toolbarButton}
             title="Refresh"
+            aria-label="Refresh"
             onMouseEnter={(e) => {
               e.currentTarget.style.background = theme.bgTertiary
               e.currentTarget.style.borderColor = theme.borderHover
@@ -629,6 +637,7 @@ export function RecordingsView(): ReactElement {
 
       {actionError && (
         <div
+          role="alert"
           data-testid="recordings-action-error"
           style={{
             margin: '0 14px 10px',
@@ -826,15 +835,18 @@ export function RecordingsView(): ReactElement {
                       onClick={() => setSelectedId(rec.id)}
                       onMouseEnter={() => setHoveredId(rec.id)}
                       onMouseLeave={() => setHoveredId(null)}
+                      // Keyboard focus shows the row's actions just like the mouse does.
+                      onFocus={() => setHoveredId(rec.id)}
+                      onBlur={() => setHoveredId(null)}
                     >
                   {/* Status icon */}
-                  <div style={{ ...s.statusIcon, color: si.color }}>
+                  <div style={{ ...s.statusIcon, color: si.color }} role="img" aria-label={STATUS_LABELS[rec.status]}>
                     {si.char}
                   </div>
 
                   {/* Content */}
-                  <div style={s.recordingContent}>
-                    <div style={s.recordingHeader}>
+                  <button type="button" style={s.recordingContent}>
+                    <span style={s.recordingHeader}>
                       <span style={s.recordingDate}>{formatDate(rec.timestamp)}</span>
                       <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
                       <span style={s.recordingMeta}>{rec.provider}</span>
@@ -852,8 +864,8 @@ export function RecordingsView(): ReactElement {
                           Conversation · {speakerOrderOf(rec.segments).length} speaker{speakerOrderOf(rec.segments).length !== 1 ? 's' : ''}
                         </span>
                       )}
-                    </div>
-                    <div style={s.recordingText}>
+                    </span>
+                    <span style={s.recordingText}>
                       {rec.status === 'completed' && rec.transcription
                         ? truncateText(rec.transcription)
                         : (rec.status === 'failed' || (rec.status === 'completed' && !rec.transcription)) && rec.error
@@ -862,10 +874,10 @@ export function RecordingsView(): ReactElement {
                             ? 'Processing...'
                             : 'No transcription'
                       }
-                    </div>
-                  </div>
+                    </span>
+                  </button>
 
-                  {/* Action buttons (visible on hover) */}
+                  {/* Action buttons (visible on hover and focus) */}
                   <div
                     onClick={(e) => e.stopPropagation()}
                     style={{
@@ -879,6 +891,7 @@ export function RecordingsView(): ReactElement {
                         onClick={() => handleCopy(rec.id, rec.transcription!)}
                         style={s.actionButton}
                         title="Copy transcription"
+                        aria-label="Copy transcription"
                         onMouseEnter={(e) => {
                           e.currentTarget.style.background = theme.bgTertiary
                           e.currentTarget.style.color = theme.accent
@@ -902,6 +915,7 @@ export function RecordingsView(): ReactElement {
                       onClick={() => handleReprocess(rec.id)}
                       style={s.actionButton}
                       title="Reprocess"
+                      aria-label="Reprocess"
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = theme.bgTertiary
                         e.currentTarget.style.color = theme.accent
@@ -920,6 +934,7 @@ export function RecordingsView(): ReactElement {
                       onClick={() => handleDelete(rec.id)}
                       style={s.actionButton}
                       title="Delete"
+                      aria-label="Delete"
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = tint(theme.danger, 15)
                         e.currentTarget.style.color = theme.danger
@@ -1020,6 +1035,7 @@ function ConversationSegments({ theme, rec }: { theme: Theme; rec: RecordingEntr
             {isEditing ? (
               <input
                 autoFocus
+                aria-label="Speaker name"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 onBlur={() => commitEdit(seg.speaker)}
@@ -1178,7 +1194,7 @@ function RecordingDetail({
   const meta: Array<[string, string]> = [
     ['Duration', formatDuration(rec.duration)],
     ['Provider', rec.provider],
-    ['Status', rec.status.charAt(0).toUpperCase() + rec.status.slice(1)],
+    ['Status', STATUS_LABELS[rec.status]],
     ['Size', formatSize(rec.size)]
   ]
 
@@ -1255,7 +1271,9 @@ function RecordingDetail({
           <button
             onClick={togglePlay}
             disabled={!audioUrl}
-            style={s.playButton}
+            aria-label={playing ? 'Pause' : 'Play'}
+            title={audioUrl ? undefined : 'No audio saved for this recording'}
+            style={{ ...s.playButton, opacity: audioUrl ? 1 : 0.5, cursor: audioUrl ? 'pointer' : 'default' }}
           >
             {playing ? (
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
@@ -1427,6 +1445,7 @@ function CleanupMenu({
   const [open, setOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
   const [customText, setCustomText] = useState('')
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const defaultMode: 'light' | 'full' = mode === 'off' ? 'full' : mode
 
   const closeMenu = (): void => {
@@ -1450,8 +1469,18 @@ function CleanupMenu({
   }
 
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}>
+    <div
+      style={{ position: 'relative', display: 'inline-block' }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        e.stopPropagation()
+        closeMenu()
+        triggerRef.current?.focus()
+      }}
+    >
       <button
+        ref={triggerRef}
+        aria-expanded={open}
         onClick={() => { if (enabled) setOpen((v) => !v) }}
         disabled={busy || !enabled}
         title={enabled ? undefined : 'Enable AI cleanup in Settings to use this.'}
@@ -1524,6 +1553,7 @@ function CleanupMenu({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 4px 2px' }}>
               <textarea
                 autoFocus
+                aria-label="Custom instruction"
                 value={customText}
                 onChange={(e) => setCustomText(e.target.value)}
                 placeholder="e.g. Summarize in two sentences"
@@ -1655,6 +1685,12 @@ function makeStyles(theme: Theme) {
       flexShrink: 0
     },
     recordingContent: {
+      background: 'none',
+      border: 'none',
+      padding: 0,
+      color: 'inherit',
+      textAlign: 'left' as const,
+      cursor: 'pointer',
       flex: 1,
       minWidth: 0,
       display: 'flex',
@@ -1680,6 +1716,7 @@ function makeStyles(theme: Theme) {
       borderRadius: '999px'
     },
     recordingText: {
+      display: 'block',
       fontSize: '13px',
       color: theme.textSecondary,
       lineHeight: '1.45',

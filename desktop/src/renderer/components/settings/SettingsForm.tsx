@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, type ReactElement, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, useRef, useId, type ReactElement, type ReactNode } from 'react'
 import { chainWithoutParakeet } from '../../../shared/providerFormat'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
@@ -10,7 +10,7 @@ import { ContextTonePanel, type ToneProfileId } from './ContextTonePanel'
 import { SnippetsPanel, type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
-import { KeyStorageHint } from './KeyStorageHint'
+import { ApiKeyField } from './ApiKeyField'
 
 // Derived from the global window.api typings (preload) without a cross-project import
 type UpdaterState = Awaited<ReturnType<Window['api']['updater']['getStatus']>>
@@ -866,7 +866,7 @@ export function SettingsForm(): ReactElement {
 
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {/* Sidebar nav */}
-        <nav style={s.sidebar}>
+        <nav style={s.sidebar} aria-label="Settings sections">
           <div style={s.sidebarLabel}>Settings</div>
           {navGroups.map((group) => (
             <div key={group.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
@@ -886,6 +886,7 @@ export function SettingsForm(): ReactElement {
                 return (
                   <button
                     key={tab.id}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setActiveTab(tab.id)}
                     style={{ ...s.navItem, ...(active ? s.navItemActive : {}) }}
                     onMouseEnter={(e) => {
@@ -917,11 +918,11 @@ export function SettingsForm(): ReactElement {
             </div>
           ))}
           <div style={{ flex: 1 }} />
-          <div
+          <button
             style={{
               ...s.versionBadge,
               cursor: 'pointer',
-              color: updater?.status === 'downloaded' ? theme.accent : undefined
+              color: updater?.status === 'downloaded' ? theme.accent : theme.textMuted
             }}
             title={
               updater?.status === 'downloaded'
@@ -942,7 +943,7 @@ export function SettingsForm(): ReactElement {
             {(updater?.currentVersion ?? appVersion) ? `v${updater?.currentVersion ?? appVersion}` : ''}
             {updater?.status === 'downloaded' && ' · update ready'}
             {updater?.status === 'downloading' && ` · ${updater.percent ?? 0}%`}
-          </div>
+          </button>
         </nav>
 
         {/* Content column */}
@@ -1102,9 +1103,9 @@ export function SettingsForm(): ReactElement {
                   transition: 'color 0.2s'
                 }}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
+                    <path d={saveError ? 'M18 6 6 18M6 6l12 12' : 'M20 6L9 17l-5-5'} />
                   </svg>
-                  <span style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                  <span role="status" style={{ fontSize: '12.5px', fontWeight: 600 }}>
                     {saveError ? 'Settings file is locked — changes not saved, try again' : saved ? 'Saved' : 'Changes save automatically'}
                   </span>
                 </div>
@@ -1155,6 +1156,7 @@ export function Segmented<T extends string>({
         return (
           <button
             key={o.value}
+            aria-pressed={on}
             onClick={() => onChange(o.value)}
             style={{
               display: 'flex',
@@ -1319,6 +1321,7 @@ function GeneralTab({
                 onClick={() => setAccent(key)}
                 title={ACCENT_LABELS[key]}
                 aria-label={ACCENT_LABELS[key]}
+                aria-pressed={accent === key}
                 style={{
                   width: 24,
                   height: 24,
@@ -1432,14 +1435,14 @@ export function SelfhostedSettings({
     <>
       {/* Mode toggle */}
       <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
-        <button onClick={() => setMode('managed')} style={{
+        <button aria-pressed={mode === 'managed'} onClick={() => setMode('managed')} style={{
           flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'IBM Plex Sans, sans-serif',
           background: mode === 'managed' ? theme.accent : theme.bgTertiary,
           color: mode === 'managed' ? '#fff' : theme.textMuted,
           border: `1px solid ${mode === 'managed' ? theme.accent : theme.border}`,
           borderRadius: '5px 0 0 5px', cursor: 'pointer'
         }}>Whisperio Server</button>
-        <button onClick={() => setMode('manual')} style={{
+        <button aria-pressed={mode === 'manual'} onClick={() => setMode('manual')} style={{
           flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'IBM Plex Sans, sans-serif',
           background: mode === 'manual' ? theme.accent : theme.bgTertiary,
           color: mode === 'manual' ? '#fff' : theme.textMuted,
@@ -1450,23 +1453,23 @@ export function SelfhostedSettings({
 
       {mode === 'manual' ? (
         <>
-          <label style={s.label}>Server URL</label>
-          <input type="text" value={openaiBaseUrl} onChange={(e) => setOpenaiBaseUrl(e.target.value)} placeholder="http://localhost:8080/v1" style={s.input} />
+          <label htmlFor="stt-server-url" style={s.label}>Server URL</label>
+          <input id="stt-server-url" type="text" value={openaiBaseUrl} onChange={(e) => setOpenaiBaseUrl(e.target.value)} placeholder="http://localhost:8080/v1" style={s.input} />
           <span style={s.hint}>
             Any OpenAI-compatible STT server. http:// only for local/private hosts — public endpoints require https://.
           </span>
-          <label style={{ ...s.label, marginTop: '8px' }}>Model Name</label>
-          <input type="text" value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} placeholder="whisper-1" style={s.input} />
-          <label style={{ ...s.label, marginTop: '8px' }}>API Key (optional)</label>
-          <input
-            type="password"
+          <label htmlFor="stt-server-model" style={{ ...s.label, marginTop: '8px' }}>Model Name</label>
+          <input id="stt-server-model" type="text" value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} placeholder="whisper-1" style={s.input} />
+          <ApiKeyField
+            label="API Key (optional)"
+            provider="Server"
             value={sttApiKey}
-            onChange={(e) => setSttApiKey(e.target.value)}
+            onChange={setSttApiKey}
             placeholder="Bearer token, if your server requires one"
-            style={s.input}
+            hint="Leave blank if your server doesn't require a token."
+            first={false}
+            s={s}
           />
-          <span style={s.hint}>Bearer token for your private STT server. Leave blank if it doesn&apos;t require auth.</span>
-          <KeyStorageHint s={s} />
         </>
       ) : (
         <>
@@ -1489,7 +1492,7 @@ export function SelfhostedSettings({
                 <button onClick={async () => { await window.api.server.stop(); refresh() }}
                   style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.danger, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif' }}>Stop</button>
               ) : (
-                <select disabled={serverStarting || downloaded.length === 0}
+                <select aria-label="Start the local server with a model" disabled={serverStarting || downloaded.length === 0}
                   onChange={async (e) => {
                     if (!e.target.value) return
                     setServerStarting(true)
@@ -1521,7 +1524,7 @@ export function SelfhostedSettings({
           )}
 
           {/* Model list */}
-          <label style={s.label}>Models</label>
+          <div style={s.label}>Models</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
             {models.map((model) => {
               const isDown = localModels.some((m) => m.id === model.id && m.downloaded)
@@ -1544,7 +1547,7 @@ export function SelfhostedSettings({
                     )}
                   </div>
                   {isDown ? (
-                    <button onClick={async () => { await window.api.models.delete(model.id); refresh() }}
+                    <button aria-label={`Remove ${model.name}`} onClick={async () => { await window.api.models.delete(model.id); refresh() }}
                       style={{ background: 'transparent', border: 'none', fontSize: '10px', color: theme.textMuted, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif', padding: '2px 6px' }}>Remove</button>
                   ) : isActive ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1561,7 +1564,7 @@ export function SelfhostedSettings({
                       >Cancel</button>
                     </div>
                   ) : (
-                    <button onClick={() => { setDownloading((p) => ({ ...p, [model.id]: 0 })); window.api.models.download(model.id) }}
+                    <button aria-label={`Get ${model.name}`} onClick={() => { setDownloading((p) => ({ ...p, [model.id]: 0 })); window.api.models.download(model.id) }}
                       style={{ background: theme.accent, border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: '#fff', cursor: 'pointer', fontWeight: 500, fontFamily: 'IBM Plex Sans, sans-serif' }}>Get</button>
                   )}
                 </div>
@@ -1570,11 +1573,11 @@ export function SelfhostedSettings({
           </div>
 
           {/* Custom Model URL — reuses the same models.downloadCustom IPC as the catalog above */}
-          <label style={{ ...s.label, marginTop: '10px' }}>Custom model URL</label>
+          <label htmlFor="custom-model-url" style={{ ...s.label, marginTop: '10px' }}>Custom model URL</label>
           <span style={s.hint}>
             Paste a direct URL to any GGML .bin model file (HuggingFace or other source).
           </span>
-          <input
+          <input id="custom-model-url"
             type="text"
             value={customUrl}
             onChange={(e) => setCustomUrl(e.target.value)}
@@ -1584,6 +1587,7 @@ export function SelfhostedSettings({
           <input
             type="text"
             value={customFilename}
+            aria-label="Model file name"
             onChange={(e) => setCustomFilename(e.target.value)}
             placeholder="Filename (optional, auto-detected from URL)"
             style={{ ...s.input, marginTop: '4px' }}
@@ -1924,19 +1928,20 @@ function ProvidersTab({
                   {/* Arrows */}
                   {enabled && providerChain.length > 1 && (
                     <div style={{ display: 'flex', gap: '1px', flexShrink: 0 }}>
-                      <button onClick={() => moveProvider(provider.id, -1)} disabled={idx === 0}
-                        style={{ background: 'transparent', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? theme.border : theme.textMuted, fontSize: '9px', padding: '2px 3px', fontFamily: 'IBM Plex Sans, sans-serif' }}>▲</button>
-                      <button onClick={() => moveProvider(provider.id, 1)} disabled={idx === providerChain.length - 1}
-                        style={{ background: 'transparent', border: 'none', cursor: idx === providerChain.length - 1 ? 'default' : 'pointer', color: idx === providerChain.length - 1 ? theme.border : theme.textMuted, fontSize: '9px', padding: '2px 3px', fontFamily: 'IBM Plex Sans, sans-serif' }}>▼</button>
+                      <button aria-label={`Move ${provider.label} up`} onClick={() => moveProvider(provider.id, -1)} disabled={idx === 0}
+                        style={{ background: 'transparent', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'IBM Plex Sans, sans-serif' }}>▲</button>
+                      <button aria-label={`Move ${provider.label} down`} onClick={() => moveProvider(provider.id, 1)} disabled={idx === providerChain.length - 1}
+                        style={{ background: 'transparent', border: 'none', cursor: idx === providerChain.length - 1 ? 'default' : 'pointer', color: idx === providerChain.length - 1 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'IBM Plex Sans, sans-serif' }}>▼</button>
                     </div>
                   )}
 
                   {/* Cog */}
                   {enabled && (
                     <button onClick={() => setExpandedProvider(expanded ? null : provider.id)}
+                      aria-label={`${provider.label} settings`} aria-expanded={expanded} title={`${provider.label} settings`}
                       style={{
                         background: 'transparent', border: 'none', cursor: 'pointer', color: expanded ? theme.accent : theme.textMuted,
-                        padding: '4px', borderRadius: '4px', display: 'flex',
+                        padding: '5px', borderRadius: '4px', display: 'flex',
                         transform: expanded ? 'rotate(45deg)' : 'none',
                         transition: 'color 0.15s, transform 0.15s'
                       }}>
@@ -1946,10 +1951,11 @@ function ProvidersTab({
 
                   {/* On/Off */}
                   <button onClick={() => toggleProvider(provider.id)}
+                    role="switch" aria-checked={enabled} aria-label={`Use ${provider.label}`}
                     style={{
                       background: enabled ? theme.accent : theme.bgTertiary,
                       border: `1px solid ${enabled ? theme.accent : theme.border}`,
-                      borderRadius: '5px', padding: '3px 8px', fontSize: '10px', fontWeight: 500,
+                      borderRadius: '5px', padding: '4px 9px', fontSize: '11px', fontWeight: 600, minWidth: '34px',
                       color: enabled ? '#fff' : theme.textMuted, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif', flexShrink: 0
                     }}>{enabled ? 'On' : 'Off'}</button>
                 </div>
@@ -1966,18 +1972,14 @@ function ProvidersTab({
                   }}>
                     {provider.id === 'openai' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-..." style={s.input} />
-                        <KeyStorageHint s={s} />
-                        <label style={{ ...s.label, marginTop: '8px' }}>Transcription Prompt</label>
-                        <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} style={s.textarea} />
+                        <ApiKeyField provider="OpenAI" value={apiKey} onChange={setApiKey} placeholder="sk-..." s={s} />
+                        <label htmlFor="transcription-prompt" style={{ ...s.label, marginTop: '8px' }}>Transcription Prompt</label>
+                        <textarea id="transcription-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} style={s.textarea} />
                       </>
                     )}
                     {provider.id === 'elevenlabs' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input type="password" value={elevenlabsApiKey} onChange={(e) => setElevenlabsApiKey(e.target.value)} placeholder="xi-..." style={s.input} />
-                        <KeyStorageHint s={s} />
+                        <ApiKeyField provider="ElevenLabs" value={elevenlabsApiKey} onChange={setElevenlabsApiKey} placeholder="xi-..." s={s} />
                       </>
                     )}
                     {provider.id === 'selfhosted' && (
@@ -1994,18 +1996,9 @@ function ProvidersTab({
                     )}
                     {provider.id === 'replicate' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input
-                          type="password"
-                          value={replicateApiKey}
-                          onChange={(e) => setReplicateApiKey(e.target.value)}
-                          placeholder="r8_..."
-                          style={s.input}
-                        />
-                        <span style={s.hint}>Shared with the AI Cleanup Replicate provider below — one key, both uses.</span>
-                        <KeyStorageHint s={s} />
-                        <label style={{ ...s.label, marginTop: '8px' }}>Model</label>
-                        <input
+                        <ApiKeyField provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Shared with the AI Cleanup Replicate provider below — one key, both uses." s={s} />
+                        <label htmlFor="replicate-stt-model" style={{ ...s.label, marginTop: '8px' }}>Model</label>
+                        <input id="replicate-stt-model"
                           type="text"
                           value={sttReplicateModel}
                           onChange={(e) => setSttReplicateModel(e.target.value)}
@@ -2017,54 +2010,22 @@ function ProvidersTab({
                     )}
                     {provider.id === 'groq' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input
-                          type="password"
-                          value={groqApiKey}
-                          onChange={(e) => setGroqApiKey(e.target.value)}
-                          placeholder="gsk_..."
-                          style={s.input}
-                        />
-                        <KeyStorageHint s={s} />
+                        <ApiKeyField provider="Groq" value={groqApiKey} onChange={setGroqApiKey} placeholder="gsk_..." s={s} />
                       </>
                     )}
                     {provider.id === 'deepgram' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input
-                          type="password"
-                          value={deepgramApiKey}
-                          onChange={(e) => setDeepgramApiKey(e.target.value)}
-                          placeholder="dg_..."
-                          style={s.input}
-                        />
-                        <KeyStorageHint s={s} />
+                        <ApiKeyField provider="Deepgram" value={deepgramApiKey} onChange={setDeepgramApiKey} placeholder="dg_..." s={s} />
                       </>
                     )}
                     {provider.id === 'assemblyai' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input
-                          type="password"
-                          value={assemblyaiApiKey}
-                          onChange={(e) => setAssemblyaiApiKey(e.target.value)}
-                          placeholder="aai_..."
-                          style={s.input}
-                        />
-                        <KeyStorageHint s={s} />
+                        <ApiKeyField provider="AssemblyAI" value={assemblyaiApiKey} onChange={setAssemblyaiApiKey} placeholder="aai_..." s={s} />
                       </>
                     )}
                     {provider.id === 'mistral' && (
                       <>
-                        <label style={s.label}>API Key</label>
-                        <input
-                          type="password"
-                          value={mistralApiKey}
-                          onChange={(e) => setMistralApiKey(e.target.value)}
-                          placeholder="api key..."
-                          style={s.input}
-                        />
-                        <KeyStorageHint s={s} />
+                        <ApiKeyField provider="Mistral" value={mistralApiKey} onChange={setMistralApiKey} placeholder="api key..." s={s} />
                       </>
                     )}
                   </div>
@@ -2113,7 +2074,7 @@ function ProvidersTab({
 
       <div style={s.card}>
         <SectionHeader title="Language" s={s} theme={theme} />
-        <select value={transcriptionLanguage} onChange={(e) => setTranscriptionLanguage(e.target.value)} style={s.select}>
+        <select aria-label="Language you speak" value={transcriptionLanguage} onChange={(e) => setTranscriptionLanguage(e.target.value)} style={s.select}>
           <option value="auto">Auto-detect</option>
           <option value="en">English</option>
           <option value="pl">Polish</option>
@@ -2196,7 +2157,7 @@ function VocabularyEditor({
       fontFamily: 'IBM Plex Sans, sans-serif', opacity: opts.ghost ? 0.7 : 1
     }}>
       {opts.label}
-      <button onClick={opts.onAction} title={opts.title}
+      <button onClick={opts.onAction} title={opts.title} aria-label={opts.title}
         style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: theme.textMuted, fontSize: '12px', lineHeight: 1, padding: '0 1px', fontFamily: 'IBM Plex Sans, sans-serif' }}>
         {opts.symbol}
       </button>
@@ -2205,7 +2166,7 @@ function VocabularyEditor({
 
   return (
     <>
-      <label style={s.label}>Default Terms</label>
+      <div style={s.label}>Default Terms</div>
       <span style={s.hint}>Built-in terms for better recognition. Remove any you don&apos;t need — they can be restored anytime.</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
         {activeDefaults.map((term) => chip({ key: `d-${term}`, label: term, onAction: () => softDeleteDefault(term), symbol: '×', title: `Remove "${term}"` }))}
@@ -2215,7 +2176,7 @@ function VocabularyEditor({
       {removedDefaults.length > 0 && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '12px' }}>
-            <label style={s.label}>Removed ({removedDefaults.length})</label>
+            <div style={s.label}>Removed ({removedDefaults.length})</div>
             <button onClick={restoreAllDefaults}
               style={{ background: 'transparent', border: `1px solid ${theme.inputBorder}`, borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 600, color: theme.accent, cursor: 'pointer', fontFamily: 'IBM Plex Sans, sans-serif' }}>
               Restore defaults
@@ -2227,8 +2188,8 @@ function VocabularyEditor({
         </>
       )}
 
-      <label style={{ ...s.label, marginTop: '14px' }}>Your Terms</label>
-      <textarea value={vocabulary} onChange={(e) => setVocabulary(e.target.value)} rows={2} placeholder="Add your own comma-separated terms..." style={s.textarea} />
+      <label htmlFor="custom-vocabulary" style={{ ...s.label, marginTop: '14px' }}>Your Terms</label>
+      <textarea id="custom-vocabulary" value={vocabulary} onChange={(e) => setVocabulary(e.target.value)} rows={2} placeholder="Add your own comma-separated terms..." style={s.textarea} />
       <span style={s.hint}>Comma-separated terms added on top of the defaults above.</span>
       {customTerms.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
@@ -2279,6 +2240,7 @@ function AudioTab({
       <div style={s.card}>
         <SectionHeader title="Input Device (Microphone)" s={s} theme={theme} />
         <select
+          aria-label="Input device"
           value={inputDeviceId}
           onChange={(e) => setInputDeviceId(e.target.value)}
           style={s.select}
@@ -2293,6 +2255,7 @@ function AudioTab({
       <div style={s.card}>
         <SectionHeader title="Output Device (System Audio)" s={s} theme={theme} />
         <select
+          aria-label="Output device"
           value={outputDeviceId}
           onChange={(e) => setOutputDeviceId(e.target.value)}
           style={s.select}
@@ -2450,7 +2413,7 @@ function HotkeyInput({
         <span style={{
           fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', fontWeight: 600,
           color: theme.accent, whiteSpace: 'nowrap'
-        }}>
+        }} role="status">
           {liveKeys || 'Press keys…'}
         </span>
       ) : (
@@ -2458,6 +2421,7 @@ function HotkeyInput({
       )}
 
       <button
+        aria-label={`${isRecording ? 'Cancel' : 'Change'} ${label}`}
         onClick={isRecording ? onCancelRecording : onStartRecording}
         style={{
           background: isRecording ? theme.accent : theme.inputBg,
@@ -2507,6 +2471,7 @@ function HotkeyInput({
             e.currentTarget.style.borderColor = theme.border
           }}
           title="Clear hotkey"
+          aria-label={`Clear ${label}`}
         >
           ×
         </button>
@@ -2667,8 +2632,8 @@ function HotkeysTab({
         />
 
         <div style={{ marginTop: '10px', marginBottom: '6px' }}>
-          <label style={s.label}>Dictation Hotkey Mode</label>
-          <select
+          <label htmlFor="hotkey-mode" style={s.label}>Dictation Hotkey Mode</label>
+          <select id="hotkey-mode"
             value={hotkeyMode}
             onChange={(e) => setHotkeyMode(e.target.value === 'hold' ? 'hold' : 'toggle')}
             style={s.select}
@@ -2739,6 +2704,7 @@ export function ToggleRow({
   onChange: (v: boolean) => void
   theme: Theme
 }): ReactElement {
+  const id = useId()
   return (
     <label style={{
       display: 'flex',
@@ -2746,12 +2712,23 @@ export function ToggleRow({
       justifyContent: 'space-between',
       padding: '10px 0',
       cursor: 'pointer',
+      position: 'relative',
       gap: '12px'
     }}>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>{label}</div>
-        <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>{description}</div>
+        <div id={`${id}-label`} style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>{label}</div>
+        <div id={`${id}-hint`} style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>{description}</div>
       </div>
+      {/* Invisible, not display:none: it has to take keyboard focus and be read out. */}
+      <input
+        type="checkbox"
+        className="wsp-switch"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-hint`}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ position: 'absolute', opacity: 0, width: '1px', height: '1px', pointerEvents: 'none' }}
+      />
       <div
         style={{
           width: '40px',
@@ -2780,12 +2757,6 @@ export function ToggleRow({
           }}
         />
       </div>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ display: 'none' }}
-      />
     </label>
   )
 }

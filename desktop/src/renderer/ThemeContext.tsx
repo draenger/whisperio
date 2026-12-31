@@ -166,6 +166,17 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
         border-color: rgba(${theme.accentRgb}, 0.6) !important;
         box-shadow: 0 0 0 3px rgba(${theme.accentRgb}, 0.16) !important;
       }
+      button:focus-visible, [tabindex]:focus-visible, .wsp-switch:focus-visible + div {
+        outline: 2px solid ${theme.accent};
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
       select {
         -webkit-appearance: none;
         appearance: none;

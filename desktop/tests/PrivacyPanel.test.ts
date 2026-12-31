@@ -76,6 +76,25 @@ describe('PrivacyPanel', () => {
     await waitFor(() => expect(api.deleteAll).toHaveBeenCalled())
   })
 
+  it('the confirm dialog starts on Cancel, keeps Tab inside and closes on Escape', async () => {
+    const api = mockApi()
+    render(createElement(PrivacyPanel, { s: FAKE_STYLES, theme: darkTheme }))
+    const trigger = await screen.findByText('Erase all history', { selector: 'button' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const cancel = await screen.findByText('Cancel')
+    const confirm = screen.getByText('Erase all')
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(confirm)
+    fireEvent.keyDown(confirm, { key: 'Tab' })
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.keyDown(cancel, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(api.deleteAll).not.toHaveBeenCalled()
+  })
+
   it('a plain erase that left files says it will retry, not that they are unreadable', async () => {
     const api = mockApi()
     api.deleteAll.mockResolvedValue({ undeleted: 2, plaintext: true })

@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { ToggleRow, Segmented, SectionHeader } from './SettingsForm'
 import { ModelPicker } from './ModelPicker'
-import { KeyStorageHint } from './KeyStorageHint'
+import { ApiKeyField } from './ApiKeyField'
 
 /*
  * AI Cleanup panel (desktop v1.4 cleanup line).
@@ -266,8 +266,8 @@ export function CleanupPanel({
               gap: '8px'
             }}
           >
-            <label style={s.label}>AI Provider</label>
-            <select
+            <label htmlFor="ai-provider" style={s.label}>AI Provider</label>
+            <select id="ai-provider"
               value={aiProvider}
               onChange={(e) => setAiProvider(e.target.value as AiProvider)}
               style={s.select}
@@ -277,9 +277,9 @@ export function CleanupPanel({
               ))}
             </select>
 
-            <label style={{ ...s.label, marginTop: '8px' }}>AI Base URL</label>
+            <label htmlFor="ai-base-url" style={{ ...s.label, marginTop: '8px' }}>AI Base URL</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input
+              <input id="ai-base-url"
                 type="text"
                 value={aiBaseUrl}
                 onChange={(e) => setAiBaseUrl(e.target.value)}
@@ -293,7 +293,7 @@ export function CleanupPanel({
               http:// only for local/private hosts — public endpoints require https://.
             </span>
 
-            <label style={{ ...s.label, marginTop: '8px' }}>AI Model</label>
+            <div style={{ ...s.label, marginTop: '8px' }}>AI Model</div>
             <ModelPicker
               aiProvider={aiProvider}
               aiModel={aiModel}
@@ -304,34 +304,28 @@ export function CleanupPanel({
             />
 
             {aiProvider === 'anthropic' && (
-              <>
-                <label style={{ ...s.label, marginTop: '8px' }}>Anthropic API Key</label>
-                <input
-                  type="password"
-                  value={anthropicApiKey}
-                  onChange={(e) => setAnthropicApiKey(e.target.value)}
-                  placeholder="sk-ant-..."
-                  style={s.input}
-                />
-                <KeyStorageHint s={s} />
-              </>
+              <ApiKeyField
+                label="Anthropic API Key"
+                provider="Anthropic"
+                value={anthropicApiKey}
+                onChange={setAnthropicApiKey}
+                placeholder="sk-ant-..."
+                first={false}
+                s={s}
+              />
             )}
 
             {aiProvider === 'replicate' && (
-              <>
-                <label style={{ ...s.label, marginTop: '8px' }}>Replicate API Key</label>
-                <input
-                  type="password"
-                  value={replicateApiKey}
-                  onChange={(e) => setReplicateApiKey(e.target.value)}
-                  placeholder="r8_..."
-                  style={s.input}
-                />
-                <span style={s.hint}>
-                  Shared with the Replicate speech-to-text provider (Providers tab) — one key, both uses.
-                </span>
-                <KeyStorageHint s={s} />
-              </>
+              <ApiKeyField
+                label="Replicate API Key"
+                provider="Replicate"
+                value={replicateApiKey}
+                onChange={setReplicateApiKey}
+                placeholder="r8_..."
+                hint="Shared with the Replicate speech-to-text provider (Providers tab) — one key, both uses."
+                first={false}
+                s={s}
+              />
             )}
           </div>
         </>
@@ -388,7 +382,7 @@ function CleanupTemplatesEditor({
         gap: '8px'
       }}
     >
-      <label style={s.label}>Cleanup templates</label>
+      <div style={s.label}>Cleanup templates</div>
       <span style={s.hint}>
         Format-to-X presets offered in the recordings list&apos;s Clean up menu, alongside plain full/light cleanup.
       </span>
@@ -412,11 +406,13 @@ function CleanupTemplatesEditor({
               value={t.name}
               onChange={(e) => updateAt(i, { name: e.target.value })}
               placeholder="Template name (e.g. Email)"
+              aria-label="Template name"
               style={{ ...s.input, flex: 1 }}
             />
             <button
               onClick={() => removeAt(i)}
               title={`Remove "${t.name || 'template'}"`}
+              aria-label={`Remove "${t.name || 'template'}"`}
               style={{
                 background: 'transparent',
                 border: `1px solid ${theme.border}`,
@@ -438,6 +434,7 @@ function CleanupTemplatesEditor({
             onChange={(e) => updateAt(i, { prompt: e.target.value })}
             rows={2}
             placeholder="Instruction the AI applies to the raw transcript…"
+            aria-label={`Instruction for ${t.name || 'the new template'}`}
             style={s.textarea}
           />
         </div>
