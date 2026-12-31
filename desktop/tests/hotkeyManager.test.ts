@@ -104,14 +104,14 @@ vi.mock('../src/main/settingsManager', () => ({
 // --- COMMAND mode mocks (transcribe.ts's rewrite entrypoint + error surfacing) ---
 const mockRewriteClipboardForCommand = vi.fn()
 
-vi.mock('../src/main/transcribe', () => ({
+vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true,
   rewriteClipboardForCommand: (...args: unknown[]) => mockRewriteClipboardForCommand(...args)
 }))
 
 const mockHandleCommandError = vi.fn()
 const mockNotifyInfo = vi.fn()
 
-vi.mock('../src/main/errorHandler', () => ({
+vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(),
   notifyInfo: (...args: unknown[]) => mockNotifyInfo(...args),
   handleCommandError: (...args: unknown[]) => mockHandleCommandError(...args)
 }))

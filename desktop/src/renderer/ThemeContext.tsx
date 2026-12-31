@@ -162,7 +162,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
         color: ${theme.textMuted};
         opacity: 1;
       }
-      input:focus-visible, select:focus-visible, textarea:focus-visible {
+      input:not(.wsp-bare):focus-visible, select:focus-visible, textarea:focus-visible, .wsp-field:focus-within {
         border-color: rgba(${theme.accentRgb}, 0.6) !important;
         box-shadow: 0 0 0 3px rgba(${theme.accentRgb}, 0.16) !important;
       }

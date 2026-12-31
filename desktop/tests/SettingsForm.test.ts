@@ -173,6 +173,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
       settings: {
         load,
         save: vi.fn().mockResolvedValue({}),
+        keyStorageAvailable: vi.fn().mockResolvedValue(true),
         pauseHotkeys: vi.fn(),
         resumeHotkeys: vi.fn(),
         onSetTab: vi.fn().mockReturnValue(() => {})
@@ -227,6 +228,11 @@ describe('SettingsForm — settings.load() failure handling', () => {
     fireEvent.click(await screen.findByText('Choose a provider'))
     expect(screen.getByText('Provider Chain')).toBeTruthy()
     expect(screen.getByText('Needs setup')).toBeTruthy()
+    // The key field is open, not hidden behind the cog.
+    expect(screen.getByLabelText('OpenAI API Key')).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Groq' }))
+    expect(screen.getByLabelText('Groq API Key')).toBeTruthy()
+    expect(screen.getByText('Add key')).toBeTruthy()
     view.unmount()
 
     mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test' }) })
@@ -245,6 +251,47 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toContain('GitHub')
     fireEvent.click(box)
     expect(box.checked).toBe(false)
+  })
+
+  it('refuses a hotkey that would block ordinary typing, and keeps listening for a better one', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    const press = (...keys: string[]): void => {
+      for (const key of keys) fireEvent.keyDown(window, { key })
+      for (const key of keys) fireEvent.keyUp(window, { key })
+    }
+    press('a')
+    expect(screen.getByRole('alert').textContent).toContain('A would stop working')
+    expect(window.api.settings.resumeHotkeys).not.toHaveBeenCalled()
+    press('Control', 'k')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(window.api.settings.resumeHotkeys).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByText('K').length).toBeGreaterThan(0)
+  })
+
+  it('does not claim to be up to date before anything was checked', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Updates'))
+    expect(screen.getByText('Not checked yet')).toBeTruthy()
+    expect(screen.queryByText("You're up to date")).toBeNull()
+  })
+
+  it('says that there is no microphone, without opening one', async () => {
+    const getUserMedia = vi.fn()
+    Object.defineProperty(navigator, 'mediaDevices', { value: { enumerateDevices: async () => [{ kind: 'audiooutput', deviceId: 'x', label: 'Speaker' }], getUserMedia }, configurable: true })
+    try {
+      mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test' }) })
+      render(createElement(SettingsForm))
+      expect(await screen.findByText('No microphone')).toBeTruthy()
+      expect(getUserMedia).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true })
+    }
   })
 
   it('switches the global hotkeys back on when the tab is left while recording a new one', async () => {
@@ -298,7 +345,7 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
     expect((screen.getAllByLabelText('Snippet trigger phrase')[0] as HTMLInputElement).value).toBe('my address')
 
     // Every field and control of the longest tab has a name.
-    fireEvent.click(screen.getByRole('button', { name: 'OpenAI settings' }))
+    // No key yet, so its field is already open.
     expect(screen.getByLabelText('OpenAI API Key').getAttribute('type')).toBe('password')
     const unnamed = Array.from(document.querySelectorAll('button, input, select, textarea')).filter((el) => {
       const field = el as HTMLInputElement

@@ -18,8 +18,8 @@ import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // (thrown when no LLM provider is reachable) is caught generically below and
 // surfaced via handleCommandError — see that class's doc comment for why
 // command mode can't just fail soft the way transcript cleanup does.
-import { rewriteClipboardForCommand } from '../transcribe'
-import { handleCommandError, notifyInfo } from '../errorHandler'
+import { canTranscribe, rewriteClipboardForCommand } from '../transcribe'
+import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
 import { dropDraft, recoverDraft, startDraft } from '../recordingDrafts'
@@ -190,6 +190,11 @@ function setState(newState: DictationState): void {
 
 /** Open the microphone for one session. Every kind of recording starts here. False = something else is running. */
 async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promise<boolean> {
+  // Say it before the user talks to nobody. (Conversations check their own providers.)
+  if (kind !== 'conversation' && !canTranscribe()) {
+    notifyError('Set up a provider first', 'Whisperio needs an API key or a local model to turn speech into text. Click to choose one.')
+    return false
+  }
   captureTargetWindow()
   const overlay = await ensureOverlayReady()
   if (!overlay) {
@@ -203,7 +208,7 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
   capture = { kind, sessionId, startedAt: Date.now() }
   // Conversations are always kept; dictations only when the user keeps recordings.
   if (kind === 'conversation' || settings.saveRecordings) {
-    startDraft(sessionId, kind === 'conversation' ? 'conversation' : 'dictation', settings.sttProvider)
+    startDraft(sessionId, kind === 'conversation' ? 'conversation' : 'dictation', settings.providerChain?.[0] ?? settings.sttProvider)
   }
   activeSessionIsCommand = kind === 'command'
   setState(kind === 'command' ? 'command' : 'recording')

@@ -346,6 +346,20 @@ describe('RecordingsView history unreadable notice', () => {
   })
 })
 
+describe('RecordingsPanel — a failed recording', () => {
+  it('explains the error in words, in the list and in the detail; Escape goes back to the row', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: "Error invoking remote method 'dictation:transcribe': Error: OpenAI API error 500" }]) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(/OpenAI has a problem right now/))
+    const back = await screen.findByText('Recordings')
+    expect(screen.getByText('What happened')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('remote method')
+    await waitFor(() => expect(document.activeElement).toBe(back.closest('button')))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(document.activeElement?.id).toBe('recording-rec-1'))
+  })
+})
+
 describe('RecordingsPanel — conversation recording', () => {
   type State = { active: boolean; startedAt: number | null }
   const withState = (): ((st: State) => void) => {

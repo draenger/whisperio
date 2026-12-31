@@ -72,7 +72,7 @@ export function TranscriptSearch({
 
   return (
     <div style={s.wrap}>
-      <div style={s.field}>
+      <div style={s.field} className="wsp-field">
         <span style={s.icon} aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="7" />
@@ -81,6 +81,7 @@ export function TranscriptSearch({
         </span>
         <input
           ref={inputRef}
+          className="wsp-bare"
           type="text"
           value={query}
           aria-label="Search transcripts"

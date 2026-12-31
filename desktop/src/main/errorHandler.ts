@@ -1,4 +1,5 @@
 import { Notification, BrowserWindow } from 'electron'
+import { friendlyError } from '../shared/errorText'
 
 export type ErrorCategory =
   | 'API_KEY_MISSING'
@@ -101,7 +102,7 @@ function buildTranscriptionError(error: Error, provider: string): WhisperioError
   return {
     category,
     // A key that was never entered is not an "invalid" one: the original text names the provider.
-    message: missingKey ? error.message : getErrorMessage(category, error.message),
+    message: missingKey ? error.message : getErrorMessage(category, friendlyError(error.message)),
     provider,
     timestamp: Date.now(),
     rawError: error.message

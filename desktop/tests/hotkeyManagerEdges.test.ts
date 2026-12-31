@@ -62,6 +62,8 @@ const mockEnsureOverlayReady = vi.fn()
 const mockBroadcastToOverlays = vi.fn()
 const mockSendToPrimaryOverlay = vi.fn()
 
+const mockCanTranscribe = vi.fn(() => true)
+const mockNotifyError = vi.fn()
 vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
 
 vi.mock('../src/main/dictation/overlayWindow', () => ({
@@ -104,14 +106,14 @@ vi.mock('../src/main/settingsManager', () => ({
 // --- COMMAND mode mocks (transcribe.ts's rewrite entrypoint + error surfacing) ---
 const mockRewriteClipboardForCommand = vi.fn()
 
-vi.mock('../src/main/transcribe', () => ({
+vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => mockCanTranscribe(),
   rewriteClipboardForCommand: (...args: unknown[]) => mockRewriteClipboardForCommand(...args)
 }))
 
 const mockHandleCommandError = vi.fn()
 const mockNotifyInfo = vi.fn()
 
-vi.mock('../src/main/errorHandler', () => ({
+vi.mock('../src/main/errorHandler', () => ({ notifyError: (...a: unknown[]) => mockNotifyError(...a),
   notifyInfo: (...args: unknown[]) => mockNotifyInfo(...args),
   handleCommandError: (...args: unknown[]) => mockHandleCommandError(...args)
 }))
@@ -243,6 +245,15 @@ describe('hotkeyManager edge branches', () => {
       fallback()
       expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: 'hotkey', hold: false }))
     })
+  })
+
+  it('says that no provider is set up instead of recording', async () => {
+    mockCanTranscribe.mockReturnValueOnce(false)
+    mod.registerHotkey()
+    await mod.cliStart()
+    expect(mod.getState()).toBe('idle')
+    expect(mockNotifyError).toHaveBeenCalledWith('Set up a provider first', expect.any(String))
+    expect(mockSendToPrimaryOverlay).not.toHaveBeenCalledWith('dictation:activate', expect.anything())
   })
 
   describe('activateOutput', () => {

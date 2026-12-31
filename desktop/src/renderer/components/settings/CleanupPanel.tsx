@@ -398,7 +398,7 @@ function CleanupTemplatesEditor({
           <textarea
             value={t.prompt}
             onChange={(e) => updateAt(i, { prompt: e.target.value })}
-            rows={2}
+            rows={4}
             placeholder="Instruction the AI applies to the raw transcript…"
             aria-label={`Instruction for ${t.name || 'the new template'}`}
             style={s.textarea}

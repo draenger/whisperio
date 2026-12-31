@@ -75,17 +75,8 @@ const CONSUMER_ALLOWLIST: Record<string, string> = {
     'to this scan on purpose. Not a live control either (see CONTROL note below); kept ' +
     'purely so old settings.json files round-trip losslessly.',
   outputDeviceId:
-    'REAL GAP, documented debt (see docs/PARITY.md P0.5 row): SettingsForm.tsx has a ' +
-    'working "Output Device (System Audio)" control that saves this key, but ' +
-    'useDictation.ts\'s startOutputRecording() captures system audio via ' +
-    "getDisplayMedia()/desktopCapturer loopback (src/main/index.ts's " +
-    'setDisplayMediaRequestHandler, audio: \'loopback\') — an API that captures loopback ' +
-    "audio for a whole screen/source, not a specific named output/playback device, so " +
-    'there is no low-risk place to plug outputDeviceId into today. Fixing this for real ' +
-    'means reworking the loopback-capture path, which is out of scope for a ' +
-    '"minimal fix if the test finds a real bug" pass — flagged here instead of silently ' +
-    'shipping a dead control. TODO: wire this up (or remove the control) when the audio ' +
-    'capture path is revisited.'
+    'The control was removed: system audio is captured as a loopback of the whole screen, so there is ' +
+    'no output device to choose. The key stays so that old settings.json files round-trip losslessly.'
 }
 
 // Keys whose control does NOT write through settings:save. The UI flips them through a dedicated IPC

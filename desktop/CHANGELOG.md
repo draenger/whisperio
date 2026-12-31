@@ -29,6 +29,15 @@
   never answers. With "Save recordings to disk" off, dictations are still never written to disk.
 - A conversation keeps recording when you close the window or change the tab.
 - Opening the settings no longer turns the microphone on to read device names.
+- Without a key or a local model, the hotkey says so at once instead of recording first. The settings also show
+  when there is no microphone.
+- Failed recordings say what happened and what to do instead of a technical message, and name the right provider.
+- The key field opens by itself for a provider that has no key yet.
+- A single letter can no longer become a global hotkey; it would stop working in every other program.
+- Updates no longer says "You're up to date" before anything was checked.
+- Lists have their arrow again, the search box has one focus ring, the recordings header no longer wraps, and
+  the title bar mascot rests after a while instead of keeping the processor busy.
+- Removed the "Output Device" setting: nothing used it.
 - "Pasted" is shown after the text was pasted, and no longer stays over the next recording.
 - "on-device" is shown only when the server runs on this computer, not elsewhere in your network.
 - Text is readable in both themes with every accent color, and missing borders and backgrounds are back.

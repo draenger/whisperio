@@ -33,6 +33,8 @@ const contrast = (a: RGB, b: RGB): number => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+const on = (base: RGB, top: RGB, alpha: number): RGB => base.map((v, i) => top[i] * alpha + v * (1 - alpha))
+
 describe('text contrast is at least 4.5:1', () => {
   for (const theme of ['dark', 'light'] as const) {
     for (const accent of ['graphite', 'blue', 'teal', 'emerald', 'amber']) {
@@ -50,7 +52,9 @@ describe('text contrast is at least 4.5:1', () => {
           'active tab': [hex(t['accent-light']), activeTab],
           'danger on card': [hex(t['danger']), card],
           'text on danger': [hex(t['bg']), hex(t['danger'])],
-          'success on card': [hex(t['success']), card]
+          'success on card': [hex(t['success']), card],
+          'danger on its tint': [hex(t['danger']), on(hex(t['bg']), hex(t['danger']), 0.1)],
+          'success on its tint': [hex(t['success']), on(hex(t['bg']), hex(t['success']), 0.1)]
         }
         const low = Object.entries(pairs).map(([name, [a, b]]) => `${name} ${contrast(a, b).toFixed(2)}`).filter((s) => Number(s.split(' ').pop()) < 4.5)
         expect(low).toEqual([])

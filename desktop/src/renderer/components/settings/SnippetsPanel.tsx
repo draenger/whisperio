@@ -118,7 +118,7 @@ export function SnippetsPanel({ snippets, setSnippets, s, theme }: SnippetsPanel
           type="text"
           value={newTrigger}
           onChange={(e) => setNewTrigger(e.target.value)}
-          placeholder="trigger, e.g. my address"
+          placeholder="my address"
           style={{ ...s.input, width: '30%', flexShrink: 0 }}
           aria-label="New snippet trigger phrase"
         />

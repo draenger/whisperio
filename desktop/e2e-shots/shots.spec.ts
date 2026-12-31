@@ -259,8 +259,11 @@ test.describe('errors', () => {
         await control(l, '--toggle')
         await new Promise((r) => setTimeout(r, 1800))
         const bar = await l.app.firstWindow()
-        await step(`error-${c.name}-bar`, () => shot(bar, `error-${c.name}-bar`, { transparent: true }))
-        if (c.name !== 'no-microphone') await control(l, '--toggle')
+        // Without a key or a microphone nothing records, so there is no bar: the notification is the evidence.
+        if (c.name === 'no-network') {
+          await step(`error-${c.name}-bar`, () => shot(bar, `error-${c.name}-bar`, { transparent: true }))
+          await control(l, '--toggle')
+        }
         await new Promise((r) => setTimeout(r, 4000))
         report.notifications[c.name] = await readNotifications(l)
         const page = await openSettingsWindow(l.app)

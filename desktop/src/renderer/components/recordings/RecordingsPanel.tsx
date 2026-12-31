@@ -5,6 +5,7 @@ import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
 import { formatClock } from '../../formatClock'
+import { friendlyError } from '../../../shared/errorText'
 import { providerName } from '../../providerNames'
 import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
 
@@ -465,7 +466,11 @@ export function RecordingsView(): ReactElement {
           theme={theme}
           s={s}
           rec={selectedRec}
-          onBack={() => setSelectedId(null)}
+          onBack={() => {
+            const id = selectedRec.id
+            setSelectedId(null)
+            requestAnimationFrame(() => document.getElementById(`recording-${id}`)?.focus())
+          }}
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
             onReprocess={() => handleReprocess(selectedRec.id)}
@@ -502,11 +507,6 @@ export function RecordingsView(): ReactElement {
           <span style={s.recordingCount}>Latest first. Click any row for detail.</span>
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          {!conversationAvailable && !isCapturing && (
-            <span style={{ fontSize: 11, color: theme.textMuted, maxWidth: 220, lineHeight: 1.4 }}>
-              Add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key to transcribe conversations
-            </span>
-          )}
           <button
             onClick={isCapturing ? () => window.api.dictation.requestStop() : startConversation}
             disabled={!conversationAvailable && !isCapturing}
@@ -588,6 +588,12 @@ export function RecordingsView(): ReactElement {
           )}
         </div>
       </div>
+
+      {!conversationAvailable && !isCapturing && (
+        <div style={{ padding: '8px 20px', fontSize: 12, color: theme.textMuted }}>
+          To record a conversation, add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key.
+        </div>
+      )}
 
       {actionError && (
         <div
@@ -799,7 +805,7 @@ export function RecordingsView(): ReactElement {
                   </div>
 
                   {/* Content */}
-                  <button type="button" style={s.recordingContent}>
+                  <button type="button" id={`recording-${rec.id}`} style={s.recordingContent}>
                     <span style={s.recordingHeader}>
                       <span style={s.recordingDate}>{formatDate(rec.timestamp)}</span>
                       <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
@@ -823,7 +829,7 @@ export function RecordingsView(): ReactElement {
                       {rec.status === 'completed' && rec.transcription
                         ? truncateText(rec.transcription)
                         : (rec.status === 'failed' || (rec.status === 'completed' && !rec.transcription)) && rec.error
-                          ? rec.error
+                          ? friendlyError(rec.error)
                           : rec.status === 'pending'
                             ? 'Processing...'
                             : 'No transcription'
@@ -1148,13 +1154,22 @@ function RecordingDetail({
   const meta: Array<[string, string]> = [
     ['Duration', formatDuration(rec.duration)],
     ['Provider', providerName(rec.provider)],
-    ['Status', STATUS_LABELS[rec.status]],
     ['Size', formatSize(rec.size)]
   ]
 
+  // The list and its focused row are gone: start here, and let Escape go back.
+  const backRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => { backRef.current?.focus({ preventScroll: true }) }, [rec.id])
+
   return (
-    <div style={s.detailShell}>
+    <div
+      style={s.detailShell}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.defaultPrevented && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) onBack()
+      }}
+    >
       <button
+        ref={backRef}
         onClick={onBack}
         style={{
           display: 'flex',
@@ -1207,7 +1222,7 @@ function RecordingDetail({
           borderColor: tint(si.color, 19),
           color: si.color
         }}>
-          {rec.status}
+          {STATUS_LABELS[rec.status]}
         </span>
       </div>
 
@@ -1267,13 +1282,13 @@ function RecordingDetail({
       )}
 
       <div style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: 10.5, letterSpacing: '.16em', textTransform: 'uppercase', color: theme.textMuted, margin: failed ? '24px 0 10px' : '6px 0 10px' }}>
-        {rec.segments && rec.segments.length > 0 ? 'What They Said' : 'Transcription'}
+        {failed ? 'What happened' : rec.segments && rec.segments.length > 0 ? 'What They Said' : 'Transcription'}
       </div>
       {!failed && rec.segments && rec.segments.length > 0 ? (
         <ConversationSegments theme={theme} rec={rec} />
       ) : (
         <div style={{ fontSize: 14.5, color: failed ? theme.danger : !rec.transcription && rec.error ? theme.textMuted : theme.text, lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>
-          {failed ? rec.error || 'Transcription failed.' : rec.transcription || rec.error || 'No transcription available.'}
+          {failed ? friendlyError(rec.error || 'Transcription failed.') : rec.transcription || rec.error || 'No transcription available.'}
         </div>
       )}
 
@@ -1593,6 +1608,7 @@ function makeStyles(theme: Theme) {
       fontWeight: 500,
       color: theme.textSecondary,
       cursor: 'pointer',
+      whiteSpace: 'nowrap' as const,
       fontFamily: 'var(--wsp-font-sans)',
       display: 'flex',
       alignItems: 'center',

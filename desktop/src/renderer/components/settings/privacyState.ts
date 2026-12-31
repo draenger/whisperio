@@ -211,15 +211,15 @@ export function eraseConfirmText(encrypted: boolean): { title: string; body: str
   return {
     title: 'Erase all history?',
     body: encrypted
-      ? 'This removes the encryption key file first, then deletes every recording and transcript, including index.json.corrupt-* backup copies of the history index. It cannot be undone. ' + KEY_REMOVAL_NOTE
-      : 'This deletes every recording and transcript, including index.json.corrupt-* backup copies of the history index. It cannot be undone.',
+      ? 'This removes the encryption key file first, then deletes every recording and transcript, including older backup copies of the list. It cannot be undone. ' + KEY_REMOVAL_NOTE
+      : 'This deletes every recording and transcript, including older backup copies of the list. It cannot be undone.',
     confirmLabel: 'Erase all'
   }
 }
 
 export const RESET_CONFIRM = {
   title: 'Reset history?',
-  body: 'The encryption key file is missing, so the encrypted history cannot be opened on this device (unless you restore data-vault.key from a backup first). It is destroyed (the key file, all recordings and the history index, including index.json.corrupt-* backups are deleted) and Whisperio starts with an empty history and encryption off. This cannot be undone.',
+  body: 'The encryption key file is missing, so the encrypted history cannot be opened on this device (unless you restore data-vault.key from a backup first). It is destroyed (the key file, all recordings and the history index, including older backup copies are deleted) and Whisperio starts with an empty history and encryption off. This cannot be undone.',
   confirmLabel: 'Reset history'
 }
 

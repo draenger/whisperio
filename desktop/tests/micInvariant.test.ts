@@ -59,8 +59,8 @@ vi.mock('../src/main/settingsManager', () => ({
   loadSettings: () => ({ dictationHotkey: 'F1', dictateAndSendHotkey: 'F2', outputRecordingHotkey: 'F3', commandHotkey: 'F4', saveRecordings: true })
 }))
 vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
-vi.mock('../src/main/transcribe', () => ({ rewriteClipboardForCommand: async () => ({ ok: true, text: 'rewritten' }) }))
-vi.mock('../src/main/errorHandler', () => ({ notifyInfo: vi.fn(), handleCommandError: vi.fn() }))
+vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true, rewriteClipboardForCommand: async () => ({ ok: true, text: 'rewritten' }) }))
+vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(), notifyInfo: vi.fn(), handleCommandError: vi.fn() }))
 vi.mock('../src/main/dictation/keyHold', () => ({ watchKeyRelease: () => null, setKeyHoldNotifier: vi.fn() }))
 
 // --- the microphone ---

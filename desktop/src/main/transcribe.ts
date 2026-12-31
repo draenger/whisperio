@@ -592,6 +592,17 @@ export async function transcribeAudio(
   return expandSnippets(finalText, settings.snippets)
 }
 
+/** Whether any provider in the chain has what it needs. True when unsure: transcribing then explains what is wrong. */
+export function canTranscribe(): boolean {
+  try {
+    const settings = getEffectiveSettings()
+    const chain = settings.providerChain?.length ? settings.providerChain : [settings.sttProvider || 'openai', ...(settings.fallbackEnabled ? ['openai', 'elevenlabs'] : [])]
+    return chain.some((id) => isProviderConfigured(settings, id as ProviderId))
+  } catch {
+    return true
+  }
+}
+
 function isProviderConfigured(settings: AppSettings, provider: ProviderId): boolean {
   // 'openai' means api.openai.com, full stop: the openai branch of
   // transcribeWithProvider() hardcodes DEFAULT_OPENAI_BASE and never reads

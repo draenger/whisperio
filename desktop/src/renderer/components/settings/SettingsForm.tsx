@@ -254,7 +254,7 @@ function StatusHeader({
   dictationHotkey,
   providerChain,
   cleanupEnabled,
-  ready,
+  ready, noMicrophone,
   onSetUp,
   theme
 }: {
@@ -263,6 +263,7 @@ function StatusHeader({
   cleanupEnabled: boolean
   /** False until one provider in the chain has what it needs to transcribe. */
   ready: boolean
+  noMicrophone: boolean
   onSetUp: () => void
   theme: Theme
 }): ReactElement {
@@ -295,11 +296,11 @@ function StatusHeader({
         ) : (
           <button
             onClick={onSetUp}
-            title="No provider can transcribe yet. Open Providers."
+            title={noMicrophone ? 'No microphone found. Open Audio.' : 'No provider can transcribe yet. Open Providers.'}
             style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', padding: 0, height: '24px', cursor: 'pointer' }}
           >
             <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: 'var(--wsp-warning)', flexShrink: 0 }} />
-            <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>Needs setup</span>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>{noMicrophone ? 'No microphone' : 'Needs setup'}</span>
           </button>
         )}
       </div>
@@ -317,7 +318,7 @@ function StatusHeader({
       <Divider />
 
       {/* ENGINE CHAIN */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
         <MicroLabel theme={theme}>Engine Chain</MicroLabel>
         <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}>
           {chain.map((id, i) => (
@@ -362,7 +363,7 @@ function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s: Return
 
   const dotColor = ready ? theme.accent
     : downloading || checking ? theme.accent
-    : failed ? theme.textMuted
+    : failed || status === 'idle' ? theme.textMuted
     : theme.success
 
   let headline: string
@@ -389,6 +390,9 @@ function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s: Return
     // Never show the raw updater error — keep it calm and non-blocking.
     headline = "Couldn't check right now"
     detail = "No problem — keep using Whisperio. It'll check again automatically later."
+  } else if (status === 'idle') {
+    headline = 'Not checked yet'
+    detail = 'Choose Check now to look for a newer version.'
   } else {
     headline = "You're up to date"
     detail = 'Whisperio is running the latest available version.'
@@ -628,7 +632,6 @@ export function SettingsForm(): ReactElement {
   const [restoreClipboard, setRestoreClipboard] = useState(false)
   const [clipboardRestoreDelayMs, setClipboardRestoreDelayMs] = useState(700)
   const [inputDevices, setInputDevices] = useState<MediaDeviceOption[]>([])
-  const [outputDevices, setOutputDevices] = useState<MediaDeviceOption[]>([])
 
   // Hotkeys
   const [dictationHotkey, setDictationHotkey] = useState('')
@@ -710,21 +713,27 @@ export function SettingsForm(): ReactElement {
 
   // --- Device names. Reading them never opens the microphone. ---
   const [deviceNamesHidden, setDeviceNamesHidden] = useState(false)
+  const [noMicrophone, setNoMicrophone] = useState(false)
   const loadDevices = useCallback(async (): Promise<void> => {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices()
-      const list = (kind: MediaDeviceKind, fallback: string): MediaDeviceOption[] =>
+      setInputDevices(
         devices
-          .filter((d) => d.kind === kind && d.deviceId)
-          .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `${fallback} ${i + 1}` }))
-      setInputDevices(list('audioinput', 'Microphone'))
-      setOutputDevices(list('audiooutput', 'Speaker'))
+          .filter((d) => d.kind === 'audioinput' && d.deviceId)
+          .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Microphone ${i + 1}` }))
+      )
+      setNoMicrophone(!devices.some((d) => d.kind === 'audioinput'))
       setDeviceNamesHidden(devices.some((d) => d.kind === 'audioinput' && !d.label))
     } catch {
       // No device list: "System Default" still works.
     }
   }, [])
-  useEffect(() => { void loadDevices() }, [loadDevices])
+  useEffect(() => {
+    void loadDevices()
+    const media = navigator.mediaDevices
+    media?.addEventListener?.('devicechange', loadDevices)
+    return () => media?.removeEventListener?.('devicechange', loadDevices)
+  }, [loadDevices])
   const showDeviceNames = useCallback(async () => {
     await window.api.settings.askMicrophoneAccess()
     await loadDevices()
@@ -831,13 +840,16 @@ export function SettingsForm(): ReactElement {
   }, [handleSave, loading])
 
   const s = makeStyles(theme)
-  const ready = isSetUp({
-    providerChain,
-    credentials: {
-      openai: apiKey, elevenlabs: elevenlabsApiKey, selfhosted: openaiBaseUrl, replicate: replicateApiKey,
-      groq: groqApiKey, deepgram: deepgramApiKey, assemblyai: assemblyaiApiKey, mistral: mistralApiKey
-    }
-  })
+  const credentials = {
+    openai: apiKey, elevenlabs: elevenlabsApiKey, selfhosted: openaiBaseUrl, replicate: replicateApiKey,
+    groq: groqApiKey, deepgram: deepgramApiKey, assemblyai: assemblyaiApiKey, mistral: mistralApiKey
+  }
+  const ready = isSetUp({ providerChain, credentials })
+  const [canStoreKeys, setCanStoreKeys] = useState(true)
+  useEffect(() => {
+    window.api.settings.keyStorageAvailable().then(setCanStoreKeys).catch(() => {})
+  }, [])
+  const keysNotStored = !canStoreKeys && Object.entries(credentials).some(([id, key]) => id !== 'selfhosted' && !!key?.trim())
 
   if (loading) {
     return (
@@ -876,8 +888,9 @@ export function SettingsForm(): ReactElement {
           dictationHotkey={dictationHotkey}
           providerChain={providerChain}
           cleanupEnabled={cleanupEnabled}
-          ready={ready}
-          onSetUp={() => setActiveTab('providers')}
+          ready={ready && !noMicrophone}
+          noMicrophone={ready && noMicrophone}
+          onSetUp={() => setActiveTab(ready ? 'audio' : 'providers')}
           theme={theme}
         />
       )}
@@ -1003,6 +1016,7 @@ export function SettingsForm(): ReactElement {
 
                   {activeTab === 'providers' && (
                     <ProvidersTab
+                      credentials={credentials}
                       providerChain={providerChain}
                       setProviderChain={setProviderChain}
                       apiKey={apiKey}
@@ -1068,8 +1082,6 @@ export function SettingsForm(): ReactElement {
                     <AudioTab
                       inputDeviceId={inputDeviceId}
                       setInputDeviceId={setInputDeviceId}
-                      outputDeviceId={outputDeviceId}
-                      setOutputDeviceId={setOutputDeviceId}
                       saveRecordings={saveRecordings}
                       silenceGate={silenceGate}
                       setSilenceGate={setSilenceGate}
@@ -1079,7 +1091,6 @@ export function SettingsForm(): ReactElement {
                       setTrimSilence={setTrimSilence}
                       setSaveRecordings={setSaveRecordings}
                       inputDevices={inputDevices}
-                      outputDevices={outputDevices}
                       onShowDeviceNames={deviceNamesHidden ? showDeviceNames : undefined}
                       s={s}
                       theme={theme}
@@ -1128,14 +1139,14 @@ export function SettingsForm(): ReactElement {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  color: saveError ? theme.danger : saved ? theme.success : theme.accent,
+                  color: saveError ? theme.danger : keysNotStored ? theme.textSecondary : saved ? theme.success : theme.accent,
                   transition: 'color 0.2s'
                 }}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                     <path d={saveError ? 'M18 6 6 18M6 6l12 12' : 'M20 6L9 17l-5-5'} />
                   </svg>
                   <span role="status" style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                    {saveError ? 'Settings file is locked — changes not saved, try again' : saved ? 'Saved' : 'Changes save automatically'}
+                    {saveError ? 'Settings file is locked — changes not saved, try again' : keysNotStored ? 'Saved, except API keys: they are forgotten when you quit' : saved ? 'Saved' : 'Changes save automatically'}
                   </span>
                 </div>
               </div>
@@ -1399,6 +1410,7 @@ function GeneralTab({
 
 // Alias useTheme to avoid name collision with prop
 import { useTheme as useThemeHook } from '../../ThemeContext'
+import { isSafeHotkey } from '../../../shared/hotkey'
 
 /* ─── Tab: Providers ─── */
 
@@ -1789,6 +1801,7 @@ function CogIcon({ size = 14, color = 'currentColor' }: { size?: number; color?:
 }
 
 function ProvidersTab({
+  credentials,
   providerChain, setProviderChain,
   apiKey, setApiKey,
   openaiBaseUrl, setOpenaiBaseUrl,
@@ -1819,6 +1832,8 @@ function ProvidersTab({
   snippets, setSnippets,
   s, theme
 }: {
+  /** Provider id -> its key, or the server address for the local model. */
+  credentials: Record<string, string>
   providerChain: string[]
   setProviderChain: (v: string[]) => void
   apiKey: string
@@ -1880,7 +1895,11 @@ function ProvidersTab({
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
-  const [expandedProvider, setExpandedProvider] = useState<string | null>(null)
+  const lacksKey = (id: string): boolean => !isSetUp({ providerChain: [id], credentials })
+  // With nothing set up yet, the key field is what the user came here for.
+  const [expandedProvider, setExpandedProvider] = useState<string | null>(() =>
+    isSetUp({ providerChain, credentials }) ? null : providerChain[0] ?? null
+  )
   const [parakeetOn, setParakeetOn] = useState(false)
   // Release builds do not ship the native addon: no card, no provider, a stale flag stays OFF.
   const [parakeetAvailable, setParakeetAvailable] = useState(false)
@@ -1904,8 +1923,9 @@ function ProvidersTab({
       if (expandedProvider === id) setExpandedProvider(null)
     } else {
       setProviderChain([...providerChain, id])
+      if (lacksKey(id)) setExpandedProvider(id)
     }
-  }, [providerChain, setProviderChain, expandedProvider])
+  }, [providerChain, setProviderChain, expandedProvider, credentials])
 
   const moveProvider = useCallback((id: string, dir: -1 | 1) => {
     const idx = providerChain.indexOf(id)
@@ -1985,6 +2005,13 @@ function ProvidersTab({
                       <button aria-label={`Move ${provider.label} down`} onClick={() => moveProvider(provider.id, 1)} disabled={idx === providerChain.length - 1}
                         style={{ background: 'transparent', border: 'none', cursor: idx === providerChain.length - 1 ? 'default' : 'pointer', color: idx === providerChain.length - 1 ? theme.border : theme.textMuted, fontSize: '10px', width: '24px', height: '24px', padding: 0, fontFamily: 'var(--wsp-font-sans)' }}>▼</button>
                     </div>
+                  )}
+
+                  {enabled && !expanded && lacksKey(provider.id) && (
+                    <button onClick={() => setExpandedProvider(provider.id)}
+                      style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: theme.accentLight, fontSize: '12px', fontWeight: 600, height: '24px', padding: '0 4px', whiteSpace: 'nowrap' }}>
+                      {provider.id === 'selfhosted' ? 'Set up' : 'Add key'}
+                    </button>
                   )}
 
                   {/* Cog */}
@@ -2256,18 +2283,15 @@ function VocabularyEditor({
 
 function AudioTab({
   inputDeviceId, setInputDeviceId,
-  outputDeviceId, setOutputDeviceId,
   saveRecordings, setSaveRecordings,
   silenceGate, setSilenceGate,
   silenceGateThresholdDbfs, setSilenceGateThresholdDbfs,
   trimSilence, setTrimSilence,
-  inputDevices, outputDevices, onShowDeviceNames,
+  inputDevices, onShowDeviceNames,
   s, theme
 }: {
   inputDeviceId: string
   setInputDeviceId: (v: string) => void
-  outputDeviceId: string
-  setOutputDeviceId: (v: string) => void
   saveRecordings: boolean
   setSaveRecordings: (v: boolean) => void
   silenceGate: boolean
@@ -2277,7 +2301,6 @@ function AudioTab({
   trimSilence: boolean
   setTrimSilence: (v: boolean) => void
   inputDevices: MediaDeviceOption[]
-  outputDevices: MediaDeviceOption[]
   /** Set only when the system hides the names until access is granted. */
   onShowDeviceNames?: () => void
   s: ReturnType<typeof makeStyles>
@@ -2309,21 +2332,6 @@ function AudioTab({
             Allow microphone access to see device names
           </button>
         )}
-      </div>
-
-      <div style={s.card}>
-        <SectionHeader title="Output Device (System Audio)" s={s} theme={theme} />
-        <select
-          aria-label="Output device"
-          value={outputDeviceId}
-          onChange={(e) => setOutputDeviceId(e.target.value)}
-          style={s.select}
-        >
-          <option value="">System Default</option>
-          {outputDevices.map((d) => (
-            <option key={d.deviceId} value={d.deviceId}>{d.label}</option>
-          ))}
-        </select>
       </div>
 
       <div style={s.card}>
@@ -2463,7 +2471,7 @@ function HotkeyInput({
     }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>{label}</div>
-        {!value && !isRecording && (
+        {!value && !isRecording && placeholder && (
           <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>{placeholder}</div>
         )}
       </div>
@@ -2562,6 +2570,8 @@ function HotkeysTab({
 }): ReactElement {
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null)
   const [liveKeys, setLiveKeys] = useState('')
+  /** The last combination that would have blocked ordinary typing. */
+  const [refused, setRefused] = useState('')
   // Global hotkeys are switched off while a new one is being recorded. Leaving
   // the tab in the middle must switch them back on, or dictation stays dead.
   const pausedRef = useRef(false)
@@ -2576,6 +2586,7 @@ function HotkeysTab({
     window.api.settings.pauseHotkeys()
     setRecordingField(field)
     setLiveKeys('')
+    setRefused('')
   }, [])
 
   const stopRecording = useCallback((combo?: string) => {
@@ -2591,6 +2602,7 @@ function HotkeysTab({
     }
     setRecordingField(null)
     setLiveKeys('')
+    setRefused('')
     pausedRef.current = false
     window.api.settings.resumeHotkeys()
   }, [recordingField, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey])
@@ -2604,6 +2616,7 @@ function HotkeysTab({
 
     function toAccelerator(key: string): string {
       if (key === ' ') return 'Space'
+      if (key === '+') return 'Plus'
       if (key === 'ArrowUp') return 'Up'
       if (key === 'ArrowDown') return 'Down'
       if (key === 'ArrowLeft') return 'Left'
@@ -2660,7 +2673,12 @@ function HotkeysTab({
 
       if (pressed.size === 0 && bestCombo) {
         // All keys released — finalize
-        stopRecording(bestCombo)
+        if (isSafeHotkey(bestCombo)) stopRecording(bestCombo)
+        else {
+          setRefused(bestCombo)
+          setLiveKeys('')
+          bestCombo = ''
+        }
       }
     }
 
@@ -2700,13 +2718,13 @@ function HotkeysTab({
             <option value="toggle">Toggle (press to start, press again to stop)</option>
             <option value="hold">Hold to talk</option>
           </select>
-          {hotkeyMode === 'hold' && <span style={s.hint}>Hold the hotkey while speaking, release to transcribe</span>}
+          <span style={s.hint}>{hotkeyMode === 'hold' ? 'Hold the hotkey while speaking, release to transcribe.' : 'Press the hotkey, speak, press it again to transcribe.'}</span>
         </div>
 
         <HotkeyInput
           label="Dictate & Send Hotkey"
           value={dictateAndSendHotkey}
-          placeholder="Not set"
+          placeholder=""
           isRecording={recordingField === 'send'}
           liveKeys={recordingField === 'send' ? liveKeys : ''}
           onStartRecording={() => startRecording('send')}
@@ -2730,7 +2748,7 @@ function HotkeysTab({
         <HotkeyInput
           label="Output Recording Hotkey"
           value={outputRecordingHotkey}
-          placeholder="Not set"
+          placeholder=""
           isRecording={recordingField === 'output'}
           liveKeys={recordingField === 'output' ? liveKeys : ''}
           onStartRecording={() => startRecording('output')}
@@ -2739,6 +2757,11 @@ function HotkeysTab({
           theme={theme}
         />
 
+        {refused && (
+          <div role="alert" style={{ marginTop: '12px', fontSize: '12.5px', color: theme.danger }}>
+            {refused} would stop working in every other program. Add Ctrl, Alt or {navigator.platform.startsWith('Mac') ? 'Cmd' : 'Win'}, or use a function key.
+          </div>
+        )}
         <span style={{ ...s.hint, marginTop: '16px', display: 'block' }}>
           Click Change to record a hotkey. Press and release keys to set. Escape or Cancel to abort.
         </span>
@@ -3270,10 +3293,10 @@ function makeStyles(theme: Theme) {
       transition: 'border-color 0.15s'
     } as React.CSSProperties,
     select: {
-      background: theme.inputBg,
+      backgroundColor: theme.inputBg,
       border: `1px solid ${theme.inputBorder}`,
       borderRadius: '10px',
-      padding: '11px 14px',
+      padding: '11px 34px 11px 14px',
       fontSize: '13px',
       color: theme.text,
       outline: 'none',

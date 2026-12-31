@@ -311,7 +311,7 @@ export function useDictation(): UseDictationReturn {
         try {
           const savedRecording = await window.api.recordings.save(
             arrayBuffer,
-            { duration: durationSec, provider: settings.sttProvider, sessionId }
+            { duration: durationSec, provider: settings.providerChain?.[0] ?? settings.sttProvider, sessionId }
           )
           savedRecordingId = savedRecording.id
           console.log(`[Whisperio] Recording saved: ${savedRecordingId}`)

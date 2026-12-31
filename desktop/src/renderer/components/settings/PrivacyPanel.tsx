@@ -257,7 +257,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
         <div style={{ marginTop: '14px' }}>
           <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>Erase all history</div>
           <div style={{ ...s.hint, margin: '2px 0 8px' }}>
-            Deletes every recording and transcript, including index.json.corrupt-* backups. When history is encrypted the key file is removed first.
+            Deletes every recording and transcript, including older backup copies. When history is encrypted the key file is removed first.
           </div>
           <button style={dangerBtn} disabled={busy} onClick={() => setPending({ type: 'erase' })}>
             Erase all history

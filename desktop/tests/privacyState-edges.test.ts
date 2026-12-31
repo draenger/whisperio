@@ -134,7 +134,7 @@ describe('dialogs and messages edges', () => {
     expect(RESET_TRANSIENT_CONFIRM.body).toMatch(/Try again/)
     expect(KEY_REMOVAL_NOTE).toMatch(/keychain/)
     expect(KEY_REMOVAL_NOTE).toMatch(/SSD/)
-    expect(eraseConfirmText(false).body).toMatch(/index\.json\.corrupt-/)
+    expect(eraseConfirmText(false).body).toMatch(/backup copies/)
     expect(GITHUB_WARNING).toMatch(/API keys/)
   })
 })
