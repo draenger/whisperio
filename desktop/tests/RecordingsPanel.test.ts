@@ -241,11 +241,32 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     await openDetail()
 
     fireEvent.click(screen.getByText('Delete'))
+    expect(window.api.recordings.delete).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Delete for good?'))
 
     await waitFor(() => expect(screen.getByTestId('recordings-action-error')).toBeTruthy())
     expect(screen.getByTestId('recordings-action-error').textContent).toMatch(/Failed to delete recording/)
     // Detail view stays open (selection wasn't cleared) since the delete failed.
     expect(screen.getByText('Clean up')).toBeTruthy()
+  })
+
+  it('asks before deleting from the list, and forgets the question after a while', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    await screen.findByText(/we need to finish the report/)
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByLabelText('Delete'))
+      expect(screen.getByText('Delete?')).toBeTruthy()
+      act(() => { vi.advanceTimersByTime(3100) })
+      expect(screen.queryByText('Delete?')).toBeNull()
+      expect(window.api.recordings.delete).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+    fireEvent.click(screen.getByLabelText('Delete'))
+    fireEvent.click(screen.getByText('Delete?'))
+    await waitFor(() => expect(window.api.recordings.delete).toHaveBeenCalledWith('rec-1'))
   })
 
   it('shows an inline error when reprocessing a recording rejects, without an unhandled rejection', async () => {

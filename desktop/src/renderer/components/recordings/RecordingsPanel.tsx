@@ -295,7 +295,21 @@ export function RecordingsView(): ReactElement {
     setTimeout(() => setCleanedCopiedId(null), 1500)
   }, [])
 
+  /** The recording whose delete button was pressed once. The second press deletes, as with "Delete All". */
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!deleteConfirmId) return undefined
+    const t = setTimeout(() => setDeleteConfirmId(null), 3000)
+    return () => clearTimeout(t)
+  }, [deleteConfirmId])
+
+  /** True only when the recording is gone. */
   const handleDelete = useCallback(async (id: string): Promise<boolean> => {
+    if (deleteConfirmId !== id) {
+      setDeleteConfirmId(id)
+      return false
+    }
+    setDeleteConfirmId(null)
     try {
       setActionError(null)
       await window.api.recordings.delete(id)
@@ -306,7 +320,7 @@ export function RecordingsView(): ReactElement {
       setActionError('Failed to delete recording. Please try again.')
       return false
     }
-  }, [loadRecordings])
+  }, [deleteConfirmId, loadRecordings])
 
   const handleDeleteAll = useCallback(async () => {
     if (!deleteAllConfirm) {
@@ -474,6 +488,7 @@ export function RecordingsView(): ReactElement {
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
             onReprocess={() => handleReprocess(selectedRec.id)}
+            deleteConfirm={deleteConfirmId === selectedRec.id}
             onDelete={async () => {
               if (await handleDelete(selectedRec.id)) {
                 setSelectedId(null)
@@ -892,9 +907,9 @@ export function RecordingsView(): ReactElement {
                     </button>
                     <button
                       onClick={() => handleDelete(rec.id)}
-                      style={s.actionButton}
-                      title="Delete"
-                      aria-label="Delete"
+                      style={deleteConfirmId === rec.id ? { ...s.actionButton, width: 'auto', padding: '0 8px', color: theme.danger, fontSize: '12px', fontWeight: 600 } : s.actionButton}
+                      title={deleteConfirmId === rec.id ? 'Click again to delete' : 'Delete'}
+                      aria-label={deleteConfirmId === rec.id ? 'Delete this recording? Press again to confirm' : 'Delete'}
                       onMouseEnter={(e) => {
                         e.currentTarget.style.background = tint(theme.danger, 15)
                         e.currentTarget.style.color = theme.danger
@@ -904,10 +919,12 @@ export function RecordingsView(): ReactElement {
                         e.currentTarget.style.color = theme.textMuted
                       }}
                     >
+                      {deleteConfirmId === rec.id ? 'Delete?' : (
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="3 6 5 6 21 6" />
                         <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                       </svg>
+                      )}
                     </button>
                   </div>
 
@@ -1058,6 +1075,7 @@ function RecordingDetail({
   copied,
   onReprocess,
   onDelete,
+  deleteConfirm,
   formatDate,
   formatDuration,
   formatSize,
@@ -1080,6 +1098,8 @@ function RecordingDetail({
   copied: boolean
   onReprocess: () => void
   onDelete: () => void
+  /** Delete was pressed once; the next press deletes. */
+  deleteConfirm: boolean
   formatDate: (t: number) => string
   formatDuration: (s: number) => string
   formatSize: (b: number) => string
@@ -1337,7 +1357,7 @@ function RecordingDetail({
           onMouseLeave={(e) => { e.currentTarget.style.borderColor = theme.border; e.currentTarget.style.background = 'none' }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
-          Delete
+          {deleteConfirm ? 'Delete for good?' : 'Delete'}
         </button>
       </div>
 
