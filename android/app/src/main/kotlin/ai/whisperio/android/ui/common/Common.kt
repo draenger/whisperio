@@ -83,6 +83,7 @@ fun errorText(error: DictationError, detail: String?): String = when (error) {
 fun providerFailureText(message: String, justNow: Boolean = true): String? = when (ProviderFailure.of(message)) {
     ProviderFailure.KEY_REJECTED -> stringResource(R.string.error_key_rejected)
     ProviderFailure.NO_CREDIT -> stringResource(R.string.error_no_credit)
+    ProviderFailure.LIMIT -> stringResource(R.string.error_limit)
     ProviderFailure.NO_ACCESS -> stringResource(R.string.error_no_access)
     ProviderFailure.NOT_FOUND -> stringResource(R.string.error_not_found)
     ProviderFailure.TOO_LARGE -> stringResource(R.string.error_too_large)
@@ -101,6 +102,7 @@ fun providerFailureText(message: String, justNow: Boolean = true): String? = whe
     ProviderFailure.UNREACHABLE -> stringResource(R.string.error_unreachable)
     ProviderFailure.OWN_SERVER_FAILED -> stringResource(R.string.error_own_server_failed)
     ProviderFailure.OWN_SERVER_UNREACHABLE -> stringResource(R.string.error_own_server_unreachable)
+    ProviderFailure.OWN_SERVER_BAD_ANSWER -> stringResource(R.string.error_own_server_bad_answer)
     null -> null
 }
 

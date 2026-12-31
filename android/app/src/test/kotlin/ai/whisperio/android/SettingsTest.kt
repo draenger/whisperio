@@ -236,6 +236,17 @@ class KeyEnrollmentTest {
         assertNull(s2.get(ProviderId.GROQ))
     }
 
+    @Test fun keyThatCannotBeSentIsRejectedAtOnceAndNotStored() = runBlocking {
+        val (e, secrets, checker) = parts(KeyValidation.Valid)
+        for (id in listOf(ProviderId.OPENAI, ProviderId.SELFHOSTED)) {
+            assertEquals(KeyUi.BadCharacters, e.validateAndSave(id, "za\u017c\u00f3\u0142\u0107", "https://nas.local/v1"))
+            assertNull(secrets.get(id))
+            secrets.put(id, "\u017c") // saved by an older version
+            assertEquals(KeyUi.BadCharacters, e.recheck(id))
+        }
+        assertEquals(0, checker.calls)
+    }
+
     @Test fun blankKeyIsRejectedWithoutACall() = runBlocking {
         val (e, _, checker) = parts(KeyValidation.Valid)
         assertEquals(KeyUi.Invalid, e.validateAndSave(ProviderId.OPENAI, "  ", null))

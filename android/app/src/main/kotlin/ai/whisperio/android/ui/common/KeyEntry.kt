@@ -2,6 +2,7 @@ package ai.whisperio.android.ui.common
 
 import ai.whisperio.android.R
 import ai.whisperio.android.settings.KeyUi
+import ai.whisperio.core.BaseUrlError
 import ai.whisperio.core.ProviderId
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,19 @@ fun keyUiText(ui: KeyUi): String? = when (ui) {
     is KeyUi.Valid -> stringResource(if (ui.serverOnly) R.string.server_valid else R.string.key_valid)
     KeyUi.Invalid -> stringResource(R.string.key_invalid)
     KeyUi.Missing -> stringResource(R.string.key_lost)
-    is KeyUi.Network -> stringResource(R.string.key_network, ui.message)
-    is KeyUi.Unexpected -> stringResource(R.string.key_unexpected, ui.status)
-    is KeyUi.InvalidUrl -> stringResource(R.string.key_invalid_url, ui.message)
+    KeyUi.BadCharacters -> stringResource(R.string.key_bad_characters)
+    // The technical details stay out: they are in English and tell the user nothing to do.
+    is KeyUi.Network -> stringResource(R.string.key_network)
+    is KeyUi.Unexpected -> stringResource(
+        when {
+            ui.status == 429 -> R.string.error_too_many_requests
+            ui.status == 408 || ui.status >= 500 -> R.string.error_server_down
+            else -> R.string.key_unexpected
+        },
+    )
+    is KeyUi.InvalidUrl -> stringResource(
+        if (BaseUrlError.isInsecureHttp(ui.message)) R.string.key_url_insecure else R.string.key_invalid_url,
+    )
 }
 
 /** Paste field + "Check and save" for one provider; used by onboarding and the settings key dialog. */
@@ -43,7 +54,8 @@ fun KeyEntry(
     modifier: Modifier = Modifier,
 ) {
     val message = keyUiText(ui)
-    val isError = ui is KeyUi.Invalid || ui is KeyUi.Network || ui is KeyUi.Unexpected || ui is KeyUi.InvalidUrl
+    val isError = ui is KeyUi.Invalid || ui is KeyUi.Network || ui is KeyUi.Unexpected || ui is KeyUi.InvalidUrl ||
+        ui is KeyUi.BadCharacters
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = key,

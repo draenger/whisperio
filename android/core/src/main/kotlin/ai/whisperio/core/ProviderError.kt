@@ -85,18 +85,23 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
             return Http(provider, status, text + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
         }
 
-        private fun maskKey(text: String, key: String?): String {
+        /** Hides [key] in every form in which a server may repeat it. */
+        internal fun maskKey(text: String, key: String?): String {
             if (key.isNullOrBlank()) return text
+            // Servers differ in the case of the digits, in the space and in what they leave alone.
+            val url = java.net.URLEncoder.encode(key, "UTF-8")
+            val urls = listOf(url, Regex("%(?:21|27|28|29|7E)").replace(url) { it.value.drop(1).toInt(16).toChar().toString() })
+                .flatMap { listOf(it, it.replace("+", "%20")) }
+                .flatMap { form -> listOf(form, Regex("%[0-9A-F]{2}").replace(form) { it.value.lowercase() }) }
             val html = key.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            val forms = listOf(
+            val forms = urls + listOf(
                 html.replace("\"", "&quot;").replace("'", "&#39;"),
                 html.replace("\"", "&#34;").replace("'", "&#x27;"),
                 html,
                 key.replace("\\", "\\\\").replace("\"", "\\\""),
-                java.net.URLEncoder.encode(key, "UTF-8"),
                 key,
-            ).distinct().sortedByDescending { it.length }
-            return forms.fold(text) { out, form ->
+            )
+            return forms.distinct().sortedByDescending { it.length }.fold(text) { out, form ->
                 // One to three characters also occur inside ordinary words: only the whole word is the key.
                 if (form.length >= 4) out.replace(form, "***")
                 else Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(form) + "(?![\\p{L}\\p{N}])").replace(out, "***")

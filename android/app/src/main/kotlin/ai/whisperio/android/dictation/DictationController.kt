@@ -584,6 +584,7 @@ class DictationController(
         const val CAP_MS = 60 * 60_000L
         /** dBFS above which the mic counts as active speech (iOS meter threshold region). */
         const val ACTIVE_DB = -45f
-        const val MAX_ERROR_CHARS = 200
+        /** Room for the provider's name and the time to wait around the 200 characters :core allows for the message. */
+        const val MAX_ERROR_CHARS = 300
     }
 }

@@ -32,11 +32,14 @@ internal val JSON_MEDIA = "application/json".toMediaType()
 /** iOS: `language != "auto" && !language.isEmpty` means the field is sent. */
 internal fun isAutoLanguage(language: String): Boolean = language.isBlank() || language.trim() == "auto"
 
+/** A header takes plain ASCII only, so a key with any other character can never work. */
+fun isSendableKey(key: String): Boolean = key.all { it in ' '..'~' }
+
 internal fun requireKey(provider: ProviderId, key: String?): String {
     val k = key?.trim().orEmpty()
     if (k.isEmpty()) throw ProviderError.NotConfigured(provider)
-    // A header takes plain ASCII only. Left to OkHttp, this is a technical message that quotes the key.
-    if (k.any { it !in ' '..'~' }) throw ProviderError.Failed(provider, "${provider.displayName} key has characters that cannot be sent.")
+    // Left to OkHttp, this is a technical message that quotes the key.
+    if (!isSendableKey(k)) throw ProviderError.Failed(provider, "${provider.displayName} key has characters that cannot be sent.")
     return k
 }
 

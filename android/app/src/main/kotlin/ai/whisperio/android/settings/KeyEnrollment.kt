@@ -4,6 +4,7 @@ import ai.whisperio.android.di.KeyChecker
 import ai.whisperio.android.security.SecretStore
 import ai.whisperio.core.KeyValidation
 import ai.whisperio.core.ProviderId
+import ai.whisperio.core.isSendableKey
 
 /** Outcome of a paste-and-check, in UI terms. */
 sealed interface KeyUi {
@@ -14,6 +15,9 @@ sealed interface KeyUi {
 
     /** Nothing stored to re-check (never set, or wiped as unreadable): the user must paste the key again. */
     data object Missing : KeyUi
+
+    /** The key has a character no provider or server can receive, such as a letter with an accent. */
+    data object BadCharacters : KeyUi
 
     data class Network(val message: String) : KeyUi
     data class Unexpected(val status: Int) : KeyUi
@@ -33,6 +37,7 @@ class KeyEnrollment(
         val url = rawBaseUrl?.trim()?.ifEmpty { null }
         // Self-hosted may run without a key; every other provider needs one.
         if (key == null && id != ProviderId.SELFHOSTED) return KeyUi.Invalid
+        if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
         return when (val v = checker.validate(id, key, url)) {
             KeyValidation.Valid -> {
                 if (key != null) secrets.put(id, key)
@@ -50,6 +55,7 @@ class KeyEnrollment(
     suspend fun recheck(id: ProviderId): KeyUi {
         val key = secrets.get(id)?.trim()?.ifEmpty { null }
         if (key == null && id != ProviderId.SELFHOSTED) return KeyUi.Missing
+        if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
         val url = settings.current().baseUrls[id]?.trim()?.ifEmpty { null }
         return checker.validate(id, key, url).toKeyUi(serverOnly = id == ProviderId.SELFHOSTED && key == null)
     }

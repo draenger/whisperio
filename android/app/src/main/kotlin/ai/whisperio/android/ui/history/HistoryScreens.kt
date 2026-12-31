@@ -2,6 +2,7 @@ package ai.whisperio.android.ui.history
 
 import ai.whisperio.android.R
 import ai.whisperio.android.history.EncryptingHistoryStore
+import ai.whisperio.android.history.HistoryStore
 import ai.whisperio.android.history.Recording
 import ai.whisperio.android.history.RecordingStatus
 import ai.whisperio.android.history.RecordingSource
@@ -686,7 +687,11 @@ fun HistoryDetailScreen(
                                 val lost = rec.audioPath == null && (known == null || known == DictationError.TOO_LARGE)
                                 listOfNotNull(
                                     // The provider's own words only when there is nothing better to say.
-                                    if (known != null) errorText(known, null) else providerFailureText(it, justNow = false) ?: it,
+                                    when {
+                                        known != null -> errorText(known, null)
+                                        it == HistoryStore.INTERRUPTED -> stringResource(R.string.history_interrupted)
+                                        else -> providerFailureText(it, justNow = false) ?: it
+                                    },
                                     stringResource(R.string.error_audio_lost).takeIf { lost },
                                 ).joinToString("\n")
                             }

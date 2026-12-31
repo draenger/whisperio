@@ -71,7 +71,7 @@ class AssemblyAiProvider(
                 }
                 "error" -> throw ProviderError.Failed(
                     id,
-                    "AssemblyAI failed: ${ProviderError.redactSecrets(state.string("error") ?: "unknown error")}",
+                    "AssemblyAI failed: ${ProviderError.redactSecrets(ProviderError.maskKey(state.string("error") ?: "unknown error", key))}",
                 )
                 else -> Unit // queued / processing
             }

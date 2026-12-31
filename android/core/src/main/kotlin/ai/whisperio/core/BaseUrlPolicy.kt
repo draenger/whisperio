@@ -11,9 +11,16 @@ sealed class BaseUrlError(val description: String) {
     data class UnsupportedScheme(val scheme: String) :
         BaseUrlError("Unsupported URL scheme \"$scheme\". Use https://.")
     data class InsecureHttp(val host: String) : BaseUrlError(
-        "Plain http:// is only allowed for localhost and private-network hosts. " +
+        "$INSECURE_HTTP is only allowed for localhost and private-network hosts. " +
             "$host is a public host — use https://.",
     )
+
+    companion object {
+        private const val INSECURE_HTTP = "Plain http://"
+
+        /** Whether [description] is the one of [InsecureHttp], so the UI can say it in the user's language. */
+        fun isInsecureHttp(description: String): Boolean = description.startsWith(INSECURE_HTTP)
+    }
 }
 
 sealed class BaseUrlResult {
