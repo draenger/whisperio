@@ -5,6 +5,7 @@ import { trimToWav } from '../audio/silenceTrim'
 import { shouldUseTrimmed } from '../../shared/trimDecision'
 
 import { planAudioFormats } from '../audio/formatPlan'
+import { micErrorMessage } from '../audio/micError'
 import { StartGuard, decideAfterGetUserMediaFailure } from '../audio/startGuard'
 
 /** Decode a recording and report whether it contains speech. Fails OPEN:
@@ -190,7 +191,7 @@ export function useDictation(): UseDictationReturn {
       console.error('[Whisperio] Failed to start recording:', err)
       if (startGuardRef.current.isCurrent(token)) {
         stopTracks()
-        await failStart(err instanceof Error ? err.message : String(err))
+        await failStart(micErrorMessage(err))
       }
     }
   }, [stopTracks])

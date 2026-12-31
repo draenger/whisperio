@@ -1,7 +1,8 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 
-const { mockNotificationShow, mockNotificationIsSupported, mockGetAllWindows } = vi.hoisted(() => {
+const { mockClick, mockNotificationShow, mockNotificationIsSupported, mockGetAllWindows } = vi.hoisted(() => {
   return {
+    mockClick: { fn: (): void => {} },
     mockNotificationShow: vi.fn(),
     mockNotificationIsSupported: vi.fn(() => true),
     mockGetAllWindows: vi.fn(() => [])
@@ -19,6 +20,7 @@ vi.mock('electron', () => ({
       mockNotificationShow(opts)
     }
     show = vi.fn()
+    once = vi.fn((event: string, fn: () => void) => { if (event === 'click') mockClick.fn = fn })
   },
   BrowserWindow: {
     getAllWindows: () => mockGetAllWindows()
@@ -35,6 +37,7 @@ import {
   notifyInfo,
   notifyTranscriptionFailure,
   handleCommandError,
+  setErrorClickHandler,
   type WhisperioError
 } from '../src/main/errorHandler'
 
@@ -269,6 +272,24 @@ describe('errorHandler', () => {
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('RATE_LIMITED')
+    })
+
+    it('says which key is missing instead of calling it invalid', () => {
+      failProvider(new Error('No OpenAI API key configured. Open Settings to set it.'), 'openai')
+      expect(getRecentErrors().at(-1)).toMatchObject({
+        category: 'API_KEY_MISSING',
+        message: 'No OpenAI API key configured. Open Settings to set it.'
+      })
+    })
+
+    it('a click on the notification opens the settings tab that helps', () => {
+      const open = vi.fn()
+      setErrorClickHandler(open)
+      failProvider(new Error('OpenAI API error 401'), 'openai')
+      mockClick.fn()
+      notifyError('Microphone unavailable', 'No microphone found.', 'audio')
+      mockClick.fn()
+      expect(open.mock.calls).toEqual([['providers'], ['audio']])
     })
 
     it('fires a notification', () => {

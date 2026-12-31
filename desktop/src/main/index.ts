@@ -29,7 +29,7 @@ import {
 import { coerceWavArg } from './audioFormat'
 import { transcriptText } from './dictation/conversation'
 import { openSettingsWindow } from './settingsWindow'
-import { getRecentErrors, notifyError } from './errorHandler'
+import { getRecentErrors, notifyError, setErrorClickHandler } from './errorHandler'
 import { openRecordingsWindow } from './recordingsWindow'
 import {
   getRecordings,
@@ -471,9 +471,11 @@ app.whenReady().then(() => {
     return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true })
   }))
 
+  setErrorClickHandler((tab) => openSettingsWindow(tab))
+
   // Renderer-reported capture failures (e.g. no usable microphone) -> toast
   ipcMain.handle('dictation:error', guard((_event, title: string, body: string) => {
-    notifyError(String(title).slice(0, 100), String(body).slice(0, 300))
+    notifyError(String(title).slice(0, 100), String(body).slice(0, 300), 'audio')
   }))
 
   // Register error IPC handler

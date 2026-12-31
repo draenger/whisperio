@@ -81,6 +81,7 @@ vi.mock('electron', () => ({
       mockNotifyError(opts.title, opts.body)
     }
     show = vi.fn()
+    once = vi.fn()
   },
   BrowserWindow: { getAllWindows: () => [] }
 }))
@@ -203,7 +204,7 @@ describe('error notifications', () => {
     await expect(transcribeAudio(Buffer.from('a'), 't.webm')).rejects.toThrow(/No OpenAI API key/)
     expect(mockNetRequest).not.toHaveBeenCalled()
     expect(mockNotifyError).toHaveBeenCalledTimes(1)
-    expect(String(mockNotifyError.mock.calls[0][1])).toMatch(/Invalid API key/)
+    expect(String(mockNotifyError.mock.calls[0][1])).toMatch(/No OpenAI API key configured/)
   })
 
   it('provider callbacks fired from macrotasks (outside any async context): zero toasts when fallback succeeds', async () => {

@@ -69,6 +69,7 @@ vi.mock('electron', () => ({
       mockToast(opts)
     }
     show = vi.fn()
+    once = vi.fn()
   },
   BrowserWindow: {
     getAllWindows: () => []

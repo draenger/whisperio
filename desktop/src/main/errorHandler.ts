@@ -81,10 +81,12 @@ function buildTranscriptionError(error: Error, provider: string): WhisperioError
   const { statusCode, responseBody } = parseApiError(error)
 
   let category: ErrorCategory
+  let missingKey = false
 
   // Check for missing API key errors thrown before the request
   if (error.message.includes('No') && error.message.includes('API key configured')) {
     category = 'API_KEY_MISSING'
+    missingKey = true
   } else if (statusCode === null && !responseBody.includes('API error')) {
     // No HTTP status code and not an API error — likely a network issue
     if (isNetworkFailure(responseBody)) {
@@ -98,7 +100,8 @@ function buildTranscriptionError(error: Error, provider: string): WhisperioError
 
   return {
     category,
-    message: getErrorMessage(category, error.message),
+    // A key that was never entered is not an "invalid" one: the original text names the provider.
+    message: missingKey ? error.message : getErrorMessage(category, error.message),
     provider,
     timestamp: Date.now(),
     rawError: error.message
@@ -171,10 +174,27 @@ export function getRecentErrors(): WhisperioError[] {
   return [...recentErrors]
 }
 
-export function notifyError(title: string, body: string): void {
+/** Settings tab that fixes the problem; a click on the notification opens it. */
+export type ErrorFixTab = 'providers' | 'audio'
+let openSettings: (tab: ErrorFixTab) => void = () => {}
+/** Wired by main/index.ts, so this module does not have to know about windows. */
+export function setErrorClickHandler(open: (tab: ErrorFixTab) => void): void {
+  openSettings = open
+}
+
+// Electron drops the click event of a notification that was garbage collected.
+const shown = new Set<Notification>()
+
+export function notifyError(title: string, body: string, fixTab: ErrorFixTab = 'providers'): void {
   if (!Notification.isSupported()) return
   const notification = new Notification({ title, body })
+  const forget = (): void => { shown.delete(notification) }
+  shown.add(notification)
+  notification.once('click', () => { forget(); openSettings(fixTab) })
+  notification.once('close', forget)
   notification.show()
+  // Some Linux desktops never report "close".
+  if (shown.size > 20) shown.delete(shown.values().next().value!)
 }
 
 export function notifyInfo(title: string, body: string): void {

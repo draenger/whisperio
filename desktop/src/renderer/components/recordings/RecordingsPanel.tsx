@@ -5,6 +5,7 @@ import { TitleBar } from '../common/TitleBar'
 import { TranscriptSearch } from './TranscriptSearch'
 import { tint, type Theme } from '../../theme'
 import { formatClock } from '../../formatClock'
+import { micErrorMessage } from '../../audio/micError'
 import { INDEX_UNAVAILABLE_MESSAGE, isIndexUnavailable as isIndexUnavailableStatus, LOCKED_MESSAGE, LOCKED_TRANSIENT_MESSAGE, RESET_TRANSIENT_CONFIRM, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_CONFIRM, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
 
 // Group-conversation mode (multi-speaker transcription) — mirrors
@@ -362,6 +363,7 @@ export function RecordingsView(): ReactElement {
 
   const startConversationCapture = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) return
+    setActionError(null)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true }
@@ -386,6 +388,9 @@ export function RecordingsView(): ReactElement {
       }, 250)
     } catch (err) {
       console.error('[Whisperio] Conversation capture failed to start:', err)
+      captureStreamRef.current?.getTracks().forEach((t) => t.stop())
+      captureStreamRef.current = null
+      setActionError(micErrorMessage(err))
     }
   }, [])
 
@@ -411,10 +416,19 @@ export function RecordingsView(): ReactElement {
       const buffer = await blob.arrayBuffer()
       await window.api.conversation.save(buffer, { duration, filename: 'conversation.webm' })
       await loadRecordings()
+    } catch (err) {
+      console.error('[Whisperio] Failed to save the conversation:', err)
+      setActionError('The conversation could not be saved.')
     } finally {
       setCaptureBusy(false)
     }
   }, [loadRecordings])
+
+  // Leaving this view ends the recording and saves it. Otherwise the microphone
+  // would stay on with no button left to stop it.
+  const stopCaptureRef = useRef(stopConversationCapture)
+  stopCaptureRef.current = stopConversationCapture
+  useEffect(() => () => { void stopCaptureRef.current() }, [])
 
   const formatDate = (timestamp: number): string => {
     const d = new Date(timestamp)

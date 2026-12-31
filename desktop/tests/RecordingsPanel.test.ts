@@ -341,3 +341,44 @@ describe('RecordingsView history unreadable notice', () => {
     expect(list).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('RecordingsPanel — conversation recording', () => {
+  const stopTrack = vi.fn()
+  class FakeRecorder {
+    static isTypeSupported = (): boolean => true
+    ondataavailable: ((e: { data: Blob }) => void) | null = null
+    onstop: (() => void) | null = null
+    start(): void {}
+    stop(): void { setTimeout(() => this.onstop?.(), 0) }
+  }
+  const setMicrophone = (getUserMedia: () => Promise<unknown>): void => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+  }
+  afterEach(() => {
+    stopTrack.mockClear()
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+  })
+
+  it('says why the recording did not start', async () => {
+    mockApi()
+    setMicrophone(() => Promise.reject(Object.assign(new Error('Requested device not found'), { name: 'NotFoundError' })))
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('New Conversation'))
+    expect((await screen.findByRole('alert')).textContent).toContain('No microphone found')
+  })
+
+  it('leaving the view stops the microphone and saves what was recorded', async () => {
+    mockApi()
+    const save = window.api.conversation.save
+    setMicrophone(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }] }))
+    const view = render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('New Conversation'))
+    await screen.findByText(/^Stop · 0:00/)
+    expect(stopTrack).not.toHaveBeenCalled()
+    view.unmount()
+    expect(stopTrack).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  })
+})
