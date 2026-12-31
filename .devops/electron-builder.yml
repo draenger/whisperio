@@ -16,6 +16,12 @@ files:
   # the app treats experimentalParakeet as OFF and hides the UI (parakeetAllowed()).
   - "!node_modules/sherpa-onnx-node/**"
   - "!node_modules/sherpa-onnx-*/**"
+  # active-win declares its installer (node-pre-gyp, node-gyp) as a runtime dependency. The app only uses
+  # it to find the prebuilt binary, so the download and unpack code stays out of the shipped app.
+  - "!node_modules/tar/**"
+  - "!node_modules/node-gyp/**"
+  - "!node_modules/cacache/**"
+  - "!node_modules/make-fetch-happen/**"
 # Hardening flags baked into the shipped Electron binary. Without them any local program could start
 # Whisperio as a plain Node.js runtime (ELECTRON_RUN_AS_NODE), attach a debugger (--inspect) or load
 # other code from resources/app, and act with the microphone and keychain access the user gave Whisperio.
