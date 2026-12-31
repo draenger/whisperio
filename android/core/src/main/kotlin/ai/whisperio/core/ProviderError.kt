@@ -80,8 +80,8 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
             retryAfterSeconds: Int? = null,
             sentKey: String? = null,
         ): Http {
-            // Before parsing, while it is still whole, and after, when JSON escapes are resolved.
-            val detail = maskKey(extractDetail(maskKey(body, sentKey)), sentKey)
+            // Masked first, while the key is still whole: later its tags or line breaks are gone.
+            val detail = extractDetail(maskKey(body, sentKey))
             val text = truncate(if (detail.isEmpty()) "HTTP $status" else "HTTP $status: $detail", DEFAULT_LIMIT)
             return Http(provider, status, text + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
         }
@@ -126,7 +126,7 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
 
         /** An encoded character such as "%20" or "\n" ends in a letter or digit, but is not part of the word after it. */
         private const val WORD_START =
-            "(?:(?<![\\p{L}\\p{N}])|(?<=%(?:25){0,3}[0-9a-f]{2})|(?<=\\\\u00[0-9a-f]{2})|(?<=\\\\[nrt]))"
+            "(?:(?<![\\p{L}\\p{N}])|(?<=%(?:25){0,3}[0-9a-f]{2})|(?<=\\\\u00[0-9a-f]{2})|(?<=\\\\[nrtbf]))"
         private val backslashes = Regex("\\\\+")
         private val htmlNames = mapOf('&' to "amp", '<' to "lt", '>' to "gt", '"' to "quot", '\'' to "apos")
 
