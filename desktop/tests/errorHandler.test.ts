@@ -29,7 +29,7 @@ import {
   categorizeError,
   getErrorMessage,
   parseApiError,
-  handleTranscriptionError,
+  recordTranscriptionError,
   getRecentErrors,
   notifyError,
   notifyInfo,
@@ -37,6 +37,11 @@ import {
   handleCommandError,
   type WhisperioError
 } from '../src/main/errorHandler'
+
+/** What production does when a single provider fails: the provider records it, the chain owner notifies. */
+function failProvider(error: Error, provider: string): void {
+  notifyTranscriptionFailure([recordTranscriptionError(error, provider)])
+}
 
 describe('errorHandler', () => {
   beforeEach(() => {
@@ -157,15 +162,15 @@ describe('errorHandler', () => {
     })
   })
 
-  describe('handleTranscriptionError', () => {
+  describe('a failed provider', () => {
     it('adds error to recent errors list', () => {
       const initialCount = getRecentErrors().length
-      handleTranscriptionError(new Error('OpenAI API error 401: unauthorized'), 'openai')
+      failProvider(new Error('OpenAI API error 401: unauthorized'), 'openai')
       expect(getRecentErrors().length).toBe(initialCount + 1)
     })
 
     it('creates error with correct category for 401', () => {
-      handleTranscriptionError(new Error('OpenAI API error 401: unauthorized'), 'openai')
+      failProvider(new Error('OpenAI API error 401: unauthorized'), 'openai')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('API_KEY_MISSING')
@@ -174,7 +179,7 @@ describe('errorHandler', () => {
     })
 
     it('creates error with correct category for insufficient_quota', () => {
-      handleTranscriptionError(
+      failProvider(
         new Error('OpenAI API error 402: {"error":{"code":"insufficient_quota"}}'),
         'openai'
       )
@@ -185,14 +190,14 @@ describe('errorHandler', () => {
     })
 
     it('creates error with correct category for 429', () => {
-      handleTranscriptionError(new Error('OpenAI API error 429: rate limited'), 'openai')
+      failProvider(new Error('OpenAI API error 429: rate limited'), 'openai')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('RATE_LIMITED')
     })
 
     it('detects missing API key errors', () => {
-      handleTranscriptionError(
+      failProvider(
         new Error('No OpenAI API key configured. Open Settings to set it.'),
         'openai'
       )
@@ -202,7 +207,7 @@ describe('errorHandler', () => {
     })
 
     it('detects network errors', () => {
-      handleTranscriptionError(new Error('ECONNREFUSED'), 'openai')
+      failProvider(new Error('ECONNREFUSED'), 'openai')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('NETWORK_ERROR')
@@ -223,7 +228,7 @@ describe('errorHandler', () => {
       'fetch failed',
       'network down'
     ])('classifies "%s" as a network error with the connection message', (raw) => {
-      handleTranscriptionError(new Error(raw), 'openai')
+      failProvider(new Error(raw), 'openai')
       const last = getRecentErrors().at(-1)!
       expect(last.category).toBe('NETWORK_ERROR')
       expect(last.message).toBe('Network error. Check your connection.')
@@ -231,12 +236,12 @@ describe('errorHandler', () => {
     })
 
     it('an HTTP status still wins over network words in the message', () => {
-      handleTranscriptionError(new Error('OpenAI API error 429: network busy'), 'openai')
+      failProvider(new Error('OpenAI API error 429: network busy'), 'openai')
       expect(getRecentErrors().at(-1)!.category).toBe('RATE_LIMITED')
     })
 
     it('a provider timeout keeps its own message (not a connection error)', () => {
-      handleTranscriptionError(new Error('Replicate transcription request timed out after 55s'), 'replicate')
+      failProvider(new Error('Replicate transcription request timed out after 55s'), 'replicate')
       const last = getRecentErrors().at(-1)!
       expect(last.category).toBe('UNKNOWN')
       expect(last.message).toBe('Replicate transcription request timed out after 55s')
@@ -245,7 +250,7 @@ describe('errorHandler', () => {
     // Regression: the privacy-hardened, bodiless production messages must still
     // map to actionable categories (previously fell through to UNKNOWN).
     it('categorizes a bodiless 401 as API_KEY_MISSING', () => {
-      handleTranscriptionError(new Error('OpenAI API error 401'), 'openai')
+      failProvider(new Error('OpenAI API error 401'), 'openai')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('API_KEY_MISSING')
@@ -253,14 +258,14 @@ describe('errorHandler', () => {
     })
 
     it('categorizes a bodiless 402 as QUOTA_EXCEEDED', () => {
-      handleTranscriptionError(new Error('OpenAI API error 402'), 'openai')
+      failProvider(new Error('OpenAI API error 402'), 'openai')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('QUOTA_EXCEEDED')
     })
 
     it('categorizes a bodiless 429 as RATE_LIMITED', () => {
-      handleTranscriptionError(new Error('ElevenLabs API error 429'), 'elevenlabs')
+      failProvider(new Error('ElevenLabs API error 429'), 'elevenlabs')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.category).toBe('RATE_LIMITED')
@@ -268,7 +273,7 @@ describe('errorHandler', () => {
 
     it('fires a notification', () => {
       mockNotificationShow.mockClear()
-      handleTranscriptionError(new Error('OpenAI API error 401: unauthorized'), 'openai')
+      failProvider(new Error('OpenAI API error 401: unauthorized'), 'openai')
       expect(mockNotificationShow).toHaveBeenCalledWith({
         title: 'Transcription Error',
         body: 'Invalid API key. Check your settings.'
@@ -277,7 +282,7 @@ describe('errorHandler', () => {
 
     it('includes timestamp and rawError', () => {
       const before = Date.now()
-      handleTranscriptionError(new Error('OpenAI API error 500: server error'), 'openai')
+      failProvider(new Error('OpenAI API error 500: server error'), 'openai')
       const errors = getRecentErrors()
       const last = errors[errors.length - 1]
       expect(last.timestamp).toBeGreaterThanOrEqual(before)
@@ -289,7 +294,7 @@ describe('errorHandler', () => {
     it('limits stored errors to MAX_RECENT_ERRORS (50)', () => {
       // Add 55 errors
       for (let i = 0; i < 55; i++) {
-        handleTranscriptionError(new Error(`OpenAI API error 500: error ${i}`), 'openai')
+        failProvider(new Error(`OpenAI API error 500: error ${i}`), 'openai')
       }
       const errors = getRecentErrors()
       expect(errors.length).toBeLessThanOrEqual(50)
