@@ -25,6 +25,9 @@
 
 <sub>Screenshots of the running desktop app (1.6.1, Linux) with sample data.</sub>
 
+<!-- Remove this note when the next desktop version is released. -->
+> This page describes the next version, which is not released yet. The version you can download now is 1.6.0, so some of what you read here is not in it.
+
 ## What it does
 
 - **Dictates into any app.** One global hotkey starts and stops recording; the text is pasted where your cursor is. A second hotkey can also press Enter.

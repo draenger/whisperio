@@ -48,7 +48,8 @@ never after (see `docs/PARITY.md` for the human-gate rule: gates green ≠ human
 
 ### 1.1 Bump + changelog
 1. `desktop/package.json` → `version` (semver).
-2. `desktop/CHANGELOG.md` → move *Unreleased* under the new version with the date.
+2. `desktop/CHANGELOG.md` → move *Unreleased* under the new version with the date. Remove the "next version" note from
+   `README.md` and `README.pl.md`.
 3. Optional: `desktop/docs/release-notes-vX.Y.Z.md` (GitHub release body; the pipeline uses the tag + auto notes otherwise).
 4. Commit to `main`, push.
 

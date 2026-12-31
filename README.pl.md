@@ -25,6 +25,9 @@
 
 <sub>Zrzuty z działającej aplikacji na komputer (1.6.1, Linux) z przykładowymi danymi. Aplikacja na komputer jest po angielsku.</sub>
 
+<!-- Usunąć przy wydaniu następnej wersji na komputer. -->
+> Ten opis dotyczy następnej wersji, która jeszcze nie wyszła. Do pobrania jest teraz 1.6.0, więc części opisanych tu rzeczy w niej nie ma.
+
 ## Co robi
 
 - **Dyktuje do dowolnego programu.** Jeden skrót zaczyna i kończy nagrywanie, a tekst wkleja się tam, gdzie masz kursor. Drugi skrót może też nacisnąć Enter.
