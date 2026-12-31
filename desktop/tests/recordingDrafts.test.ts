@@ -330,6 +330,19 @@ describe('the part of a recording that could not be saved', () => {
   })
 })
 
+describe('a safety copy with an impossible date', () => {
+  it.each([1e300, -5])('%s: the audio is kept under the time of the file', async (startedAt) => {
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    drafts.dropDraft(1)
+    writeFileSync(join(dir, 'drafts', 'x.part'), Buffer.concat([Buffer.from(JSON.stringify({ id: 'x', kind: 'dictation', provider: 'openai', startedAt, sealed: false }) + '\n'), Buffer.from([0, 0, 7, 208]), Buffer.alloc(2000, 1)]))
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+    const [entry] = store.getRecordings()
+    expect(Math.abs(entry.timestamp - Date.now())).toBeLessThan(60_000)
+    expect(entry.filename).not.toContain('NaN')
+  })
+})
+
 describe('a damaged encrypted safety copy', () => {
   const spoil = (change: (file: Buffer, frames: number) => Buffer): void => {
     const path = join(dir, 'drafts', files()[0])
@@ -395,6 +408,14 @@ describe('window titles in the backups of the index', () => {
     }
     expect(readdirSync(recordings).filter((f) => f.endsWith('.tmp'))).toEqual([])
     expect(await store.forgetWindowTitles()).toBe(0)
+  })
+
+  it('are taken out byte for byte: a damaged backup need not be valid text', async () => {
+    const path = join(store.getRecordingsDir(), NAMES[0])
+    const parts = (title: string): Buffer => Buffer.concat([Buffer.from('{"a":"za\u017c\u00f3\u0142\u0107'), Buffer.from([0xff, 0xc3, 0x28]), Buffer.from(`","recordedWindowTitle" : "${title}","b":1`)])
+    writeFileSync(path, parts('Private'))
+    await store.forgetWindowTitles()
+    expect(readFileSync(path)).toEqual(parts(''))
   })
 
   it('are removed from sealed backups, which stay sealed and readable', async () => {

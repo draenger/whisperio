@@ -335,6 +335,23 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(text.style.textOverflow).toBe('ellipsis')
   })
 
+  it('still knows what it is transcribing after the tab was changed and opened again', async () => {
+    let done!: (v: null) => void
+    const reprocess = vi.fn(() => new Promise((r) => { done = r }))
+    mockApi({ recordings: { reprocess } })
+    const first = render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Re-transcribe'))
+    await waitFor(() => expect(reprocess).toHaveBeenCalledTimes(1))
+    first.unmount()
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Transcribing again…'))
+    fireEvent.click(await screen.findByText('Transcribing…'))
+    expect(reprocess).toHaveBeenCalledTimes(1)
+    await act(async () => done(null))
+    expect(await screen.findByText('Re-transcribe')).toBeTruthy()
+  })
+
   it('a failed row shows the whole message, also the part that says what to do', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', transcription: undefined, error: 'OpenAI API error 401' }]) } })
     render(createElement(RecordingsView))

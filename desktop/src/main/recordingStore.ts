@@ -700,7 +700,7 @@ export function forgetWindowTitles(): Promise<number> {
 }
 
 /** Works on the text: a damaged backup may not be valid JSON, and may even end inside a title. */
-const TITLE_RE = /"recordedWindowTitle"\s*:\s*"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)/g
+const TITLE_RE = /("recordedWindowTitle"\s*:\s*")(?:[^"\\]|\\[\s\S])*\\?/g
 
 function forgetTitlesInBackups(): number {
   let cleaned = 0
@@ -710,14 +710,15 @@ function forgetTitlesInBackups(): number {
     const path = join(dir, name)
     const tmp = `${path}.tmp`
     try {
-      const raw = readFileSync(path, 'utf-8')
+      // Byte for byte: a damaged backup need not be valid UTF-8.
+      const raw = readFileSync(path, 'latin1')
       const sealed = /\.sealed(\.json)?$/.test(name)
       const key = sealed ? getDataKeyForDecrypt() : null
       if (sealed && !key) continue // locked: the next start tries again
       const text = key ? openIndexPayload(key, JSON.parse(raw) as SecretEnvelope) : raw
-      const clean = text.replace(TITLE_RE, '"recordedWindowTitle":""')
+      const clean = text.replace(TITLE_RE, '$1')
       if (clean === text) continue
-      writeFileSync(tmp, key ? serializeEnvelope(sealIndexPayload(key, clean)) : clean, 'utf-8')
+      writeFileSync(tmp, key ? serializeEnvelope(sealIndexPayload(key, clean)) : clean, 'latin1')
       const pin = pinForWipe(path)
       renameWithRetry(tmp, path)
       releasePin(pin)

@@ -46,6 +46,10 @@ extraResources:
     to: icons/tray.ico
   - from: icons/tray.png
     to: icons/tray.png
+  - from: icons/tray-recording.ico
+    to: icons/tray-recording.ico
+  - from: icons/tray-recording.png
+    to: icons/tray-recording.png
 publish:
   provider: github
   owner: draenger

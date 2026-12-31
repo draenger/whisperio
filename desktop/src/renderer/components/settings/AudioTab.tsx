@@ -11,6 +11,7 @@ export interface MediaDeviceOption {
 export function AudioTab({
   inputDeviceId, setInputDeviceId,
   saveRecordings, setSaveRecordings,
+  recordingSounds, setRecordingSounds,
   silenceGate, setSilenceGate,
   silenceGateThresholdDbfs, setSilenceGateThresholdDbfs,
   trimSilence, setTrimSilence,
@@ -19,6 +20,8 @@ export function AudioTab({
 }: {
   inputDeviceId: string
   setInputDeviceId: (v: string) => void
+  recordingSounds: boolean
+  setRecordingSounds: (v: boolean) => void
   saveRecordings: boolean
   setSaveRecordings: (v: boolean) => void
   silenceGate: boolean
@@ -74,6 +77,13 @@ export function AudioTab({
           description="Keep the audio of dictations for playback and reprocessing. Conversations are always saved."
           checked={saveRecordings}
           onChange={setSaveRecordings}
+          theme={theme}
+        />
+        <ToggleRow
+          label="Sound when the recording bar is hidden"
+          description="A quiet tone at the start and end of a recording while a full-screen game or film covers the bar."
+          checked={recordingSounds}
+          onChange={setRecordingSounds}
           theme={theme}
         />
         <ToggleRow

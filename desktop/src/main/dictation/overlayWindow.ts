@@ -127,7 +127,9 @@ function createOverlayForDisplay(display: Electron.Display): BrowserWindow {
       spellcheck: false,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      // The default, and it must stay: frames only while the bar can be seen are the proof that it is.
+      backgroundThrottling: true
     }
   })
 

@@ -360,7 +360,7 @@ export function useDictation(): UseDictationReturn {
         try {
           await window.api.recordings.update(savedRecordingId, {
             status: 'completed' as const,
-            transcription: text || '',
+            transcription: text?.trim() ? text : '',
             ...(text?.trim() ? {} : { error: 'No speech was recognised' })
           })
         } catch (updateErr) {

@@ -5,12 +5,20 @@ function opts(over: Partial<TrayMenuOptions> = {}): TrayMenuOptions {
   return {
     platform: 'win32', hotkeyMode: 'toggle', updateReadyVersion: null,
     onInstallUpdate: vi.fn(), onOpenSettings: vi.fn(), onOpenRecordings: vi.fn(),
-    onSetHotkeyMode: vi.fn(), onQuit: vi.fn(), ...over
+    onSetHotkeyMode: vi.fn(), onQuit: vi.fn(), onStopRecording: null, ...over
   }
 }
 const find = (items: any[], re: RegExp) => items.find((i) => re.test(i.label ?? ''))
 
 describe('buildTrayMenuTemplate', () => {
+  it('offers Stop first while something is recorded, and only then', () => {
+    const onStopRecording = vi.fn()
+    const items = buildTrayMenuTemplate(opts({ onStopRecording, updateReadyVersion: '9.9.9' }))
+    expect(items[0].label).toBe('Stop recording')
+    ;(items[0] as any).click()
+    expect(onStopRecording).toHaveBeenCalledTimes(1)
+    expect(find(buildTrayMenuTemplate(opts()), /Stop recording/)).toBeUndefined()
+  })
   it('reflects current mode in the checkbox', () => {
     expect(find(buildTrayMenuTemplate(opts({ hotkeyMode: 'hold' })), /^Hold to talk$/).checked).toBe(true)
     expect(find(buildTrayMenuTemplate(opts()), /^Hold to talk$/).checked).toBe(false)

@@ -10,11 +10,15 @@ export interface TrayMenuOptions {
   onOpenRecordings: () => void
   onSetHotkeyMode: (mode: HotkeyMode) => void
   onQuit: () => void
+  /** Set while a microphone is open. */
+  onStopRecording: (() => void) | null
 }
 
 /** Pure tray menu template builder (testable without electron). */
 export function buildTrayMenuTemplate(o: TrayMenuOptions): MenuItemConstructorOptions[] {
   const items: MenuItemConstructorOptions[] = []
+  const stop = o.onStopRecording
+  if (stop) items.push({ label: 'Stop recording', click: () => stop() }, { type: 'separator' })
   if (o.updateReadyVersion) {
     items.push(
       { label: `Restart to update (v${o.updateReadyVersion})`, click: () => o.onInstallUpdate() },

@@ -24,7 +24,11 @@ const bus = vi.hoisted(() => ({
   /** Channels whose next message gets lost, as when the page is not listening yet. */
   lose: new Set<string>(),
   notified: [] as string[],
-  replaced: 0
+  replaced: 0,
+  /** The recording sign in the tray. */
+  tray: false,
+  cues: [] as string[],
+  sounds: true
 }))
 const toBar = (channel: string, ...args: unknown[]): void => { for (const fn of bus.renderer.get(channel) ?? []) fn(...args) }
 const OWN = { sender: { send: toBar }, senderFrame: { url: pathToFileURL(resolve(__dirname, '../src/renderer/dictation/overlay.html')).href } }
@@ -63,7 +67,7 @@ vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: paste, captureTargetWindow: vi.fn(), restoreTargetWindow: vi.fn(), sendEnter: vi.fn()
 }))
 vi.mock('../src/main/settingsManager', () => ({
-  loadSettings: () => ({ dictationHotkey: 'F1', dictateAndSendHotkey: 'F2', outputRecordingHotkey: 'F3', commandHotkey: 'F4', saveRecordings: true })
+  loadSettings: () => ({ dictationHotkey: 'F1', dictateAndSendHotkey: 'F2', outputRecordingHotkey: 'F3', commandHotkey: 'F4', saveRecordings: true, recordingSounds: bus.sounds })
 }))
 const drafts = vi.hoisted(() => ({ startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => true) }))
 vi.mock('../src/main/recordingDrafts', () => drafts)
@@ -74,9 +78,12 @@ vi.mock('../src/main/dictation/keyHold', () => ({ watchKeyRelease: () => null, s
 // --- the microphone ---
 let open = 0
 let maxOpen = 0
+/** Asked for the microphone before the tray showed it. Checked after every test. */
+let openedWithoutSign = 0
 let micDelay = 0
 let tracks: { stop: () => void; end: () => void }[] = []
 const mic = async (): Promise<unknown> => {
+  if (!bus.tray || !bus.visible) openedWithoutSign++
   if (micDelay) await new Promise((r) => setTimeout(r, micDelay))
   let live = true
   let onended: (() => void) | null = null
@@ -105,12 +112,27 @@ const conversationSave = vi.fn(async () => ({ saved: true, partKept: false }))
 const recordingsSave = vi.fn(async () => ({ id: 'r1' }))
 let view: ReturnType<typeof render>
 
+/** Frames, as the system hands them out: none while another program covers the window. */
+let covered = false
+let waiting = new Map<number, FrameRequestCallback>()
+const cover = (): void => { covered = true; Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }
+const uncover = (): void => {
+  covered = false
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+  const due = [...waiting.values()]
+  waiting = new Map()
+  for (const cb of due) requestAnimationFrame(cb)
+}
+vi.mock('../src/renderer/audio/cue', () => ({ playCue: vi.fn() }))
+
 const flush = async (ms = 0): Promise<void> => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 /** The rule itself, checked after every event. */
 function check(after: string): void {
   expect(open, `${after}: open streams`).toBeLessThanOrEqual(1)
   if (open === 1) {
     expect(bus.visible, `${after}: bar on screen`).toBe(true)
+    expect(bus.tray, `${after}: sign in the tray`).toBe(true)
     expect(view.container.querySelector('[data-testid="overlay-stop"]'), `${after}: Stop button`).not.toBeNull()
   }
 }
@@ -126,12 +148,21 @@ beforeEach(async () => {
   bus.lose.clear()
   bus.notified = []
   bus.replaced = 0
-  open = maxOpen = micDelay = 0
+  bus.tray = false
+  bus.cues = []
+  bus.sounds = true
+  open = maxOpen = micDelay = openedWithoutSign = 0
   tracks = []
   conversationSave.mockClear()
   recordingsSave.mockClear()
   paste.mockClear()
   vi.stubGlobal('MediaRecorder', FakeRecorder)
+  waiting = new Map()
+  uncover()
+  const [frame, cancelFrame] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)]
+  let id = -1
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { if (!covered) return frame(cb); waiting.set(--id, cb); return id })
+  vi.stubGlobal('cancelAnimationFrame', (n: number) => { if (!waiting.delete(n)) cancelFrame(n) })
   vi.stubGlobal('MediaStream', class { constructor(readonly tracks: unknown[]) {} })
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: mic, getDisplayMedia: mic }, configurable: true })
   const on = (channel: string) => (fn: Fn) => {
@@ -149,7 +180,8 @@ beforeEach(async () => {
       onCancel: on('dictation:cancel'), onStateChanged: on('dictation:state-changed'),
       onOverlayInfo: on('dictation:overlay-info'), onMicLive: on('dictation:mic-live'), onPasted: on('dictation:pasted'),
       sendResult: invoke('dictation:result'), requestStop: send('dictation:stop'), reportMicLive: send('dictation:mic-live'),
-      reportReady: send('dictation:overlay-ready'), reportBarShown: send('dictation:bar-shown'),
+      reportReady: send('dictation:overlay-ready'), reportBarReady: send('dictation:bar-ready'), reportBarShown: send('dictation:bar-shown'),
+      reportBarVisible: send('dictation:bar-visible'), onCue: on('dictation:cue'),
       appendDraft: vi.fn(async () => {}), reportError: vi.fn(async () => {}), transcribe: async () => 'two words'
     },
     settings: { load: async () => ({ saveRecordings: true, sttProvider: 'openai', providerChain: ['openai'], inputDeviceId: '' }) },
@@ -158,17 +190,22 @@ beforeEach(async () => {
   }
   vi.resetModules()
   const main = await import('../src/main/dictation/hotkeyManager')
+  main.setMicSignListener((on: boolean) => { bus.tray = on })
   main.registerHotkey()
+  bus.renderer.set('dictation:cue', new Set([(kind) => { bus.cues.push(kind as string) }]))
   const { DictationOverlay } = await import('../src/renderer/components/dictation/DictationOverlay')
   mountBar = () => { view = render(createElement(DictationOverlay)) }
   mountBar()
   startConversation = main.startConversation
   reRegister = main.reRegisterHotkeys
+  recorderGone = main.recorderGone
 })
 let mountBar: () => void
 let startConversation: () => Promise<boolean>
 let reRegister: () => void
+let recorderGone: () => void
 afterEach(() => {
+  expect(openedWithoutSign).toBe(0)
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -278,6 +315,101 @@ describe('no microphone before the bar is on screen', () => {
     await EVENTS.dictate()
     await flush(300)
     expect(open).toBe(1)
+  })
+})
+
+describe('a full-screen program covers the bar', () => {
+  const START = ['dictate', 'send', 'output', 'command', 'conversation']
+
+  it.each(START)('%s: the microphone opens after a short wait, with a sound and the sign in the tray', async (step) => {
+    cover()
+    await EVENTS[step]()
+    await flush(250)
+    expect(tracks).toHaveLength(0)
+    await flush(100)
+    expect(open).toBe(1)
+    check('covered')
+    expect(bus.cues).toEqual(['start'])
+    await EVENTS[step === 'conversation' ? 'stop' : step]()
+    await flush(300)
+    expect(open).toBe(0)
+    expect(bus.tray).toBe(false)
+    expect(bus.cues).toEqual(['start', 'end'])
+  })
+
+  it('without the page itself the microphone stays closed, however long it takes', async () => {
+    cleanup()
+    cover()
+    await EVENTS.dictate()
+    await flush(5000)
+    expect(tracks).toHaveLength(0)
+    expect(bus.tray).toBe(false)
+    expect(bus.cues).toEqual([])
+    expect(bus.notified).toEqual(['Recording did not start'])
+  })
+
+  it('the bar comes back during the recording: the same recording goes on', async () => {
+    cover()
+    await EVENTS.dictate()
+    await flush(400)
+    uncover()
+    await flush(400)
+    expect(tracks).toHaveLength(1)
+    expect(open).toBe(1)
+    check('back')
+    await EVENTS.dictate()
+    await flush(300)
+    expect(bus.cues).toEqual(['start', 'end'])
+    expect(recordingsSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('the bar comes back during the wait: the usual way, without a sound', async () => {
+    cover()
+    await EVENTS.dictate()
+    await flush(100)
+    uncover()
+    await flush(100)
+    expect(open).toBe(1)
+    await flush(1000)
+    expect(tracks).toHaveLength(1)
+    expect(bus.cues).toEqual([])
+  })
+
+  it('the bar is covered during the recording: the end is heard', async () => {
+    await EVENTS.dictate()
+    await flush(300)
+    cover()
+    check('covered in the middle')
+    await EVENTS.dictate()
+    await flush(300)
+    expect(bus.cues).toEqual(['end'])
+  })
+
+  it('no sound in the usual way, or when the user switched it off', async () => {
+    await EVENTS.dictate()
+    await flush(300)
+    check('usual')
+    await EVENTS.dictate()
+    await flush(3000)
+    expect(bus.cues).toEqual([])
+    bus.sounds = false
+    cover()
+    await EVENTS.dictate()
+    await flush(400)
+    expect(open).toBe(1)
+    check('covered, sounds off')
+    await EVENTS.escape()
+    await flush(1)
+    expect(bus.cues).toEqual([])
+    expect(bus.tray).toBe(false)
+  })
+
+  it('the sign in the tray goes away when the recording window dies', async () => {
+    await EVENTS.dictate()
+    await flush(300)
+    expect(bus.tray).toBe(true)
+    recorderGone()
+    expect(bus.tray).toBe(false)
   })
 })
 

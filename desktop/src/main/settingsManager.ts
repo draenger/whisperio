@@ -167,6 +167,8 @@ export interface AppSettings {
   inputDeviceId: string
   outputDeviceId: string
   saveRecordings: boolean
+  /** A quiet sound at the start and end of a recording while another program covers the bar. */
+  recordingSounds: boolean
   /** Skip uploading recordings that contain no speech (RMS energy gate). */
   silenceGate: boolean
   /** Voiced-frame threshold in dBFS, clamped to -70..-30 (lower = more sensitive). */
@@ -347,6 +349,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   inputDeviceId: '',
   outputDeviceId: '',
   saveRecordings: true,
+  recordingSounds: true,
   silenceGate: false,
   silenceGateThresholdDbfs: -50,
   trimSilence: false,

@@ -35,3 +35,10 @@ describe('a second Whisperio process', () => {
     expect(ready.slice(ready.indexOf('{') + 1, stop).split('\n').every((l) => !l.trim() || l.trim().startsWith('//'))).toBe(true)
   })
 })
+
+describe('the recording bar', () => {
+  it('gets frames only while it can be seen, because a painted frame is the proof that it is', () => {
+    const src = readFileSync(join(__dirname, '../src/main/dictation/overlayWindow.ts'), 'utf8')
+    expect(src).toMatch(/backgroundThrottling: true/)
+  })
+})

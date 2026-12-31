@@ -2,13 +2,13 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording } from './dictation'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
-import { createTray, destroyTray } from './tray'
+import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
 import { applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
@@ -549,7 +549,10 @@ app.whenReady().then(() => {
       return null
     }
   }))
-  ipcMain.handle('recordings:reprocess', guard((_e, id: string, wav?: unknown) => reprocessRecording(id, wav)))
+  ipcMain.handle('recordings:reprocess', guard((_e, id: string, wav?: unknown) =>
+    // The list that asked may be closed by now, and another one open.
+    reprocessRecording(id, wav).finally(() => sendToAllWindows('recordings:changed'))
+  ))
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)
   ))
@@ -703,6 +706,7 @@ app.whenReady().then(() => {
   ipcMain.handle('app:getVersion', guard(() => app.getVersion()))
 
   // Initialize Whisperio dictation (overlay + hotkey)
+  setMicSignListener((on) => setTrayRecording(on ? stopRecording : null))
   initDictation(announceRecovered)
 
   // Create system tray icon (replaces anchor window)

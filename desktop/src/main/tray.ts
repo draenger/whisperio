@@ -8,13 +8,15 @@ import { getActiveHotkey, getActiveSendHotkey } from './dictation/hotkeyManager'
 
 let tray: Tray | null = null
 let updateReadyVersion: string | null = null
+let stopRecording: (() => void) | null = null
 let onInstallUpdate: (() => void) | null = null
 
 function getIconPath(): string {
   // The tray uses the ghost on a transparent background (the app tile is too heavy at 16 px).
   // macOS menubar can't render Windows .ico files (comes out blank/invisible),
   // so use the PNG there; Windows keeps the .ico.
-  const file = process.platform === 'darwin' ? 'tray.png' : 'tray.ico'
+  const name = stopRecording ? 'tray-recording' : 'tray'
+  const file = process.platform === 'darwin' ? `${name}.png` : `${name}.ico`
   if (is.dev) {
     return join(__dirname, '../../icons', file)
   }
@@ -40,14 +42,7 @@ export function createTray(): Tray {
   tray = new Tray(icon)
 
   const hotkey = getActiveHotkey()
-  const sendHotkey = getActiveSendHotkey()
-  let tooltip = hotkey
-    ? `Whisperio — press ${hotkey} to dictate`
-    : 'Whisperio — no hotkey registered!'
-  if (sendHotkey) {
-    tooltip += ` | ${sendHotkey} to dictate & send`
-  }
-  tray.setToolTip(tooltip)
+  tray.setToolTip(tooltip())
 
   rebuildMenu()
   tray.on('click', () => openSettingsWindow())
@@ -72,6 +67,23 @@ export function createTray(): Tray {
   return tray
 }
 
+function tooltip(): string {
+  if (stopRecording) return 'Whisperio is recording'
+  const hotkey = getActiveHotkey()
+  const sendHotkey = getActiveSendHotkey()
+  const text = hotkey ? `Whisperio — press ${hotkey} to dictate` : 'Whisperio — no hotkey registered!'
+  return sendHotkey ? `${text} | ${sendHotkey} to dictate & send` : text
+}
+
+/** Icon, tooltip and "Stop recording" in the menu for as long as a microphone is open. Null = closed. */
+export function setTrayRecording(onStop: (() => void) | null): void {
+  stopRecording = onStop
+  if (!tray || tray.isDestroyed()) return
+  tray.setImage(getTrayIcon())
+  tray.setToolTip(tooltip())
+  rebuildMenu()
+}
+
 function rebuildMenu(): void {
   if (!tray || tray.isDestroyed()) return
   const items = buildTrayMenuTemplate({
@@ -86,7 +98,8 @@ function rebuildMenu(): void {
       saveSettings({ hotkeyMode: mode })
       rebuildMenu()
     },
-    onQuit: () => app.quit()
+    onQuit: () => app.quit(),
+    onStopRecording: stopRecording
   })
   tray.setContextMenu(Menu.buildFromTemplate(items))
 }

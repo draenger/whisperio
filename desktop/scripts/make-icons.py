@@ -11,6 +11,7 @@ Writes (paths relative to the repo root):
   desktop/icons/whisperio.ico      = build/icon.ico   window / taskbar icon (settings, recordings)
   desktop/icons/whisperio.png      512 px    README / docs
   desktop/icons/tray.ico, tray.png the ghost on transparent: tray (Windows/Linux) and menubar (macOS)
+  desktop/icons/tray-recording.*   the same with a red dot, while a microphone is open
   icon.png                         256 px    repo thumbnail
   docs/favicon.png                 512 px    website favicon / apple-touch-icon
 
@@ -18,10 +19,11 @@ Checked by desktop/tests/icons-brand.test.ts (sizes, and no purple anywhere).
 """
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "mobile/WhisperioApp/Sources/WhisperioApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+TRAY_SIZES = [16, 20, 24, 32, 40, 48, 64]
 ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 72, 96, 128, 256]
 LINUX_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024]
 
@@ -77,6 +79,19 @@ def ghost_cutout(src: Image.Image) -> Image.Image:
     return canvas.resize((512, 512), Image.Resampling.LANCZOS)
 
 
+def with_dot(ghost: Image.Image) -> Image.Image:
+    """A red dot in the lower right corner, set off from the ghost by a transparent ring."""
+    n = ghost.width
+    r, ring = int(n * 0.27), n // 18
+    c = n - r - 4
+    mask = Image.new("L", (n, n), 255)
+    ImageDraw.Draw(mask).ellipse([c - r - ring, c - r - ring, c + r + ring, c + r + ring], fill=0)
+    out = ghost.copy()
+    out.putalpha(Image.composite(ghost.getchannel("A"), Image.new("L", (n, n), 0), mask))
+    ImageDraw.Draw(out).ellipse([c - r, c - r, c + r, c + r], fill=(239, 68, 68, 255))
+    return out
+
+
 def main() -> None:
     src = Image.open(SOURCE).convert("RGBA")
     assert src.size == (1024, 1024), f"brand source must be 1024x1024, got {src.size}"
@@ -97,7 +112,10 @@ def main() -> None:
     sized(src, 512).save(icons / "whisperio.png", optimize=True)
     ghost = ghost_cutout(src)
     ghost.save(icons / "tray.png", optimize=True)
-    sized(ghost, 256).save(icons / "tray.ico", sizes=[(n, n) for n in [16, 20, 24, 32, 40, 48, 64]])
+    sized(ghost, 256).save(icons / "tray.ico", sizes=[(n, n) for n in TRAY_SIZES])
+    recording = with_dot(ghost)
+    recording.save(icons / "tray-recording.png", optimize=True)
+    sized(recording, 256).save(icons / "tray-recording.ico", sizes=[(n, n) for n in TRAY_SIZES])
 
     sized(src, 256).save(ROOT / "icon.png", optimize=True)
     sized(src, 512).save(ROOT / "docs/favicon.png", optimize=True)

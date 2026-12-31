@@ -30,6 +30,15 @@ describe('transcribeStoredConversation', () => {
     expect(store.updateRecording).not.toHaveBeenCalled()
   })
 
+  it('an answer without words leaves an earlier text alone, and is named without one', async () => {
+    transcribeConversation.mockResolvedValue({ segments: [], text: ' ' })
+    expect(await transcribeStoredConversation('c1')).toMatchObject({ status: 'completed', transcription: '', error: 'No speech was recognised' })
+    store.updateRecording.mockClear()
+    store.getRecording.mockReturnValue({ id: 'c1', filename: 'c1.webm', status: 'completed', transcription: 'Ann: Hi' })
+    await expect(transcribeStoredConversation('c1')).rejects.toThrow('No speech was recognised')
+    expect(store.updateRecording).not.toHaveBeenCalled()
+  })
+
   it('says that the audio file is gone', async () => {
     store.getRecordingAudio.mockReturnValue(null)
     expect(await transcribeStoredConversation('c1')).toEqual({ status: 'failed', error: expect.stringContaining('audio file') })

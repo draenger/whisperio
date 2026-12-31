@@ -92,6 +92,7 @@ const DEFAULT_SETTINGS = {
   inputDeviceId: '',
   outputDeviceId: '',
   saveRecordings: true,
+  recordingSounds: true,
   silenceGate: false,
   silenceGateThresholdDbfs: -50,
   trimSilence: false,

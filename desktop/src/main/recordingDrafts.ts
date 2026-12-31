@@ -225,11 +225,14 @@ async function importDraft(path: string): Promise<boolean> {
   const draft = readDraft(path)
   const worthKeeping = !!draft && draft.audio.length >= MIN_AUDIO_BYTES && !getRecording(draft.header.id)
   if (worthKeeping) {
-    const { id, kind, provider, startedAt } = draft.header
+    const { id, kind, provider } = draft.header
+    const written = statSync(path).mtimeMs
+    // A damaged header can hold any number.
+    const startedAt = draft.header.startedAt > 0 && draft.header.startedAt <= written + 60_000 ? draft.header.startedAt : Math.round(written)
     await saveRecording(draft.audio, {
       id,
       timestamp: startedAt,
-      duration: Math.max(0, Math.round((statSync(path).mtimeMs - startedAt) / 1000)),
+      duration: Math.max(0, Math.round((written - startedAt) / 1000)),
       provider: kind === 'conversation' ? 'conversation' : provider,
       status: 'failed',
       error: INTERRUPTED_MESSAGE

@@ -32,7 +32,7 @@
 - **Works offline** with a local model. On Windows the app downloads and runs whisper.cpp for you; on macOS and Linux you point it at a server you started.
 - **Tidies text when you ask.** An AI model can clean up a transcript, or rewrite selected text by voice. If that fails, you still get the raw transcript.
 - **Keeps history on your computer**, with search, replay and an option to encrypt it.
-- **Has no account and no telemetry.** Audio goes only to the provider you picked.
+- **Has no account and no telemetry.** Audio goes only to the provider you picked. The app also looks for updates on GitHub (`github.com`, and `release-assets.githubusercontent.com`, where GitHub keeps the files); you can switch that off.
 
 The repository also holds two mobile apps: [`mobile/`](mobile/) (iPhone, iPad, Apple Watch and a native Mac app, in Swift) and [`android/`](android/) (Kotlin, with its own dictation keyboard). They are not in the stores yet; you can build them from source.
 

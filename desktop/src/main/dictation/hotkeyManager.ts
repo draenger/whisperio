@@ -151,14 +151,52 @@ export function getConversationState(): ConversationState {
 }
 
 /**
- * A session whose microphone is still closed: it opens when the recording window reports that the bar
- * with Stop is on screen (guardedBarShown), and not at all when that report does not come in time.
+ * A session whose microphone is still closed. It opens when the recording window reports that
+ * the bar with Stop is painted (guardedBarShown). Behind a full-screen program the system paints
+ * nothing: then it opens FRAME_TIMEOUT_MS after the page at least has the bar (guardedBarReady),
+ * and a sound tells what the bar cannot. Without the page it never opens.
  */
-let opening: { sessionId: number; kind: CaptureKind; timer: ReturnType<typeof setTimeout> } | null = null
-const BAR_TIMEOUT_MS = 1000
+let opening: { sessionId: number; kind: CaptureKind; ready: boolean; timer: ReturnType<typeof setTimeout> } | null = null
+const PAGE_TIMEOUT_MS = 1000
+const FRAME_TIMEOUT_MS = 300
 let barMissed = 0
 let micLive = false
 let overlayInfo: Record<string, unknown> | null = null
+
+/** Whether the user can see the bar of the current recording, as far as the window knows. */
+let barSeen = true
+let startWasHeard = false
+function cue(kind: 'start' | 'end'): void {
+  if (loadSettings().recordingSounds !== false) sendToPrimaryOverlay('dictation:cue', kind)
+}
+
+let onMicSign: ((on: boolean) => void) | null = null
+let micSign = false
+/** Told when a microphone opens and when it is closed again, however the bar is doing. */
+export function setMicSignListener(listener: (on: boolean) => void): void {
+  onMicSign = listener
+}
+function updateMicSign(): void {
+  const on = micLive || (isCapturing(state) && !opening)
+  if (on === micSign) return
+  micSign = on
+  onMicSign?.(on)
+}
+
+function openMicrophone(seen: boolean): void {
+  if (!opening) return
+  const { kind, sessionId } = opening
+  stopOpening()
+  barMissed = 0
+  barSeen = seen
+  startWasHeard = !seen
+  updateMicSign() // before the microphone, never after it
+  if (!seen) cue('start')
+  // Only the primary overlay records audio; all overlays show visual state
+  if (kind === 'conversation') sendToPrimaryOverlay('dictation:activate-conversation', sessionId)
+  else if (kind === 'output') sendToPrimaryOverlay('dictation:activate-output', sessionId)
+  else sendToPrimaryOverlay('dictation:activate', sessionId)
+}
 
 function stopOpening(): void {
   if (opening) clearTimeout(opening.timer)
@@ -208,6 +246,7 @@ function showPasted(text: string): void {
 function setState(newState: DictationState): void {
   console.log(`[Whisperio] State: ${state} → ${newState}`)
   const wasConversation = isConversation()
+  const wasOpen = isCapturing(state) && !opening
   const abandoned = isCapturing(state) && !isCapturing(newState) && newState !== 'transcribing'
   state = newState
   if (!isCapturing(newState)) stopOpening()
@@ -221,6 +260,8 @@ function setState(newState: DictationState): void {
     capture = null
     overlayInfo = null
   }
+  if (wasOpen && !isCapturing(newState) && (startWasHeard || !barSeen)) cue('end')
+  updateMicSign()
   if (wasConversation !== isConversation()) onConversationChange?.(getConversationState())
 
   // Start/clear watchdog for transcribing state
@@ -251,6 +292,7 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
     startDraft(sessionId, kind === 'conversation' ? 'conversation' : 'dictation', settings.providerChain?.[0] ?? settings.sttProvider)
   }
   activeSessionIsCommand = kind === 'command'
+  opening = { sessionId, kind, ready: false, timer: setTimeout(barDidNotShow, PAGE_TIMEOUT_MS) }
   setState(kind === 'command' ? 'command' : 'recording')
   overlayInfo = {
     sessionId,
@@ -260,7 +302,6 @@ async function beginCapture(kind: CaptureKind, stopHotkey: string | null): Promi
     recordingType: kind === 'output' ? 'output' : 'input',
     conversation: kind === 'conversation'
   }
-  opening = { sessionId, kind, timer: setTimeout(barDidNotShow, BAR_TIMEOUT_MS) }
   showOverlay()
   broadcastToOverlays('dictation:overlay-info', overlayInfo)
   // Escape cancels a dictation. A conversation can last an hour while the user works
@@ -334,6 +375,8 @@ function keepInHistory(sessionId: number): void {
 
 /** The window that was recording is gone, and the microphone with it. Keep what it recorded. */
 export function recorderGone(): void {
+  micLive = false
+  updateMicSign()
   if (state === 'idle' || !capture) return
   keepInHistory(capture.sessionId)
   invalidateSession()
@@ -455,6 +498,7 @@ const guardedStop = guardOn(stopRecording)
 /** The overlay reports when its stream opens and closes. Every display shows it. */
 const guardedMicLive = guardOn((_event, live: unknown) => {
   micLive = live === true
+  updateMicSign()
   broadcastToOverlays('dictation:mic-live', live === true)
   // Must not happen; if it ever does, nobody can see that microphone, so close it.
   if (live === true && !isCapturing(state)) sendToPrimaryOverlay('dictation:cancel')
@@ -467,16 +511,20 @@ const guardedOverlayReady = guardOn((event) => {
   if (overlayInfo) event.sender.send('dictation:overlay-info', overlayInfo)
   event.sender.send('dictation:mic-live', micLive)
 })
-/** The bar with its Stop button has been painted: now the microphone may open. */
+/** The bar with its Stop button is in the page. Usually its first frame follows at once. */
+const guardedBarReady = guardOn((event, sessionId: unknown) => {
+  if (!opening || opening.ready || opening.sessionId !== sessionId || !isRecorder(event.sender)) return
+  clearTimeout(opening.timer)
+  opening.ready = true
+  opening.timer = setTimeout(() => openMicrophone(false), FRAME_TIMEOUT_MS)
+})
+/** The bar with its Stop button has been painted. */
 const guardedBarShown = guardOn((event, sessionId: unknown) => {
-  if (!opening || opening.sessionId !== sessionId || !isRecorder(event.sender)) return
-  const { kind } = opening
-  stopOpening()
-  barMissed = 0
-  // Only the primary overlay records audio; all overlays show visual state
-  if (kind === 'conversation') sendToPrimaryOverlay('dictation:activate-conversation', sessionId)
-  else if (kind === 'output') sendToPrimaryOverlay('dictation:activate-output', sessionId)
-  else sendToPrimaryOverlay('dictation:activate', sessionId)
+  if (opening && opening.sessionId === sessionId && isRecorder(event.sender)) openMicrophone(true)
+})
+/** The bar was covered by another program, or came back. */
+const guardedBarVisible = guardOn((event, visible: unknown) => {
+  if (isCapturing(state) && isRecorder(event.sender)) barSeen = visible === true
 })
 
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---
@@ -741,6 +789,8 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:mic-live', guardedMicLive)
   ipcMain.on('dictation:overlay-ready', guardedOverlayReady)
   ipcMain.on('dictation:bar-shown', guardedBarShown)
+  ipcMain.on('dictation:bar-ready', guardedBarReady)
+  ipcMain.on('dictation:bar-visible', guardedBarVisible)
   ipcMain.handle('dictation:result', guard(handleResult))
   onHotkeysChanged?.(getHotkeyStatus())
 }
@@ -790,6 +840,8 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:mic-live', guardedMicLive)
   ipcMain.removeListener('dictation:overlay-ready', guardedOverlayReady)
   ipcMain.removeListener('dictation:bar-shown', guardedBarShown)
+  ipcMain.removeListener('dictation:bar-ready', guardedBarReady)
+  ipcMain.removeListener('dictation:bar-visible', guardedBarVisible)
   ipcMain.removeHandler('dictation:result')
 }
 

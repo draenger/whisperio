@@ -3,6 +3,7 @@ import type { JSX } from 'react'
 import { useDictation } from '../../hooks/useDictation'
 import { Ghost } from '../common/Ghost'
 import { formatClock } from '../../formatClock'
+import { playCue } from '../../audio/cue'
 import { runsOnDevice } from '../../../shared/onDevice'
 
 /** State as broadcast by the main process (hotkeyManager.ts's DictationState). */
@@ -185,15 +186,24 @@ export function DictationOverlay(): JSX.Element {
   // Last of the listeners: from here on nothing is missed, and main repeats what already was.
   useEffect(() => window.api.dictation.reportReady?.(), [])
 
-  // Main opens the microphone only after this. The second frame starts when the first one, with the
-  // Stop button in it, has been handed over for drawing; a hidden page gets no frames at all.
+  useEffect(() => window.api.dictation.onCue?.(playCue), [])
+  useEffect(() => {
+    const report = (): void => window.api.dictation.reportBarVisible?.(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', report)
+    return () => document.removeEventListener('visibilitychange', report)
+  }, [])
+
+  // The microphone waits for both reports: Stop is in the page, and it has been painted. The second
+  // frame starts when the first one has been handed over for drawing. A covered window gets no
+  // frames; main then goes on with the first report alone and gives a sound.
   const sessionId = overlayInfo?.sessionId
   const capturing = mainState === 'recording' || mainState === 'command'
   useEffect(() => {
-    if (!capturing || sessionId === undefined) return undefined
+    if (!capturing || sessionId === undefined || !document.querySelector('[data-testid="overlay-stop"]')) return undefined
+    window.api.dictation.reportBarReady?.(sessionId)
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        if (document.querySelector('[data-testid="overlay-stop"]')) window.api.dictation.reportBarShown?.(sessionId)
+        window.api.dictation.reportBarShown?.(sessionId)
       })
     })
     return () => cancelAnimationFrame(frame)

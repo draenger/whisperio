@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, Fragment, type CSSProperties, type ReactElement } from 'react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore, Fragment, type CSSProperties, type ReactElement } from 'react'
 import { isIndexUnavailable as isIndexUnavailableError, HISTORY_UNREADABLE_MESSAGE } from '../../recordings/historyError'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
@@ -99,6 +99,18 @@ const STATUS_LABELS: Record<RecordingEntry['status'], string> = {
 }
 
 const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
+
+/** Recordings being transcribed again. Outside the view, because that goes away when another tab is opened. */
+let working: readonly string[] = []
+const workingListeners = new Set<() => void>()
+function setWorking(ids: readonly string[]): void {
+  working = ids
+  workingListeners.forEach((tell) => tell())
+}
+function onWorkingChange(tell: () => void): () => void {
+  workingListeners.add(tell)
+  return () => { workingListeners.delete(tell) }
+}
 
 export function RecordingsView(): ReactElement {
   const { theme } = useTheme()
@@ -371,13 +383,10 @@ export function RecordingsView(): ReactElement {
     }
   }, [deleteDayConfirm, loadRecordings])
 
-  // The ref answers at once, so a double click cannot send the recording twice.
-  const working = useRef(new Set<string>())
-  const [workingIds, setWorkingIds] = useState<string[]>([])
+  const workingIds = useSyncExternalStore(onWorkingChange, () => working)
   const handleReprocess = useCallback(async (id: string) => {
-    if (working.current.has(id)) return
-    working.current.add(id)
-    setWorkingIds([...working.current])
+    if (working.includes(id)) return // answers at once, so a double click cannot send the recording twice
+    setWorking([...working, id])
     try {
       setActionError(null)
       // Local models cannot read the stored format, and only a window can convert it.
@@ -397,8 +406,7 @@ export function RecordingsView(): ReactElement {
       console.error('[Whisperio] Failed to reprocess recording:', err)
       setActionError(`Failed to reprocess recording, nothing was changed. ${friendlyError(err instanceof Error ? err.message : '')}`.trim())
     } finally {
-      working.current.delete(id)
-      setWorkingIds([...working.current])
+      setWorking(working.filter((other) => other !== id))
     }
   }, [loadRecordings])
 

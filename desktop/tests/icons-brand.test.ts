@@ -153,7 +153,20 @@ describe('desktop icons are the teal brand icon (no purple left)', () => {
 
   it('the tray loads the ghost files on every platform', () => {
     const tray = readFileSync(join(REPO, 'desktop/src/main/tray.ts'), 'utf8')
-    expect(tray).toContain("process.platform === 'darwin' ? 'tray.png' : 'tray.ico'")
+    expect(tray).toContain("stopRecording ? 'tray-recording' : 'tray'")
+    expect(tray).toContain("process.platform === 'darwin' ? `${name}.png` : `${name}.ico`")
+  })
+
+  it('the recording icon has a red dot at every size', () => {
+    const ico = decodeIco(readFileSync(join(REPO, 'desktop/icons/tray-recording.ico')))
+    expect(ico.map((i) => i.w).sort((a, b) => a - b)).toEqual(decodeIco(readFileSync(join(REPO, 'desktop/icons/tray.ico'))).map((i) => i.w).sort((a, b) => a - b))
+    for (const img of [...ico, decodePng(readFileSync(join(REPO, 'desktop/icons/tray-recording.png')))]) {
+      const at = 4 * (Math.round(img.w * 0.72) * img.w + Math.round(img.w * 0.72))
+      const [r, g, b, a] = img.px.slice(at, at + 4)
+      expect(a, `${img.w}px`).toBe(255)
+      expect(r, `${img.w}px`).toBeGreaterThan(200)
+      expect(Math.max(g, b), `${img.w}px`).toBeLessThan(100)
+    }
   })
 
   it('desktop/build/icon.icns carries 16-1024 px frames, all teal', () => {
@@ -187,7 +200,7 @@ describe('desktop icons are the teal brand icon (no purple left)', () => {
 
   it('no other image file in desktop/icons or desktop/build (no leftover purple duplicates)', () => {
     const images = (d: string): string[] => readdirSync(join(REPO, d)).filter((f) => /\.(png|ico|icns|svg)$/.test(f))
-    expect(images('desktop/icons').sort()).toEqual(['tray.ico', 'tray.png', 'whisperio.ico', 'whisperio.png'])
+    expect(images('desktop/icons').sort()).toEqual(['tray-recording.ico', 'tray-recording.png', 'tray.ico', 'tray.png', 'whisperio.ico', 'whisperio.png'])
     expect(images('desktop/build').sort()).toEqual(['icon.icns', 'icon.ico', 'icon.png'])
   })
 
@@ -197,10 +210,10 @@ describe('desktop icons are the teal brand icon (no purple left)', () => {
     expect(yml).toMatch(/\nmac:\r?\n {2}icon: build\/icon\.icns/)
     expect(yml).toMatch(/\nlinux:\r?\n {2}icon: build\/icons/)
     for (const key of ['installerIcon', 'uninstallerIcon', 'installerHeaderIcon']) expect(yml).toContain(`  ${key}: build/icon.ico`)
-    for (const r of ['icons/whisperio.ico', 'icons/whisperio.png', 'icons/tray.ico', 'icons/tray.png']) {
+    for (const r of ['icons/whisperio.ico', 'icons/whisperio.png', 'icons/tray.ico', 'icons/tray.png', 'icons/tray-recording.ico', 'icons/tray-recording.png']) {
       expect(yml, `extraResources ${r}`).toContain(`  - from: ${r}`)
     }
-    for (const f of ['build/icon.ico', 'build/icon.icns', 'icons/whisperio.ico', 'icons/whisperio.png', 'icons/tray.ico', 'icons/tray.png']) {
+    for (const f of ['build/icon.ico', 'build/icon.icns', 'icons/whisperio.ico', 'icons/whisperio.png', 'icons/tray.ico', 'icons/tray.png', 'icons/tray-recording.ico', 'icons/tray-recording.png']) {
       expect(existsSync(join(REPO, 'desktop', f)), f).toBe(true)
     }
   })

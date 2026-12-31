@@ -129,7 +129,7 @@ describe('useDictation — saveRecordings gate', () => {
     await act(async () => { await result.current.startRecording() })
     await act(async () => { await result.current.stopAndTranscribe(7) })
     expect(sendResult.mock.calls).toEqual([['', 7, 'nothing']])
-    expect(update).toHaveBeenCalledWith('rec-1', expect.objectContaining({ status: 'completed', error: 'No speech was recognised' }))
+    expect(update).toHaveBeenCalledWith('rec-1', expect.objectContaining({ status: 'completed', transcription: '', error: 'No speech was recognised' }))
   })
 
   it('says that the recording was not saved, and still pastes the text', async () => {

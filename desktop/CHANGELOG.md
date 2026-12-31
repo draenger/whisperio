@@ -34,8 +34,11 @@
 - The microphone is never on without a sign: one part of the app opens it, the recording bar is on screen on
   every display while it is open, and the bar has a Stop button. Before, the command hotkey during a dictation
   (or the other way round) and a double click on "New Conversation" could leave it on unseen.
-- The microphone opens only after the recording bar with its Stop button is on screen. If the bar does not appear
+- The microphone opens only after the recording bar with its Stop button is on screen. If the bar does not load
   within a second, nothing is recorded and the app says so.
+- While a full-screen game or film covers the bar, a quiet sound marks the start and the end of a recording (Settings,
+  Audio). The tray icon shows every recording and has "Stop recording" in its menu.
+- "Re-transcribe" that hears nothing keeps the earlier text and says so.
 - Recordings are written to disk while you speak. Closing a window, quitting or a crash no longer loses them:
   they are in the history after the next start, ready to transcribe again. This also covers a provider that
   never answers. With "Save recordings to disk" off, dictations are still never written to disk.

@@ -1,11 +1,27 @@
 import { coerceWavArg } from './audioFormat'
 import type { DictationContext } from './context'
-import { AUDIO_GONE_MESSAGE, transcribeStoredConversation } from './conversationRecording'
+import { AUDIO_GONE_MESSAGE, NOTHING_RECOGNISED, transcribeStoredConversation } from './conversationRecording'
 import { getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
 import { transcribeAudio } from './transcribe'
 
-/** "Re-transcribe": runs a stored recording through the current provider chain again. */
+const running = new Set<string>()
+
+/**
+ * "Re-transcribe": runs a stored recording through the current provider chain again. Throws, and changes
+ * nothing, when that gives no text and there is one from an earlier attempt.
+ */
 export async function reprocessRecording(id: string, wavArg?: unknown): Promise<RecordingEntry | null> {
+  // Settings and the recordings window each have a button for it.
+  if (running.has(id)) throw new Error('This recording is already being transcribed.')
+  running.add(id)
+  try {
+    return await reprocess(id, wavArg)
+  } finally {
+    running.delete(id)
+  }
+}
+
+async function reprocess(id: string, wavArg?: unknown): Promise<RecordingEntry | null> {
   const entry = getRecording(id)
   if (!entry) return null
   if (entry.provider === 'conversation') return transcribeStoredConversation(id)
@@ -33,6 +49,10 @@ export async function reprocessRecording(id: string, wavArg?: unknown): Promise<
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
     const text = await transcribeAudio(audioBuffer, entry.filename, context, wav)
+    if (!text.trim()) {
+      if (entry.transcription) throw new Error(NOTHING_RECOGNISED)
+      return updateRecording(id, { status: 'completed', transcription: '', error: NOTHING_RECOGNISED })
+    }
     return updateRecording(id, { status: 'completed', transcription: text, error: undefined })
   } catch (err) {
     // A text from an earlier attempt is worth more than the news that this one failed.

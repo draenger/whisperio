@@ -20,7 +20,13 @@ export interface DictationAPI {
   reportMicLive: (live: boolean) => void
   /** The bar page listens now: ask for the state it may have missed. */
   reportReady: () => void
-  /** The bar with Stop is on screen for this session. Main opens the microphone only after this. */
+  /** The bar with Stop is in the page for this session; the microphone never opens without this. */
+  reportBarReady: (sessionId: number) => void
+  /** The bar was covered by another program, or can be seen again. */
+  reportBarVisible: (visible: boolean) => void
+  /** A sound for when the bar cannot be seen. */
+  onCue: (callback: (kind: 'start' | 'end') => void) => () => void
+  /** ... and it has been painted: the microphone opens at once. */
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
   requestStop: () => void
@@ -131,6 +137,8 @@ export interface AppSettings {
   inputDeviceId: string
   outputDeviceId: string
   saveRecordings: boolean
+  /** A quiet sound at the start and end of a recording while another program covers the bar. */
+  recordingSounds: boolean
   silenceGate: boolean
   silenceGateThresholdDbfs: number
   trimSilence: boolean

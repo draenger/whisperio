@@ -203,6 +203,7 @@ export function SettingsForm(): ReactElement {
   const [inputDeviceId, setInputDeviceId] = useState('')
   const [outputDeviceId, setOutputDeviceId] = useState('')
   const [saveRecordings, setSaveRecordings] = useState(true)
+  const [recordingSounds, setRecordingSounds] = useState(true)
   const [silenceGate, setSilenceGate] = useState(false)
   const [silenceGateThresholdDbfs, setSilenceGateThresholdDbfs] = useState(-50)
   const [trimSilence, setTrimSilence] = useState(false)
@@ -253,6 +254,7 @@ export function SettingsForm(): ReactElement {
       setInputDeviceId(settings.inputDeviceId ?? '')
       setOutputDeviceId(settings.outputDeviceId ?? '')
       setSaveRecordings(settings.saveRecordings ?? true)
+      setRecordingSounds(settings.recordingSounds ?? true)
       setSilenceGate(settings.silenceGate ?? false)
       setSilenceGateThresholdDbfs(settings.silenceGateThresholdDbfs ?? -50)
       setTrimSilence(settings.trimSilence ?? false)
@@ -352,6 +354,7 @@ export function SettingsForm(): ReactElement {
       inputDeviceId,
       outputDeviceId,
       saveRecordings,
+      recordingSounds,
       silenceGate,
       silenceGateThresholdDbfs,
       trimSilence,
@@ -397,7 +400,7 @@ export function SettingsForm(): ReactElement {
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
-    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, clipboardRestoreDelayMs,
+    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
@@ -687,6 +690,8 @@ export function SettingsForm(): ReactElement {
                       inputDeviceId={inputDeviceId}
                       setInputDeviceId={setInputDeviceId}
                       saveRecordings={saveRecordings}
+                      recordingSounds={recordingSounds}
+                      setRecordingSounds={setRecordingSounds}
                       silenceGate={silenceGate}
                       setSilenceGate={setSilenceGate}
                       silenceGateThresholdDbfs={silenceGateThresholdDbfs}

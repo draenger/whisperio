@@ -5,7 +5,7 @@ const transcribeAudio = vi.hoisted(() => vi.fn())
 const transcribeStoredConversation = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/recordingStore', () => store)
 vi.mock('../src/main/transcribe', () => ({ transcribeAudio }))
-vi.mock('../src/main/conversationRecording', () => ({ transcribeStoredConversation, AUDIO_GONE_MESSAGE: 'The audio file is gone.' }))
+vi.mock('../src/main/conversationRecording', () => ({ transcribeStoredConversation, AUDIO_GONE_MESSAGE: 'The audio file is gone.', NOTHING_RECOGNISED: 'No speech was recognised' }))
 import { reprocessRecording } from '../src/main/reprocess'
 
 const WEBM = Buffer.from('webm')
@@ -40,5 +40,26 @@ describe('reprocessRecording', () => {
     store.getRecording.mockReturnValue({ id: 'r1', filename: 'r1.webm', provider: 'openai', transcription: 'old text' })
     await expect(reprocessRecording('r1')).rejects.toThrow('audio file')
     expect(transcribeAudio).not.toHaveBeenCalled()
+  })
+
+  it.each(['', '  ', '\n'])('an answer without words (%j) leaves an earlier text alone and says so', async (answer) => {
+    transcribeAudio.mockResolvedValue(answer)
+    store.getRecording.mockReturnValue({ id: 'r1', filename: 'r1.webm', provider: 'openai', transcription: 'old text' })
+    await expect(reprocessRecording('r1')).rejects.toThrow('No speech was recognised')
+    expect(store.updateRecording).not.toHaveBeenCalled()
+    store.getRecording.mockReturnValue({ id: 'r1', filename: 'r1.webm', provider: 'openai' })
+    expect(await reprocessRecording('r1')).toEqual({ status: 'completed', transcription: '', error: 'No speech was recognised' })
+  })
+
+  it('the same recording is not sent twice at once, whichever window asks', async () => {
+    let done!: (t: string) => void
+    transcribeAudio.mockImplementation(() => new Promise((r) => { done = r }))
+    const first = reprocessRecording('r1')
+    await expect(reprocessRecording('r1')).rejects.toThrow('already being transcribed')
+    done('text')
+    await first
+    expect(transcribeAudio).toHaveBeenCalledTimes(1)
+    transcribeAudio.mockResolvedValue('again')
+    expect(await reprocessRecording('r1')).toMatchObject({ transcription: 'again' })
   })
 })
