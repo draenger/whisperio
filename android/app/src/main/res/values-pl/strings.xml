@@ -137,6 +137,9 @@
     <string name="key_valid">Klucz działa i jest zapisany na tym urządzeniu.</string>
     <string name="server_valid">Serwer odpowiada i jest zapisany na tym urządzeniu.</string>
     <string name="server_unchecked">Zapisano. Nie udało się sprawdzić, spróbuj podyktować.</string>
+    <string name="server_offline">Nie udało się połączyć z Twoim serwerem. Sprawdź jego adres. Jeśli serwer jest tylko wyłączony, możesz zapisać mimo to.</string>
+    <string name="server_save_anyway">Zapisz mimo to</string>
+    <string name="server_saved_offline">Zapisano, ale Twój serwer nie odpowiedział. Dyktowanie zadziała, gdy serwer będzie włączony i osiągalny.</string>
     <string name="key_invalid">Dostawca nie przyjął tego klucza. Sprawdź, czy jest wklejony w całości i ma potrzebne uprawnienia.</string>
     <string name="key_network">Nie udało się połączyć. Sprawdź internet albo adres własnego serwera.</string>
     <string name="key_unexpected">Nie udało się sprawdzić klucza. Sprawdź adres, jeśli był zmieniany, albo spróbuj później.</string>

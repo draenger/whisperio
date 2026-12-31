@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ fun keyUiText(ui: KeyUi): String? = when (ui) {
     KeyUi.Idle, KeyUi.Validating -> null
     is KeyUi.Valid -> stringResource(
         when {
+            !ui.answered -> R.string.server_saved_offline
             !ui.checked -> R.string.server_unchecked
             ui.serverOnly -> R.string.server_valid
             else -> R.string.key_valid
@@ -57,9 +59,12 @@ fun KeyEntry(
     onKeyChange: (String) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onSaveAnyway: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val message = keyUiText(ui)
+    // The user's own server may only be switched off, so not reaching it must not stop the setup.
+    val offline = provider == ProviderId.SELFHOSTED && ui is KeyUi.Network
+    val message = if (offline) stringResource(R.string.server_offline) else keyUiText(ui)
     val isError = ui is KeyUi.Invalid || ui is KeyUi.Network || ui is KeyUi.Unexpected || ui is KeyUi.InvalidUrl ||
         ui is KeyUi.BadCharacters
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -75,7 +80,7 @@ fun KeyEntry(
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            isError = isError && ui !is KeyUi.InvalidUrl,
+            isError = isError && !offline && ui !is KeyUi.InvalidUrl,
             modifier = Modifier.fillMaxWidth(),
         )
         if (provider == ProviderId.SELFHOSTED || provider == ProviderId.OPENAI) {
@@ -90,7 +95,7 @@ fun KeyEntry(
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                isError = ui is KeyUi.InvalidUrl,
+                isError = offline || ui is KeyUi.InvalidUrl,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -108,6 +113,11 @@ fun KeyEntry(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(if (ui == KeyUi.Validating) stringResource(R.string.key_checking) else stringResource(R.string.key_check_save))
+        }
+        if (offline) {
+            OutlinedButton(onClick = onSaveAnyway, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.server_save_anyway))
+            }
         }
     }
 }

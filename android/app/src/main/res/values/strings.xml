@@ -137,6 +137,9 @@
     <string name="key_valid">The key works and is saved on this device.</string>
     <string name="server_valid">The server answers and is saved on this device.</string>
     <string name="server_unchecked">Saved. It could not be checked, so try a dictation.</string>
+    <string name="server_offline">Could not reach your server. Check its address. If the server is only switched off, you can save it anyway.</string>
+    <string name="server_save_anyway">Save anyway</string>
+    <string name="server_saved_offline">Saved, but your server did not answer. Dictation will work once the server is running and can be reached.</string>
     <string name="key_invalid">The provider did not accept this key. Check that it was pasted whole and has the permissions it needs.</string>
     <string name="key_network">Could not connect. Check your internet connection, or the address of your own server.</string>
     <string name="key_unexpected">The key could not be checked. Check the address if you changed it, or try again later.</string>

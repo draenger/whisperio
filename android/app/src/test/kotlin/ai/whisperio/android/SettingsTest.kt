@@ -201,6 +201,7 @@ class KeyEnrollmentTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var stores = 0
+    private lateinit var settings: SettingsRepository
 
     @After fun tearDown() = scope.cancel()
 
@@ -209,7 +210,7 @@ class KeyEnrollmentTest {
         val checker = FakeKeyChecker(result)
         // One file per call: a test may build two enrollments, and two DataStores on one file throw.
         val file = File(tmp.root, "s${++stores}.preferences_pb")
-        val settings = SettingsRepository(
+        settings = SettingsRepository(
             PreferenceDataStoreFactory.create(scope = scope) { file }, secrets, FakeCatalog(),
         )
         return Triple(KeyEnrollment(checker, secrets, settings), secrets, checker)
@@ -282,6 +283,26 @@ class KeyEnrollmentTest {
             assertEquals(ui, e.validateAndSave(ProviderId.SELFHOSTED, "server-key", "http://nas.local:9000"))
             assertNull(secrets.get(ProviderId.SELFHOSTED))
         }
+    }
+
+    @Test fun ownServerThatDoesNotAnswerIsSavedWhenTheUserWantsIt() = runBlocking {
+        val (e, secrets, checker) = parts(KeyValidation.Network("refused"))
+        assertEquals(KeyUi.Valid(serverOnly = true, checked = false, answered = false), e.saveAnyway(" server-key ", " http://nas.local:9000 "))
+        assertEquals("server-key", secrets.get(ProviderId.SELFHOSTED))
+        assertEquals("http://nas.local:9000", settings.current().baseUrls[ProviderId.SELFHOSTED])
+        assertEquals(0, checker.calls)
+        // Without a password the stored one stays, as with "Check and save".
+        e.saveAnyway("", "https://nas.example.com")
+        assertEquals("server-key", secrets.get(ProviderId.SELFHOSTED))
+        assertEquals("https://nas.example.com", settings.current().baseUrls[ProviderId.SELFHOSTED])
+    }
+
+    @Test fun whatCanNeverWorkIsNotSavedAnyway() = runBlocking {
+        val (e, secrets, _) = parts(KeyValidation.Network("refused"))
+        assertEquals(KeyUi.BadCharacters, e.saveAnyway("\u017c", "http://nas.local"))
+        for (url in listOf("http://example.com", "ftp://nas.local", "")) assertTrue(url, e.saveAnyway("pw", url) is KeyUi.InvalidUrl)
+        assertNull(secrets.get(ProviderId.SELFHOSTED))
+        assertNull(settings.current().baseUrls[ProviderId.SELFHOSTED])
     }
 
     @Test fun recheckReportsValidWithoutWriting() = runBlocking {

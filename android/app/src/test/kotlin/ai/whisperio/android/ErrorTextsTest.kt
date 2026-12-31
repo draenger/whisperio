@@ -11,6 +11,7 @@ import ai.whisperio.android.ui.common.keyUiText
 import ai.whisperio.android.ui.history.historyErrorText
 import ai.whisperio.core.BaseUrlError
 import ai.whisperio.core.ProviderId
+import ai.whisperio.core.displayName
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -20,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +79,8 @@ class ErrorTextsTest {
             KeyUi.Valid() to R.string.key_valid,
             KeyUi.Valid(serverOnly = true) to R.string.server_valid,
             KeyUi.Valid(serverOnly = true, checked = false) to R.string.server_unchecked,
+            KeyUi.Valid(serverOnly = true, checked = false, answered = false) to R.string.server_saved_offline,
+            KeyUi.Network("Failed to connect to /10.0.0.2") to R.string.key_network,
             KeyUi.Unexpected(429) to R.string.error_too_many_requests,
             KeyUi.Unexpected(408) to R.string.error_server_down,
             KeyUi.Unexpected(500) to R.string.error_server_down,
@@ -90,7 +95,7 @@ class ErrorTextsTest {
         var ui by mutableStateOf<KeyUi>(KeyUi.BadCharacters)
         rule.setContent {
             MaterialTheme {
-                KeyEntry(ProviderId.OPENAI, "\u017c", "", ui, onKeyChange = {}, onBaseUrlChange = {}, onSubmit = {})
+                KeyEntry(ProviderId.OPENAI, "\u017c", "", ui, onKeyChange = {}, onBaseUrlChange = {}, onSubmit = {}, onSaveAnyway = {})
             }
         }
         val red = SemanticsMatcher.keyIsDefined(SemanticsProperties.Error)
@@ -98,5 +103,30 @@ class ErrorTextsTest {
         ui = KeyUi.Valid(serverOnly = true, checked = false)
         rule.waitForIdle()
         assertEquals(0, rule.onAllNodes(red).fetchSemanticsNodes().size)
+    }
+
+    @Test fun onlyAnOwnServerThatDoesNotAnswerCanBeSavedAnyway() {
+        var provider by mutableStateOf(ProviderId.SELFHOSTED)
+        var ui by mutableStateOf<KeyUi>(KeyUi.Network("refused"))
+        var saved = 0
+        rule.setContent {
+            MaterialTheme {
+                KeyEntry(provider, "pw", "http://nas.local", ui, onKeyChange = {}, onBaseUrlChange = {}, onSubmit = {}, onSaveAnyway = { saved++ })
+            }
+        }
+        val button = rule.onNodeWithText(app.getString(R.string.server_save_anyway))
+        rule.onNodeWithText(app.getString(R.string.server_offline)).assertExists()
+        button.performClick()
+        assertEquals(1, saved)
+        for (other in listOf(KeyUi.Invalid, KeyUi.Validating, KeyUi.InvalidUrl("x"), KeyUi.Valid(serverOnly = true))) {
+            ui = other
+            rule.waitForIdle()
+            button.assertDoesNotExist()
+        }
+        ui = KeyUi.Network("refused")
+        provider = ProviderId.OPENAI
+        rule.waitForIdle()
+        button.assertDoesNotExist()
+        rule.onNodeWithText(app.getString(R.string.key_network)).assertExists()
     }
 }

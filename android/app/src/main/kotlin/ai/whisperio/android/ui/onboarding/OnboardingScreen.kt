@@ -85,6 +85,7 @@ interface OnboardingActions {
     fun onKeyChange(value: String) {}
     fun onBaseUrlChange(value: String) {}
     fun onSubmitKey() {}
+    fun onSaveAnyway() {}
     fun onLanguage(code: String) {}
     fun onGrantMic() {}
     fun onOpenKeyboardSettings() {}
@@ -167,6 +168,7 @@ fun OnboardingScreen(state: OnboardingState, actions: OnboardingActions, modifie
                         onKeyChange = actions::onKeyChange,
                         onBaseUrlChange = actions::onBaseUrlChange,
                         onSubmit = actions::onSubmitKey,
+                        onSaveAnyway = actions::onSaveAnyway,
                     )
                 }
                 OnboardingStep.LANGUAGE -> {

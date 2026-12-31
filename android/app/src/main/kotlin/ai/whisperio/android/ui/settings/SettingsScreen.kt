@@ -116,6 +116,7 @@ interface SettingsActions {
     fun onKeyDialogKey(value: String) {}
     fun onKeyDialogUrl(value: String) {}
     fun onKeyDialogSubmit() {}
+    fun onKeyDialogSaveAnyway() {}
     fun onKeyDialogDismiss() {}
     fun onFallback(value: Boolean) {}
     fun onLanguage(code: String) {}
@@ -370,6 +371,7 @@ fun SettingsScreen(
                     onKeyChange = actions::onKeyDialogKey,
                     onBaseUrlChange = actions::onKeyDialogUrl,
                     onSubmit = actions::onKeyDialogSubmit,
+                    onSaveAnyway = actions::onKeyDialogSaveAnyway,
                 )
             },
             confirmButton = {

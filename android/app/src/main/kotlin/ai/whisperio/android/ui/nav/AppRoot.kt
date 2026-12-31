@@ -228,10 +228,12 @@ private fun OnboardingRoute(g: AppGraph, current: AppSettings, tryIt: TryItSessi
         }
         override fun onKeyChange(value: String) { keyInput = value; keyUi = KeyUi.Idle }
         override fun onBaseUrlChange(value: String) { baseUrl = value; keyUi = KeyUi.Idle }
-        override fun onSubmitKey() {
+        override fun onSubmitKey() = submit { enrollment.validateAndSave(provider, keyInput, baseUrl) }
+        override fun onSaveAnyway() = submit { enrollment.saveAnyway(keyInput, baseUrl) }
+        private fun submit(save: suspend () -> KeyUi) {
             scope.launch {
                 keyUi = KeyUi.Validating
-                keyUi = enrollment.validateAndSave(provider, keyInput, baseUrl)
+                keyUi = save()
                 if (keyUi is KeyUi.Valid) {
                     // The provider the user just set up goes first.
                     val order = g.settings.current().order
@@ -714,11 +716,13 @@ private fun SettingsRoute(g: AppGraph, nav: NavHostController, settingsScroll: S
         }
         override fun onKeyDialogKey(value: String) { dialog = dialog?.copy(key = value, ui = KeyUi.Idle) }
         override fun onKeyDialogUrl(value: String) { dialog = dialog?.copy(baseUrl = value, ui = KeyUi.Idle) }
-        override fun onKeyDialogSubmit() {
+        override fun onKeyDialogSubmit() = submit { enrollment.validateAndSave(it.provider, it.key, it.baseUrl) }
+        override fun onKeyDialogSaveAnyway() = submit { enrollment.saveAnyway(it.key, it.baseUrl) }
+        private fun submit(save: suspend (KeyDialogState) -> KeyUi) {
             val d = dialog ?: return
             scope.launch {
                 dialog = d.copy(ui = KeyUi.Validating)
-                val result = enrollment.validateAndSave(d.provider, d.key, d.baseUrl)
+                val result = save(d)
                 dialog = dialog?.copy(ui = result, key = if (result is KeyUi.Valid) "" else d.key)
                 if (result is KeyUi.Valid) keyChecks = keyChecks - d.provider // a stale check result must not outlive the new key
             }

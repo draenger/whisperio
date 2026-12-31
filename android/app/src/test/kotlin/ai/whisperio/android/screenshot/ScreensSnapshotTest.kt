@@ -344,7 +344,23 @@ open class SettingsSnapshotTest {
         Card(Modifier.padding(24.dp)) {
             KeyEntry(
                 provider = ProviderId.GROQ, key = "gsk_example", baseUrl = "", ui = KeyUi.Invalid,
-                onKeyChange = {}, onBaseUrlChange = {}, onSubmit = {}, modifier = Modifier.padding(24.dp),
+                onKeyChange = {}, onBaseUrlChange = {}, onSubmit = {}, onSaveAnyway = {}, modifier = Modifier.padding(24.dp),
+            )
+        }
+    }
+
+    @Test @Config(qualifiers = PHONE)
+    fun ownServerOffline() = ownServerDialog("settings_own_server_offline", KeyUi.Network("refused"))
+
+    @Test @Config(qualifiers = PHONE)
+    fun ownServerSavedOffline() =
+        ownServerDialog("settings_own_server_saved_offline", KeyUi.Valid(serverOnly = true, checked = false, answered = false))
+
+    private fun ownServerDialog(name: String, ui: KeyUi) = rule.snapshot(name) {
+        Card(Modifier.padding(24.dp)) {
+            KeyEntry(
+                provider = ProviderId.SELFHOSTED, key = if (ui is KeyUi.Valid) "" else "example", baseUrl = "http://nas.local:9000/v1", ui = ui,
+                onKeyChange = {}, onBaseUrlChange = {}, onSubmit = {}, onSaveAnyway = {}, modifier = Modifier.padding(24.dp),
             )
         }
     }

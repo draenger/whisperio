@@ -2,6 +2,8 @@ package ai.whisperio.android.settings
 
 import ai.whisperio.android.di.KeyChecker
 import ai.whisperio.android.security.SecretStore
+import ai.whisperio.core.BaseUrlPolicy
+import ai.whisperio.core.BaseUrlResult
 import ai.whisperio.core.KeyValidation
 import ai.whisperio.core.ProviderId
 import ai.whisperio.core.isSendableKey
@@ -12,9 +14,9 @@ sealed interface KeyUi {
     data object Validating : KeyUi
     /**
      * Saved. [serverOnly] = the user's own server answered; whether it looks at the key at all is not known.
-     * [checked] false = it answered, but could not be checked.
+     * [checked] false = it answered, but could not be checked. [answered] false = the user saved it although it did not.
      */
-    data class Valid(val serverOnly: Boolean = false, val checked: Boolean = true) : KeyUi
+    data class Valid(val serverOnly: Boolean = false, val checked: Boolean = true, val answered: Boolean = true) : KeyUi
     data object Invalid : KeyUi
 
     /** Nothing stored to re-check (never set, or wiped as unreadable): the user must paste the key again. */
@@ -30,7 +32,8 @@ sealed interface KeyUi {
 
 /**
  * "A key is saved only after it validates" (CONTRACT 4.2). The key and URL are written only on [KeyValidation.Valid],
- * or on [KeyValidation.Unverified] from the user's own server, which may have nothing to check with.
+ * or on [KeyValidation.Unverified] from the user's own server, which may have nothing to check with. The user can also
+ * save an own server that does not answer ([saveAnyway]), because it may only be switched off.
  */
 class KeyEnrollment(
     private val checker: KeyChecker,
@@ -45,12 +48,27 @@ class KeyEnrollment(
         if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
         return when (val v = checker.validate(id, key, url)) {
             KeyValidation.Valid, KeyValidation.Unverified -> {
-                if (key != null) secrets.put(id, key)
-                if (id == ProviderId.OPENAI || id == ProviderId.SELFHOSTED) settings.setBaseUrl(id, url)
+                save(id, key, url)
                 v.toKeyUi(serverOnly = id == ProviderId.SELFHOSTED)
             }
             else -> v.toKeyUi()
         }
+    }
+
+    /** Saves the user's own server without asking it. What can never work is still refused. */
+    suspend fun saveAnyway(rawKey: String, rawBaseUrl: String): KeyUi {
+        val key = rawKey.trim().ifEmpty { null }
+        val url = rawBaseUrl.trim()
+        if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
+        (BaseUrlPolicy.validate(url, assumeHttpForBareHost = true) as? BaseUrlResult.Rejected)
+            ?.let { return KeyUi.InvalidUrl(it.error.description) }
+        save(ProviderId.SELFHOSTED, key, url)
+        return KeyUi.Valid(serverOnly = true, checked = false, answered = false)
+    }
+
+    private suspend fun save(id: ProviderId, key: String?, url: String?) {
+        if (key != null) secrets.put(id, key)
+        if (id == ProviderId.OPENAI || id == ProviderId.SELFHOSTED) settings.setBaseUrl(id, url)
     }
 
     /**
