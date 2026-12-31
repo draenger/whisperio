@@ -6,6 +6,8 @@ import ai.whisperio.android.history.Recording
 import ai.whisperio.android.history.RecordingStatus
 import ai.whisperio.android.history.RecordingSource
 import ai.whisperio.android.settings.CustomCategory
+import ai.whisperio.android.dictation.DictationError
+import ai.whisperio.android.ui.common.errorText
 import ai.whisperio.android.ui.common.providerFailureText
 import ai.whisperio.android.ui.common.CategoryUi
 import ai.whisperio.android.ui.common.SectionTitle
@@ -678,8 +680,14 @@ fun HistoryDetailScreen(
                     when (rec.status) {
                         RecordingStatus.FAILED -> rec.error?.takeIf { it.isNotBlank() }?.let {
                             if (it == EncryptingHistoryStore.UNREADABLE) stringResource(R.string.history_unreadable)
+                            // Failures without a provider message are stored as the enum name.
+                            else if (DictationError.entries.any { e -> e.name == it }) errorText(DictationError.valueOf(it), null)
                             // The provider's own words stay below: they help when asking for support.
-                            else listOfNotNull(providerFailureText(it), it).joinToString("\n")
+                            else listOfNotNull(
+                                providerFailureText(it, justNow = false),
+                                stringResource(R.string.error_audio_lost).takeIf { rec.audioPath == null },
+                                it,
+                            ).joinToString("\n")
                         } ?: stringResource(R.string.history_failed)
                         RecordingStatus.TRANSCRIBING -> stringResource(R.string.history_transcribing)
                         else -> stringResource(R.string.history_recording)

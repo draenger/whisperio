@@ -77,16 +77,16 @@ class ProviderErrorRedactionTest {
 
     // ---- extractDetail / userMessage
 
-    @Test fun nonStringJsonMessageFallsBackToRawBody() {
-        assertEquals("""HTTP 400: {"error":{"message":42}}""", msg(400, """{"error":{"message":42}}"""))
+    @Test fun nonStringJsonMessageShowsOnlyTheStatus() {
+        assertEquals("HTTP 400", msg(400, """{"error":{"message":42}}"""))
     }
 
-    @Test fun jsonArrayBodyIsShownRaw() {
-        assertEquals("""HTTP 422: ["bad","worse"]""", msg(422, """["bad","worse"]"""))
+    @Test fun jsonArrayBodyShowsOnlyTheStatus() {
+        assertEquals("HTTP 422", msg(422, """["bad","worse"]"""))
     }
 
-    @Test fun emptyJsonMessageFallsBackToRawBody() {
-        assertEquals("""HTTP 400: {"error":""}""", msg(400, """{"error":""}"""))
+    @Test fun emptyJsonMessageShowsOnlyTheStatus() {
+        assertEquals("HTTP 400", msg(400, """{"error":""}"""))
     }
 
     @Test fun errorObjectBeatsTopLevelMessage() {

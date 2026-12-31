@@ -88,12 +88,24 @@ internal suspend fun OkHttpClient.executeText(
     try {
         newCall(request).await().use { response ->
             val body = withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
-            if (!response.isSuccessful) throw ProviderError.http(provider, response.code, body, step)
+            if (!response.isSuccessful) {
+                throw ProviderError.http(provider, response.code, request.withoutKey(body), step, response.retryAfterSeconds())
+            }
             body
         }
     } catch (e: IOException) {
         throw ProviderError.Network(provider, ProviderError.redactSecrets(e.message ?: e.javaClass.simpleName))
     }
+
+/** Masks the key this request was sent with; the generic patterns miss a short self-hosted password. */
+private fun Request.withoutKey(body: String): String =
+    listOfNotNull(header("Authorization"), header("xi-api-key"))
+        .map { it.substringAfter(' ') }
+        .filter { it.length >= 4 }
+        .fold(body) { text, key -> text.replace(key, "***") }
+
+/** `Retry-After` in seconds; the date form is rare here and ignored, like anything longer than an hour. */
+private fun Response.retryAfterSeconds(): Int? = header("Retry-After")?.trim()?.toIntOrNull()?.takeIf { it in 1..3600 }
 
 internal fun parseObject(provider: ProviderId, body: String): JsonObject =
     try {

@@ -66,15 +66,21 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
         fun userMessage(status: Int, body: ByteArray, limit: Int = DEFAULT_LIMIT): String =
             userMessage(status, body.toString(Charsets.UTF_8), limit)
 
-        /** Builds an [Http] error from a raw response body. */
-        fun http(provider: ProviderId, status: Int, body: String, step: String? = null): Http =
-            Http(provider, status, userMessage(status, body), step)
+        /**
+         * Builds an [Http] error from a raw response body. [retryAfterSeconds] goes into the text, because the text
+         * is all that reaches the UI ([ProviderFailure.retryAfterSeconds] reads it back).
+         */
+        fun http(provider: ProviderId, status: Int, body: String, step: String? = null, retryAfterSeconds: Int? = null): Http =
+            Http(provider, status, userMessage(status, body) + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
 
         internal fun extractDetail(body: String): String {
             val trimmed = body.take(8192).trim()
             if (trimmed.isEmpty()) return ""
-            val msg = try { jsonMessage(Json.parseToJsonElement(trimmed)) } catch (_: Exception) { null }
+            val json = try { Json.parseToJsonElement(trimmed) } catch (_: Exception) { null }
+            val msg = json?.let(::jsonMessage)
             if (!msg.isNullOrEmpty()) return clean(msg)
+            // JSON without a known message field: the status says enough, never show the raw payload.
+            if (json is JsonObject || trimmed.startsWith("{") || trimmed.startsWith("[")) return ""
             return clean(trimmed)
         }
 
@@ -83,7 +89,9 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
             val err = dict["error"]
             if (err is JsonObject) (err["message"] as? JsonPrimitive)?.takeIf { it.isString }?.let { return it.content }
             if (err is JsonPrimitive && err.isString) return err.content
-            for (key in listOf("message", "detail")) {
+            // ElevenLabs nests its text in "detail", Deepgram calls it "err_msg".
+            ((dict["detail"] as? JsonObject)?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.let { return it.content }
+            for (key in listOf("message", "detail", "err_msg")) {
                 (dict[key] as? JsonPrimitive)?.takeIf { it.isString }?.let { return it.content }
             }
             return null

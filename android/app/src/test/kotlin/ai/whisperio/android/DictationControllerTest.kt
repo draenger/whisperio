@@ -294,6 +294,18 @@ class DictationControllerTest {
         assertNull(results.single().recordingId)
     }
 
+    @Test fun providerFailureSaysWhenTheRecordingIsLost() = runTest {
+        transcriber.failure = IllegalStateException("HTTP 500")
+        val c = controller()
+        for (keep in listOf(true, false)) {
+            settings.settings = settings.settings.copy(keepAudio = keep)
+            c.start(StartOptions(RecordingSource.APP))
+            runCurrent(); advance(500)
+            c.stopAndTranscribe(); advance(200)
+            assertEquals(!keep, (c.state.value as DictationState.Error).audioLost)
+        }
+    }
+
     @Test fun keepAudioOffDeletesClipAfterSuccess() = runTest {
         settings.settings = settings.settings.copy(keepAudio = false)
         val c = controller()

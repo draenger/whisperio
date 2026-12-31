@@ -63,7 +63,13 @@ sealed interface DictationState {
     data class Done(val text: String, val recordingId: String?, val source: RecordingSource) : DictationState
 
     /** [detail] is the provider message (already redacted by :core) for [DictationError.PROVIDER]. */
-    data class Error(val error: DictationError, val detail: String? = null, val recordingId: String? = null) : DictationState
+    data class Error(
+        val error: DictationError,
+        val detail: String? = null,
+        val recordingId: String? = null,
+        /** The provider failed and the clip was not kept ("Keep audio" off or a private field): there is nothing to retry. */
+        val audioLost: Boolean = false,
+    ) : DictationState
 }
 
 data class StartOptions(
@@ -516,7 +522,8 @@ class DictationController(
                 )
             }
         }
-        _state.value = DictationState.Error(error, detail, if (persist) row.id else null)
+        val lost = keptPath == null && (error == DictationError.PROVIDER || error == DictationError.TOO_LARGE)
+        _state.value = DictationState.Error(error, detail, if (persist) row.id else null, audioLost = lost)
     }
 
     /** The path to store for a finished clip: [retained] when it is a retry, else the clip itself (sealed if ON), or null (not kept). */

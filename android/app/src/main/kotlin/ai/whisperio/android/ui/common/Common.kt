@@ -75,14 +75,31 @@ fun errorText(error: DictationError, detail: String?): String = when (error) {
         ?: stringResource(R.string.error_provider)
 }
 
-/** What to do about a provider's message, in the user's language; null when the message itself says it best. */
+/**
+ * What to do about a provider's message, in the user's language; null when the message itself says it best.
+ * [justNow] = false for history, where "try again in 20 s" would no longer be true.
+ */
 @Composable
-fun providerFailureText(message: String): String? = when (ProviderFailure.of(message)) {
+fun providerFailureText(message: String, justNow: Boolean = true): String? = when (ProviderFailure.of(message)) {
     ProviderFailure.KEY_REJECTED -> stringResource(R.string.error_key_rejected)
     ProviderFailure.NO_CREDIT -> stringResource(R.string.error_no_credit)
-    ProviderFailure.TOO_MANY_REQUESTS -> stringResource(R.string.error_too_many_requests)
+    ProviderFailure.NO_ACCESS -> stringResource(R.string.error_no_access)
+    ProviderFailure.NOT_FOUND -> stringResource(R.string.error_not_found)
+    ProviderFailure.TOO_LARGE -> stringResource(R.string.error_too_large)
+    ProviderFailure.TOO_MANY_REQUESTS -> {
+        val wait = ProviderFailure.retryAfterSeconds(message)
+        when {
+            wait == null || !justNow -> stringResource(R.string.error_too_many_requests)
+            wait <= 90 -> stringResource(R.string.error_too_many_requests_seconds, wait)
+            else -> stringResource(R.string.error_too_many_requests_minutes, (wait + 59) / 60)
+        }
+    }
+    ProviderFailure.REJECTED -> stringResource(R.string.error_rejected)
     ProviderFailure.SERVER_DOWN -> stringResource(R.string.error_server_down)
+    ProviderFailure.BAD_ANSWER -> stringResource(R.string.error_bad_answer)
     ProviderFailure.UNREACHABLE -> stringResource(R.string.error_unreachable)
+    ProviderFailure.OWN_SERVER_FAILED -> stringResource(R.string.error_own_server_failed)
+    ProviderFailure.OWN_SERVER_UNREACHABLE -> stringResource(R.string.error_own_server_unreachable)
     null -> null
 }
 
@@ -95,7 +112,10 @@ fun dictationStatusText(state: DictationState): String = when (state) {
         else stringResource(R.string.status_recording, formatElapsed(state.elapsedMs))
     is DictationState.Transcribing -> stringResource(R.string.status_transcribing)
     is DictationState.Done -> stringResource(R.string.status_done)
-    is DictationState.Error -> errorText(state.error, state.detail)
+    is DictationState.Error -> {
+        val text = errorText(state.error, state.detail)
+        if (state.audioLost) text + " " + stringResource(R.string.error_audio_lost) else text
+    }
 }
 
 /** Polite live region so TalkBack announces recording / transcribing / error changes (CONTRACT 5). */

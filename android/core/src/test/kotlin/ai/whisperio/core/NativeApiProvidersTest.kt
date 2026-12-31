@@ -69,6 +69,17 @@ class NativeApiProvidersTest {
         assertTrue(ElevenLabsProvider.cleanKeyterms("x".repeat(50)).size == 1)
     }
 
+    @Test fun failedResponseHidesTheSentKeyAndRawJsonAndKeepsRetryAfter() {
+        server.enqueue(
+            okhttp3.mockwebserver.MockResponse().setResponseCode(429).setHeader("Retry-After", "20")
+                .setBody("""{"detail":{"status":"busy","message":"key hunter2 is busy"}}"""),
+        )
+        val e = assertFailsWith<ProviderError.Http> {
+            runBlocking { ElevenLabsProvider("hunter2", "", server.base("/v1"), client).transcribe(req()) }
+        }
+        assertEquals("ElevenLabs error: HTTP 429: key *** is busy (retry after 20 s)", e.message)
+    }
+
     @Test fun elevenLabsNon2xx() {
         server.enqueueJson("""{"detail":"invalid api key"}""", 401)
         val e = assertFailsWith<ProviderError.Http> {
