@@ -7,9 +7,10 @@ transcribed (cloud or fully local) and auto-pasted into whatever app has focus. 
 
 - **Desktop app** (the main product) — Electron, Windows / macOS / Linux, lives in `desktop/`.
 - **Mobile app** — native Swift iPhone + iPad + Apple Watch app with a keyboard extension and
-  widget, distributed via TestFlight, lives in `mobile/`. A native **macOS** app (`WhisperioMac`)
+  widget, not in the App Store yet, lives in `mobile/`. A native **macOS** app (`WhisperioMac`)
   is a universal target sharing the same code + CloudKit container
   (`mobile/WhisperioApp/MacApp/WhisperioMacApp.swift:13`).
+- **Android app** — Kotlin / Compose with its own dictation keyboard, lives in `android/`.
 - **Website** — static GitHub Pages site in `docs/` (`docs/index.html:1`, `docs/privacy.html:1`,
   CNAME → whisperio.danielkasprzyk.com in `docs/CNAME:1`).
 
@@ -20,7 +21,7 @@ License is PolyForm Noncommercial 1.0.0 (`LICENSE.md`); name/logo are trademarke
 
 | Layer | Tech | Where |
 |---|---|---|
-| Desktop runtime | Electron 41 + React 19 + TypeScript | `desktop/package.json:28` |
+| Desktop runtime | Electron 42 + React 19 + TypeScript | `desktop/package.json:28` |
 | Desktop build | electron-vite (3 entries: main, preload, renderer) | `desktop/electron.vite.config.ts:10` |
 | Desktop packaging | electron-builder (NSIS / dmg+zip / AppImage+deb) | `.devops/electron-builder.yml:1` |
 | Desktop tests | Vitest + v8 coverage gate | `desktop/vitest.config.ts:31` |
@@ -38,7 +39,10 @@ src/
   main/                     Electron main process
     index.ts                app bootstrap, ALL ipcMain handlers, permission hardening
     dictation/              hotkey state machine, overlay windows, auto-paste
-    transcribe.ts           provider chain (OpenAI / ElevenLabs / self-hosted) + LLM post-processing
+    transcribe.ts           provider chain with fallback + LLM post-processing
+    llm/                    one file per provider, redirect guard, prompts
+    secure/                 API keys in the system's secure storage
+    ipcValidation.ts        who may call the main process, and with what
     settingsManager.ts      settings persistence (JSON in userData)
     recordingStore.ts       audio files + recordings index
     modelManager.ts         GGML Whisper model download/management
@@ -136,10 +140,10 @@ Mobile uses the same OpenAI/ElevenLabs HTTP contracts
   (`desktop/src/main/dictation/hotkeyManager.ts:36`).
 - **Audio leaves the device only to the provider the user configured** — recording is local;
   STT fires only on explicit stop, and a self-hosted base URL keeps everything offline.
-- **Renderer is sandboxed and fail-closed** — mic permission is granted only to Whisperio's own
-  bundled pages (`desktop/src/main/index.ts:85`), device permissions are denied
-  (`desktop/src/main/index.ts:102`), external navigation and `window.open` are blocked
-  (`desktop/src/main/index.ts:107`).
+- **Renderer is sandboxed and fail-closed** — microphone access and every IPC channel are limited to
+  pages inside Whisperio's own renderer folder (`isTrustedAppUrl` and `guard` in
+  `desktop/src/main/ipcValidation.ts`); device permissions, external navigation and `window.open` are
+  blocked (`desktop/src/main/index.ts`). Pages load nothing from the internet, fonts included.
 - **History is local-only** — recordings + transcripts live in the app's userData dir
   (`desktop/src/main/recordingStore.ts:22`); no server-side storage, no telemetry.
 - **Transcripts never reach production logs** — content logging is gated to dev builds
@@ -149,13 +153,12 @@ Mobile uses the same OpenAI/ElevenLabs HTTP contracts
 - **Auto-update is fail-soft** — updater errors never block dictation
   (`desktop/src/main/autoUpdater.ts:69`).
 
-⚠️ **Divergence from older docs:** the legacy `ARCHITECTURE.md` claimed API keys live in the OS
-secure store (Keychain / Credential Manager / libsecret). In the current desktop code they are
-stored in plain `settings.json` under Electron's `userData`
-(`desktop/src/main/settingsManager.ts:64`, written at `desktop/src/main/settingsManager.ts:96`) —
-no `safeStorage`/keytar usage exists in `desktop/src/`. On iOS keys sit in `UserDefaults`
-(`mobile/WhisperioApp/Sources/WhisperioApp/Engine/SettingsStore.swift:8`). Treat "keys in secure
-store" as an aspiration, not current behavior.
+- **API keys live in the system's secure storage** — on desktop through Electron `safeStorage`
+  (`desktop/src/main/secure/keyStore.ts`; policy in `desktop/src/main/secure/keyAccessor.ts`). A newly
+  entered key is never written in plain text: without secure storage (Linux with no keyring) it is kept
+  in memory until the app quits. Plain-text keys from old versions are moved at startup and stay in
+  `settings.json` only until secure storage is available. iOS and macOS use the Keychain
+  (`mobile/WhisperioKit/Sources/WhisperioKit/SettingsSecrets.swift`).
 
 ## Where things live
 

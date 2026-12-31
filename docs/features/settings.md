@@ -27,8 +27,8 @@ accent color.
    (`desktop/src/main/settingsManager.ts:64`); `loadSettings()` merges defaults
    (`desktop/src/main/settingsManager.ts:68`), `saveSettings()` writes atomically via
    temp-file + rename (`desktop/src/main/settingsManager.ts:96`).
-   ⚠️ API keys are stored **in this plain-text file**, not the OS secure store — see the
-   divergence note in [architecture.md](../architecture.md#key-invariants).
+   Provider API keys are not kept here but in the system's secure storage, see
+   [architecture.md](../architecture.md#key-invariants).
 3. IPC: `settings:load` / `settings:save` (`desktop/src/main/index.ts:156`); saving hotkey
    fields triggers `reRegisterHotkeys()` (`desktop/src/main/index.ts:165`), and
    `launchAtStartup` updates the OS login item (`desktop/src/main/index.ts:159`, packaged
@@ -53,8 +53,8 @@ accent color.
 
 ## Data touched
 
-- `userData/settings.json` — the whole `AppSettings` object, **including API keys in plain
-  text** (`desktop/src/main/settingsManager.ts:96`).
+- `userData/settings.json` — the `AppSettings` object, without provider API keys.
+- `userData/provider-keys.enc.json` — provider API keys, encrypted by the system's secure storage.
 - OS login items (autostart) (`desktop/src/main/index.ts:149`).
 
 ## Edge cases

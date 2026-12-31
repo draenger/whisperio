@@ -6,15 +6,19 @@ Thanks for your interest in contributing! Here's how to get started.
 
 ```bash
 git clone https://github.com/draenger/whisperio.git
-cd whisperio
-npm install
+cd whisperio/desktop
+npm ci
 npm run dev
 ```
 
 ## Running tests
 
+From `desktop/`:
+
 ```bash
-npm test
+npm run typecheck
+npm run test:coverage
+npm run test:e2e   # on Linux without a display: xvfb-run -a npm run test:e2e
 ```
 
 All tests must pass before submitting a PR.
@@ -24,14 +28,15 @@ All tests must pass before submitting a PR.
 - No semicolons
 - Inline styles with a `styles` object pattern (no CSS files)
 - IPC channels use `namespace:action` format (e.g. `settings:load`)
+- Every new `ipcMain` handler goes through `guard` / `guardOn` (a test checks this)
 - `src/preload/index.ts` and `src/preload/index.d.ts` must stay in sync
 
 ## Submitting changes
 
 1. Fork the repo and create a branch from `main`
 2. Make your changes
-3. Run `npm test` and `npm run typecheck`
-4. Open a pull request against `main`
+3. Run the checks above
+4. Open a pull request against `main`. CI does not run by itself on pull requests from forks; the maintainer reviews them first and runs the checks
 
 Keep PRs focused — one feature or fix per PR. Include a clear description of what changed and why.
 
@@ -50,17 +55,20 @@ desktop/          Electron app (Windows/macOS/Linux)
   src/
     main/           Electron main process
       dictation/      Hotkey state machine, overlay, auto-paste
-      transcribe.ts   OpenAI & ElevenLabs STT
+      transcribe.ts   Provider chain and fallback
+      llm/            One file per provider
+      secure/         API keys in the system's secure storage
       modelManager.ts Local model downloads
       settingsManager.ts Settings persistence
     renderer/       React UI
     preload/        IPC bridge (index.ts + index.d.ts)
   tests/          Vitest unit tests
 mobile/           iOS + Apple Watch app (Swift) + WhisperioKit
+android/          Android app (Kotlin)
 docs/             Project website (GitHub Pages)
 ```
 
-Desktop commands run from `desktop/` (`cd desktop && npm install`).
+Desktop commands run from `desktop/`.
 
 ## License
 

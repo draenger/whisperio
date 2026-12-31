@@ -12,6 +12,17 @@ npm run test:coverage  # + v8 coverage thresholds — the release gate (desktop/
 npm run typecheck      # tsc for main+preload (node) and renderer (web)
 ```
 
+Android (from `android/`; the core tests need JDK 21 only, the rest also the Android SDK):
+
+```bash
+cd android
+./gradlew --configure-on-demand :core:test
+./gradlew :app:testDebugUnitTest :app:verifyRoborazziDebug :app:lintDebug :app:assembleDebug
+```
+
+The reference screenshots of `verifyRoborazziDebug` were recorded on Windows. On Linux the comparison
+fails although the pictures look the same, because letter edges are smoothed slightly differently.
+
 Mobile domain core (swift-testing, from `mobile/WhisperioKit/`):
 
 ```bash
@@ -46,17 +57,19 @@ mechanism and false-positive guards (TS generics vs. JSX, `import type`, trailin
 ## Test workflows (e2e / integration)
 
 - **CI gate** — every release push runs typecheck + `test:coverage` on Ubuntu first; platform
-  installers build only if it passes (`.github/workflows/build.yml:21`,
-  `.github/workflows/build.yml:45`).
+  installers build only if it passes (`.github/workflows/build.yml`). Every branch push and every
+  change to `main` runs the desktop checks plus the Android core tests (`.github/workflows/pr-ci.yml`).
 - **Launch smoke test** — the CI Linux leg boots the packaged AppImage headlessly under xvfb
-  and asserts it starts (`.github/workflows/build.yml:118`). This is the only automated
-  end-to-end runtime check; hotkey → paste flows are verified manually per platform.
+  and asserts it starts (`.github/workflows/build.yml`).
+- **Click tests** — `npm run test:e2e` drives the real Electron app with Playwright
+  (`desktop/e2e/`): settings, history cleanup, the security rules of the windows, and dictation from
+  a fake microphone through transcription to the result. Real pasting is verified by hand.
 - **Pre-PR** — the repo-local `/pr` command chains typecheck, tests, build, secret scan
   (`.claude/commands/pr.md:1`).
 
 ## Coverage expectations
 
-Enforced by `desktop/vitest.config.ts:31`: statements 90 / branches 82 / functions 90 /
+Enforced by `desktop/vitest.config.ts:31`: statements 89 / branches 82 / functions 89 /
 lines 90. Coverage measures `src/**/*.{ts,tsx}` but deliberately excludes runtime-only wiring
 that can't be unit-tested without a live Electron/DOM (window+tray+IPC bootstrap, preload,
 overlay/autoPaste, React components) — `desktop/vitest.config.ts:16`. Don't "fix" a coverage
@@ -78,9 +91,8 @@ drop by adding exclusions; add tests.
 
 ## Known gaps
 
-- No automated e2e for the dictation loop (hotkey → record → transcribe → paste) — the
-  session-id/timeout logic is unit-tested, but real keystroke injection and overlay behavior
-  are manual + the CI smoke test.
+- The dictation e2e test stops before the paste: the global hotkey and the simulated keystroke into
+  another app are checked by hand.
 - Renderer React components (`SettingsForm.tsx`, `RecordingsPanel.tsx`,
   `DictationOverlay.tsx`) have no component tests (excluded from coverage —
   `desktop/vitest.config.ts:16`), though testing-library deps are installed

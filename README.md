@@ -1,208 +1,142 @@
 <p align="center">
-  <img src="desktop/icons/whisperio.png" alt="Whisperio" width="128" />
+  <img src="desktop/icons/whisperio.png" alt="Whisperio" width="96" />
 </p>
 
 <h1 align="center">Whisperio</h1>
 
 <p align="center">
-  Global dictation for Windows, macOS, Linux — and iPhone/Apple Watch. Press a hotkey, speak, and your words are transcribed and pasted into any app.
+  Press a hotkey, speak, and the text appears in the app you are using.<br>
+  Dictation for Windows, macOS and Linux, with your own AI key or a model on your own computer.
 </p>
 
 <p align="center">
   <a href="https://github.com/draenger/whisperio/releases/latest">Download</a> &middot;
   <a href="https://whisperio.danielkasprzyk.com">Website</a> &middot;
-  <a href="https://github.com/sponsors/draenger">Sponsor</a>
+  <a href="README.pl.md">Polski</a>
 </p>
 
 <p align="center">
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue" alt="License: PolyForm Noncommercial 1.0.0" /></a>
+  <img src="docs/assets/screenshots/overlay.png" alt="The small recording bar: microphone name, sound level, time and an on-device label" width="420" />
 </p>
 
----
+![Settings: the ordered list of speech providers, with the local model first](docs/assets/screenshots/providers.png)
 
-## Repository structure
+![Recording history with search](docs/assets/screenshots/recordings.png)
 
-This is a monorepo with two apps and a website:
+<sub>Screenshots of the running desktop app (1.6.1, Linux) with sample data.</sub>
 
-```
-whisperio/
-├── desktop/     Electron app for Windows, macOS, Linux (the main app)
-├── mobile/      iOS + Apple Watch app (Swift) and the WhisperioKit package
-├── docs/        Project website (GitHub Pages → whisperio.danielkasprzyk.com)
-├── tests/       (desktop unit tests live in desktop/tests)
-├── LICENSE.md   PolyForm Noncommercial 1.0.0
-└── TRADEMARKS.md  Name & logo policy
-```
+## What it does
 
-## How it works
+- **Dictates into any app.** One global hotkey starts and stops recording; the text is pasted where your cursor is. A second hotkey can also press Enter.
+- **Lets you choose who hears you.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate, or any OpenAI-compatible server of your own. Put them in order: if one fails, the next one is tried.
+- **Works offline** with a local model. On Windows the app downloads and runs whisper.cpp for you; on macOS and Linux you point it at a server you started.
+- **Tidies text when you ask.** An AI model can clean up a transcript, or rewrite selected text by voice. If that fails, you still get the raw transcript.
+- **Keeps history on your computer**, with search, replay and an option to encrypt it.
+- **Has no account and no telemetry.** Audio goes only to the provider you picked.
 
-1. Press a global hotkey (works from any application)
-2. Speak into your microphone — a minimal overlay shows recording status
-3. Press the hotkey again to stop
-4. Your speech is transcribed and instantly pasted into the focused app
+The repository also holds two mobile apps: [`mobile/`](mobile/) (iPhone, iPad, Apple Watch and a native Mac app, in Swift) and [`android/`](android/) (Kotlin, with its own dictation keyboard). They are not in the stores yet; you can build them from source.
 
-No browser tabs, no copy-paste — just talk and it types.
+## Install
 
-## Features
+Download from [Releases](https://github.com/draenger/whisperio/releases/latest), then open Settings from the tray icon and add a key or a local model.
 
-- **Global hotkey** — works system-wide, even when Whisperio is in the background
-- **Auto-paste** — transcription is placed directly into the focused text field
-- **Dictate & Send** — optional mode that presses Enter after pasting (great for chat apps)
-- **Multi-monitor overlay** — recording indicator appears on every connected display
-- **Output recording** — capture and transcribe system audio (e.g. meetings)
-- **STT providers** — OpenAI (gpt-4o-transcribe) or ElevenLabs (Scribe v2), with automatic fallback
-- **Self-hosted models** — point to any OpenAI-compatible server (whisper.cpp, faster-whisper, LocalAI, Ollama) for fully offline, private transcription
-- **AI post-processing** — optional LLM pass to fix technical terms using a custom vocabulary
-- **Recording history** — save, browse, replay, and re-transcribe past recordings
-- **Customizable hotkeys** — game-style key recorder, set any combination you want
-- **System tray** — runs quietly in the background, launch at startup
-- **Dark & light themes**
-- **iPhone & Apple Watch** — dictate on the go, with language and custom-vocabulary settings ([mobile/](mobile/))
-
-## Requirements
-
-- **Windows** 10/11, **macOS** 12+, or **Linux** (X11 — requires `xdotool`)
-- An API key from [OpenAI](https://platform.openai.com/api-keys) and/or [ElevenLabs](https://elevenlabs.io/), **or** a self-hosted OpenAI-compatible STT server
-
-## Install (desktop)
-
-Download the latest build for your platform from [Releases](https://github.com/draenger/whisperio/releases/latest):
-
-| Platform | Format | Notes |
+| System | File | Good to know |
 |---|---|---|
-| Windows | `.exe` installer (NSIS) | SmartScreen may warn — click "More info" → "Run anyway" |
-| macOS | `.dmg` (Intel & Apple Silicon) | **Signed with Developer ID + notarized** — opens normally |
-| Linux | `.AppImage` or `.deb` | Auto-paste needs `xdotool` |
+| Windows 10/11, 64-bit | `Whisperio-Setup-….exe` | Not signed by a public certificate authority, so SmartScreen may warn you |
+| macOS | `.dmg` (`arm64` for Apple Silicon) | Pasting needs the Accessibility permission |
+| Linux, 64-bit | `.AppImage` or `.deb` | Pasting needs `xdotool`; without it the text stays in the clipboard |
 
-On first launch, open Settings from the system tray and enter your API key.
+A release does not always cover all three systems on the same day. Check the files listed on its page.
 
-**macOS:** open the `.dmg` and drag Whisperio to Applications — it's a Developer-ID-signed, notarized build, so it opens without the "unidentified developer" prompt, and updates install in place while keeping your Accessibility permission. (Picking the right `.dmg`: Apple-Silicon Macs use `arm64`, Intel Macs use `x64`.)
+## Run from source
 
-> **Got an older, unsigned build?** Versions before signing was set up may need a right-click → Open once, or `xattr -cr /Applications/Whisperio.app` in Terminal. Newer signed builds don't.
-
-> **Linux note:** Auto-paste requires `xdotool`. Install it with `sudo apt install xdotool` (Debian/Ubuntu) or your distro's package manager.
-
-## Install (iPhone & Apple Watch)
-
-The mobile app ships through **TestFlight**. Join the beta, or build it yourself from [`mobile/`](mobile/) in Xcode (see [mobile/README](mobile/) for signing notes). The same transcription engines, language, and custom-vocabulary settings as the desktop app.
-
-## Build from source
-
-Everything is open — you can clone the repo and run or build your own copy for any **noncommercial** use (see [License](#license)).
-
-### Run without installing
-
-The launcher scripts bootstrap everything into the project folder: if Node.js is missing they download a portable copy into `./.node`, run `npm install`, and start the app. Nothing is written outside the folder — delete it and it's gone.
-
-**Windows** (PowerShell):
-
-```powershell
-git clone https://github.com/draenger/whisperio.git
-cd whisperio
-powershell -ExecutionPolicy Bypass -File desktop/start.ps1
-```
-
-**macOS / Linux**:
+You need [Node.js](https://nodejs.org/) 22, the version CI uses.
 
 ```bash
 git clone https://github.com/draenger/whisperio.git
-cd whisperio
-bash desktop/start.sh
+cd whisperio/desktop
+npm ci
+npm run dev
 ```
 
-(No `git`? Download the repo as a ZIP from GitHub, extract it, and run the same script.)
-
-### Development
-
-All desktop commands run from the `desktop/` folder:
+No Node.js? `bash desktop/start.sh` (macOS, Linux) or `powershell -ExecutionPolicy Bypass -File desktop/start.ps1` (Windows) downloads a private copy into the project folder and starts the app.
 
 ```bash
-cd desktop
-npm install            # Install dependencies
-npm run dev            # Run in development mode
-npm test               # Run unit tests (Vitest)
-npm run test:coverage  # Tests + coverage thresholds (the release gate)
-npm run typecheck      # Type-check
-
-# Build installer (pick your platform)
-npm run build:win
-npm run build:mac
-npm run build:linux
+npm run typecheck       # TypeScript, main process and windows
+npm run test:coverage   # unit tests; fails below the coverage thresholds
+npm run test:e2e        # clicks through the real Electron app (on a Linux server: xvfb-run -a npm run test:e2e)
+npm run build:linux     # installer; also build:win and build:mac
 ```
 
-Every release goes through CI (`.github/workflows/build.yml`): a cheap Ubuntu job runs **typecheck + tests with coverage thresholds first**, and the platform installers are only built if that passes — so no release ships without green tests.
+Android logic, without the Android SDK (needs JDK 21): `cd android && ./gradlew --configure-on-demand :core:test`
 
-### Desktop project structure
+## Architecture
 
+```mermaid
+flowchart TB
+  hotkey(["Global hotkey"]) -->|1| hk
+
+  subgraph main["Main process: keys, files, network"]
+    hk["Dictation state machine"]
+    guard["Preload bridge and IPC guard:<br/>only our own pages may call"]
+    chain["Provider chain: next one on failure"]
+    clean["Optional AI cleanup: raw text on failure"]
+    keys[("API keys,<br/>encrypted by the OS")]
+    hist[("History,<br/>optional encryption")]
+  end
+
+  subgraph windows["App windows: sandboxed, no Node.js"]
+    ui["Settings and history"]
+    overlay["Recording bar: microphone"]
+  end
+
+  ui --> guard
+  hk -->|"2 start recording"| overlay
+  overlay -->|"3 audio"| guard
+  guard -->|4| chain
+  guard --> hist
+  keys --> chain
+  chain <-->|5| stt["Cloud provider, whisper.cpp<br/>or your own server"]
+  chain -->|6| clean
+  clean -->|"7 text, back through the bar"| hk
+  hk -->|8| paste["Paste into the active app"]
 ```
-desktop/
-  src/
-    main/                  Electron main process
-      dictation/             Hotkey state machine, overlay windows, auto-paste
-      transcribe.ts          OpenAI & ElevenLabs STT with fallback
-      settingsManager.ts     Settings persistence
-      recordingStore.ts      Audio file storage
-      modelManager.ts        Local Whisper model download/management
-      localServer.ts         Bundled whisper.cpp server (Windows)
-      autoUpdater.ts         Auto-update (fail-soft)
-      errorHandler.ts        Error categorization & notifications
-    renderer/              React UI (settings, overlay, recordings)
-    preload/               IPC bridge between main & renderer
-  tests/                   Vitest unit tests
-.devops/                   CI/CD pipeline configs (electron-builder.yml; the
-                           GitHub Actions workflow stays in .github/workflows/)
-```
 
-### Tech stack
+The windows can only draw and record. Everything that touches keys, files or the network lives in the main process. Details: [docs/architecture.md](docs/architecture.md).
 
-- [Electron](https://www.electronjs.org/) + [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- [electron-vite](https://electron-vite.org/) for build tooling
-- [Vitest](https://vitest.dev/) for testing (logic covered ~95%+)
-- [koffi](https://koffi.dev/) for native Windows API calls (auto-paste via clipboard + keybd_event)
-- macOS auto-paste via `osascript`, Linux via `xdotool`
+## Decisions and trade-offs
 
-## Self-hosted / offline mode
+| Decision | Why | What it costs |
+|---|---|---|
+| Electron | One codebase for three systems, and a browser engine that already records audio | A large download and more memory than a native app |
+| Bring your own key | Your recordings never pass through a server of ours, and you pay the provider directly | You have to set up a provider first |
+| An ordered chain of providers | One outage does not stop you from working | Each provider has its own limits and audio formats to handle |
+| Keys only in the system's secure storage | A key you enter is never written to disk in plain text | On Linux without a keyring, keys last only until you quit. Keys saved in plain text by a very old version stay there until secure storage is available |
+| Paste through the clipboard and a simulated keystroke | Works in almost every app | The clipboard is replaced, unless you turn on restoring it |
+| Every session has a number | A late transcript or rewrite is dropped, not pasted into the wrong window | More states to test |
+| Fixed checksums for built-in model downloads | A swapped file is rejected | For a custom model link, only later downloads can be compared with the first one |
+| Linux runs through X11 | Global hotkeys and the always-on-top bar need it | On Wayland it depends on XWayland, and `xdotool` may not reach native Wayland windows |
 
-Whisperio can work fully offline with any OpenAI-compatible STT server. In Settings > Providers, set:
+### Security
 
-- **API Base URL** — your server (e.g. `http://localhost:8080/v1`)
-- **Model** — model name your server expects (e.g. `whisper-large-v3`)
-- **API Key** — leave empty if your server doesn't require one
+The windows run sandboxed, with context isolation and without Node.js. Only pages shipped with the app can use the microphone or call the main process, and every such call is checked. The windows load nothing from the internet, fonts included. The packaged app cannot be started as a plain Node.js runtime. To report a problem, see [SECURITY.md](SECURITY.md).
 
-Compatible servers:
+### Known limits
 
-| Server | Install |
-|---|---|
-| [whisper.cpp](https://github.com/ggerganov/whisper.cpp) | `./server -m ggml-large-v3.bin` |
-| [faster-whisper-server](https://github.com/fedirz/faster-whisper-server) | `pip install faster-whisper-server && faster-whisper-server` |
-| [LocalAI](https://github.com/mudler/LocalAI) | `docker run -p 8080:8080 localai/localai` |
-| [Ollama](https://ollama.com/) | `ollama serve` (with whisper model) |
+- Recording system sound (for example a meeting) depends on the operating system and has no automated test.
+- Real pasting into other apps is checked by hand on each system. The automated end-to-end test covers everything up to it.
+- Coverage thresholds apply to logic. Window setup, the preload bridge and React components are excluded, and only partly covered by the click tests.
 
-## Settings
+## What CI checks
 
-| Setting | Description |
-|---|---|
-| STT Provider | OpenAI or ElevenLabs |
-| API Base URL | Custom endpoint for self-hosted models (leave empty for official OpenAI) |
-| Model | Whisper model name (default: gpt-4o-transcribe) |
-| Fallback | Auto-switch provider on failure |
-| AI Post-Processing | LLM corrects technical terms after transcription |
-| Custom Vocabulary | Comma-separated terms for better recognition |
-| Transcription Prompt | Guide the STT model's output style |
-| Dictation Hotkey | Global shortcut to start/stop recording |
-| Dictate & Send Hotkey | Same as above, but presses Enter after paste |
-| Output Recording Hotkey | Record system audio instead of microphone |
-| Save Recordings | Keep audio files for later review |
-| Launch at Startup | Start Whisperio when the system boots |
-| Theme | Dark or light |
+Every branch push and every change to `main` runs type checks, unit tests with coverage thresholds and click tests of the real app ([pr-ci.yml](.github/workflows/pr-ci.yml)), plus the Android core tests. The release workflow ([build.yml](.github/workflows/build.yml)) repeats the desktop checks and builds installers only if they pass. The tests of the iPhone app run on a Mac by hand, not in CI.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). More documentation: [docs/README.md](docs/README.md).
 
 ## License
 
-Whisperio's source is released under the **[PolyForm Noncommercial License 1.0.0](LICENSE.md)**.
+**[PolyForm Noncommercial License 1.0.0](LICENSE.md)**. The source is public, but this is **not open source**: you may read, run, change and share it for noncommercial purposes only. For a commercial license, contact the maintainer.
 
-- ✅ **You may** read, build, run, study, and modify it for any **noncommercial** purpose — personal use, hobby, research, education, nonprofits, and self-hosting your own copy.
-- ❌ **You may not** use it (or a derivative) **commercially**, including selling it or running it as part of a paid product or service.
-
-The **"Whisperio" name and the logo/icons are trademarks of Daniel Kasprzyk** and are **not** covered by the source license — see **[TRADEMARKS.md](TRADEMARKS.md)**. If you publish a fork, rename it and use your own branding.
-
-Want a **commercial license**, or to use the name/logo? Contact the maintainer via the [repo](https://github.com/draenger/whisperio).
+The Whisperio name and logo are trademarks and are not covered by that license, see [TRADEMARKS.md](TRADEMARKS.md). Notices for bundled third-party work: [desktop/THIRD_PARTY_NOTICES.md](desktop/THIRD_PARTY_NOTICES.md).

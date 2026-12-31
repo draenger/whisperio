@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Security
+- Only pages inside the app's own folder can use the microphone or call the main process. Before, any local
+  HTML file opened in a Whisperio window was trusted and could read the settings.
+- The recording bar now runs in the sandbox like the other windows, and every message to the main process is checked.
+- The windows no longer contact Google for fonts; the same fonts now come with the app.
+- The packaged app can no longer be started as a plain Node.js runtime or with a debugger attached.
+- Updated build tools with known vulnerabilities.
+
+### Fixes
+- A voice command that finishes after you cancelled it is no longer pasted.
+- Linux: when `xdotool` is missing or fails, you get a message and your text stays in the clipboard.
+- Transcript cleanup through Claude uses the same default model as the model picker.
+
 ## v1.6.1 — 2026-11-04
 
 Teal app icon, clear network error messages, and a retry for undeletable plain recordings.
