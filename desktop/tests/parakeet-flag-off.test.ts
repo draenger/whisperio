@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-// index.ts (IPC wiring) and SettingsForm.tsx are excluded from unit coverage, so the flag-off
+// index.ts (IPC wiring) and ParakeetCard.tsx are excluded from unit coverage, so the flag-off
 // contract is pinned at the source level.
 const root = join(__dirname, '..', 'src')
 const indexSrc = readFileSync(join(root, 'main', 'index.ts'), 'utf8')
-const formSrc = readFileSync(join(root, 'renderer', 'components', 'settings', 'SettingsForm.tsx'), 'utf8')
+const formSrc = readFileSync(join(root, 'renderer', 'components', 'settings', 'ParakeetCard.tsx'), 'utf8')
 
 function handlerBody(channel: string): string {
   const start = indexSrc.indexOf(`ipcMain.handle('${channel}'`)

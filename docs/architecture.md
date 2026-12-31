@@ -172,7 +172,7 @@ Mobile uses the same OpenAI/ElevenLabs HTTP contracts
 | Whisper model catalog | `desktop/src/main/modelManager.ts:118` |
 | Bundled whisper.cpp server | `desktop/src/main/localServer.ts:103` |
 | Preload API bridge | `desktop/src/preload/index.ts:333` |
-| Settings UI (single big form) | `desktop/src/renderer/components/settings/SettingsForm.tsx:1` |
+| Settings UI (state and auto-save; one file per tab beside it) | `desktop/src/renderer/components/settings/SettingsForm.tsx:1` |
 | Recordings UI | `desktop/src/renderer/components/recordings/RecordingsPanel.tsx:1` |
 | Overlay UI | `desktop/src/renderer/components/dictation/DictationOverlay.tsx:1` |
 | Packaging config | `.devops/electron-builder.yml:1` |

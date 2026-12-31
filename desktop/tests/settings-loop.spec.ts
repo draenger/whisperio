@@ -43,6 +43,9 @@ const RENDERER_DIR = path.join(DESKTOP_ROOT, 'src/renderer')
 const SETTINGS_UI_FILES = [
   path.join(DESKTOP_ROOT, 'src/renderer/settings/settings.tsx'),
   path.join(DESKTOP_ROOT, 'src/renderer/components/settings/SettingsForm.tsx'),
+  ...['GeneralTab', 'ProvidersTab', 'ParakeetCard', 'SelfhostedSettings', 'VocabularyEditor', 'AudioTab', 'HotkeysTab', 'SyncTab'].map((f) =>
+    path.join(DESKTOP_ROOT, `src/renderer/components/settings/${f}.tsx`)
+  ),
   path.join(DESKTOP_ROOT, 'src/renderer/components/settings/CleanupPanel.tsx'),
   path.join(DESKTOP_ROOT, 'src/renderer/components/settings/ModelPicker.tsx'),
   path.join(DESKTOP_ROOT, 'src/renderer/components/settings/UsagePanel.tsx'),
@@ -98,7 +101,7 @@ const CONTROL_ALLOWLIST: Record<string, string> = {
     'basic_text warning was already shown for, so it is not repeated. Not user-configurable.',
   githubUser:
     "Controlled via the GitHub tab's connect/select-repo OAuth-device-flow buttons in " +
-    'SettingsForm.tsx (window.api.github.connect/poll/selectRepo, ~line 2221+), but the ' +
+    'SyncTab.tsx (window.api.github.connect/poll/selectRepo), but the ' +
     'renderer only ever sees the *response* shape (GithubStatus.user), never the literal ' +
     "settings key name — githubSync.ts maps `s.githubUser` -> `user` at the IPC boundary " +
     '(see githubSync.ts). A literal-text scan of the renderer can never find this control ' +
