@@ -680,14 +680,16 @@ fun HistoryDetailScreen(
                     when (rec.status) {
                         RecordingStatus.FAILED -> rec.error?.takeIf { it.isNotBlank() }?.let {
                             if (it == EncryptingHistoryStore.UNREADABLE) stringResource(R.string.history_unreadable)
-                            // Failures without a provider message are stored as the enum name.
-                            else if (DictationError.entries.any { e -> e.name == it }) errorText(DictationError.valueOf(it), null)
-                            // The provider's own words stay below: they help when asking for support.
-                            else listOfNotNull(
-                                providerFailureText(it, justNow = false),
-                                stringResource(R.string.error_audio_lost).takeIf { rec.audioPath == null },
-                                it,
-                            ).joinToString("\n")
+                            else {
+                                // Failures without a provider message are stored as the enum name.
+                                val known = DictationError.entries.find { e -> e.name == it }
+                                val lost = rec.audioPath == null && (known == null || known == DictationError.TOO_LARGE)
+                                listOfNotNull(
+                                    // The provider's own words only when there is nothing better to say.
+                                    if (known != null) errorText(known, null) else providerFailureText(it, justNow = false) ?: it,
+                                    stringResource(R.string.error_audio_lost).takeIf { lost },
+                                ).joinToString("\n")
+                            }
                         } ?: stringResource(R.string.history_failed)
                         RecordingStatus.TRANSCRIBING -> stringResource(R.string.history_transcribing)
                         else -> stringResource(R.string.history_recording)

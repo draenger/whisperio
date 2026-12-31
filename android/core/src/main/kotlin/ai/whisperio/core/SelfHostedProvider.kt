@@ -27,7 +27,7 @@ class SelfHostedProvider(
             throw ProviderError.NotConfigured(id)
         }
         val m = model.trim().ifEmpty { "whisper-1" }
-        val bearer = apiKey?.trim()?.takeIf { it.isNotEmpty() }
+        val bearer = apiKey?.takeIf { it.isNotBlank() }?.let { requireKey(id, it) }
         val text = client.postOpenAiStyle(id, base.child("audio/transcriptions"), bearer, m, request, sendPrompt = false)
         return TranscriptionResult(text, id, m)
     }

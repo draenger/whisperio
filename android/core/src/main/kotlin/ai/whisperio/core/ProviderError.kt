@@ -68,10 +68,40 @@ sealed class ProviderError(message: String, cause: Throwable? = null) : Exceptio
 
         /**
          * Builds an [Http] error from a raw response body. [retryAfterSeconds] goes into the text, because the text
-         * is all that reaches the UI ([ProviderFailure.retryAfterSeconds] reads it back).
+         * is all that reaches the UI ([ProviderFailure.retryAfterSeconds] reads it back). [sentKey] is masked
+         * wherever the server repeats it.
          */
-        fun http(provider: ProviderId, status: Int, body: String, step: String? = null, retryAfterSeconds: Int? = null): Http =
-            Http(provider, status, userMessage(status, body) + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
+        fun http(
+            provider: ProviderId,
+            status: Int,
+            body: String,
+            step: String? = null,
+            retryAfterSeconds: Int? = null,
+            sentKey: String? = null,
+        ): Http {
+            // Before parsing, while it is still whole, and after, when JSON escapes are resolved.
+            val detail = maskKey(extractDetail(maskKey(body, sentKey)), sentKey)
+            val text = truncate(if (detail.isEmpty()) "HTTP $status" else "HTTP $status: $detail", DEFAULT_LIMIT)
+            return Http(provider, status, text + retryAfterSeconds?.let { " (retry after $it s)" }.orEmpty(), step)
+        }
+
+        private fun maskKey(text: String, key: String?): String {
+            if (key.isNullOrBlank()) return text
+            val html = key.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            val forms = listOf(
+                html.replace("\"", "&quot;").replace("'", "&#39;"),
+                html.replace("\"", "&#34;").replace("'", "&#x27;"),
+                html,
+                key.replace("\\", "\\\\").replace("\"", "\\\""),
+                java.net.URLEncoder.encode(key, "UTF-8"),
+                key,
+            ).distinct().sortedByDescending { it.length }
+            return forms.fold(text) { out, form ->
+                // One to three characters also occur inside ordinary words: only the whole word is the key.
+                if (form.length >= 4) out.replace(form, "***")
+                else Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(form) + "(?![\\p{L}\\p{N}])").replace(out, "***")
+            }
+        }
 
         internal fun extractDetail(body: String): String {
             val trimmed = body.take(8192).trim()

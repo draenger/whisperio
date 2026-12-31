@@ -36,7 +36,7 @@
     <string name="error_no_key">No API key yet. Open Whisperio to add one.</string>
     <string name="error_silent_mic">Microphone is blocked or muted. Nothing was sent.</string>
     <string name="error_no_speech">No speech was recognised.</string>
-    <string name="error_too_large">The recording is too large for this provider.</string>
+    <string name="error_too_large">The recording is too large for this provider. Record a shorter one or choose another provider.</string>
     <string name="error_recorder">Could not start recording. Another app may be using the microphone.</string>
     <string name="error_no_audio">The audio file is no longer available.</string>
     <string name="error_key_rejected">The provider did not accept this API key. Check it in Whisperio settings.</string>
@@ -48,6 +48,7 @@
     <string name="error_not_found">The provider does not know this model or address. Check them in Whisperio settings.</string>
     <string name="error_too_many_requests_seconds">Too many requests at once. Try again in about %1$d s.</string>
     <string name="error_too_many_requests_minutes">Too many requests at once. Try again in about %1$d min.</string>
+    <string name="error_too_many_requests_later">The provider will not accept more recordings for a longer while. Try again later or choose another provider.</string>
     <string name="error_rejected">The provider did not accept this recording. Try again or choose another provider.</string>
     <string name="error_bad_answer">The provider sent an answer that Whisperio cannot read. Try again later.</string>
     <string name="error_own_server_failed">Your server reported an error. Check that it is running and its model is loaded.</string>

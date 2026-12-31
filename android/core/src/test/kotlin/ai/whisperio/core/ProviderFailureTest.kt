@@ -59,4 +59,46 @@ class ProviderFailureTest {
         assertEquals(20, ProviderFailure.retryAfterSeconds(message))
         assertNull(ProviderFailure.retryAfterSeconds("Groq error: HTTP 429"))
     }
+
+    @Test
+    fun `a limit that refills by itself is not an empty account`() {
+        for (text in listOf("Quota of 60 requests per minute exceeded", "quota_exceeded: rate limit", "The quota service is busy")) {
+            assertEquals(ProviderFailure.TOO_MANY_REQUESTS, ProviderFailure.of("Groq error: HTTP 429: $text"))
+        }
+        assertEquals(ProviderFailure.NO_CREDIT, ProviderFailure.of("ElevenLabs error: HTTP 401: quota_exceeded"))
+    }
+
+    @Test
+    fun `a password never reaches the message, however the server writes it`() {
+        val cases = listOf(
+            "kot" to """{"error":"Bad password kot."}""",
+            "a\"b&c" to """{"error":"Bad password a\"b&c"}""",
+            "a\"b&c" to "<p>Bad password a&quot;b&amp;c</p>",
+            "a&bcd" to """{"error":"Bad password a\u0026bcd"}""",
+            "p&ss wd" to "Bad password p%26ss+wd",
+        )
+        for ((key, body) in cases) {
+            val message = ProviderError.http(ProviderId.SELFHOSTED, 401, body, sentKey = key).message!!
+            assertEquals("Self-hosted server error: HTTP 401: Bad password ***", message.removeSuffix("."))
+        }
+    }
+
+    @Test
+    fun `short keys do not eat ordinary words or the status`() {
+        assertEquals("OpenAI error: HTTP 401: Invalid API key", ProviderError.http(ProviderId.OPENAI, 401, "Invalid API key", sentKey = "k").message)
+        assertEquals("OpenAI error: HTTP 401", ProviderError.http(ProviderId.OPENAI, 401, "", sentKey = "401").message)
+    }
+
+    @Test
+    fun `a password that a header cannot carry gets advice and is not quoted`() {
+        val message = runCatching { requireKey(ProviderId.SELFHOSTED, "za\u017c\u00f3\u0142\u0107") }.exceptionOrNull()!!.message!!
+        assertEquals(ProviderFailure.KEY_REJECTED, ProviderFailure.of(message))
+        assertEquals(false, message.contains("za\u017c"))
+        assertEquals(ProviderFailure.KEY_REJECTED, ProviderFailure.of("Unexpected char 0x142 at 10 in Authorization value"))
+    }
+
+    @Test
+    fun `a failed AssemblyAI job gets advice`() {
+        assertEquals(ProviderFailure.REJECTED, ProviderFailure.of("AssemblyAI failed: Transcoding failed"))
+    }
 }

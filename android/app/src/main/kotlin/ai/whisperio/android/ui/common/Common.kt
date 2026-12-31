@@ -91,7 +91,8 @@ fun providerFailureText(message: String, justNow: Boolean = true): String? = whe
         when {
             wait == null || !justNow -> stringResource(R.string.error_too_many_requests)
             wait <= 90 -> stringResource(R.string.error_too_many_requests_seconds, wait)
-            else -> stringResource(R.string.error_too_many_requests_minutes, (wait + 59) / 60)
+            wait <= 3600 -> stringResource(R.string.error_too_many_requests_minutes, (wait + 59) / 60)
+            else -> stringResource(R.string.error_too_many_requests_later)
         }
     }
     ProviderFailure.REJECTED -> stringResource(R.string.error_rejected)
