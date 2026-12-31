@@ -55,6 +55,10 @@ class ErrorTextsTest {
                 down + " " + app.getString(R.string.error_audio_lost),
             DictationState.Error(DictationError.PROVIDER, wait) to
                 app.getString(R.string.error_too_many_requests_seconds, 20),
+            DictationState.Error(DictationError.PROVIDER, "Groq error: HTTP 429 (retry after 91 s)") to
+                app.getString(R.string.error_too_many_requests_minutes, 2),
+            DictationState.Error(DictationError.PROVIDER, "Groq error: HTTP 429 (retry after 3601 s)") to
+                app.getString(R.string.error_too_many_requests_later),
             DictationState.Error(DictationError.PROVIDER, "Groq error: HTTP 429: Quota exceeded for metric") to
                 app.getString(R.string.error_limit),
             DictationState.Error(DictationError.PROVIDER, "Unexpected response from ${ProviderId.SELFHOSTED.displayName}.") to
@@ -116,6 +120,9 @@ class ErrorTextsTest {
         }
         val button = rule.onNodeWithText(app.getString(R.string.server_save_anyway))
         rule.onNodeWithText(app.getString(R.string.server_offline)).assertExists()
+        // The address is in question, not the password.
+        val red = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error)).fetchSemanticsNodes()
+        assertEquals(listOf("http://nas.local"), red.map { it.config[SemanticsProperties.EditableText].text })
         button.performClick()
         assertEquals(1, saved)
         for (other in listOf(KeyUi.Invalid, KeyUi.Validating, KeyUi.InvalidUrl("x"), KeyUi.Valid(serverOnly = true))) {

@@ -363,16 +363,7 @@ fun SettingsScreen(
             onDismissRequest = actions::onKeyDialogDismiss,
             title = { Text(providerLabel(d.provider)) },
             text = {
-                KeyEntry(
-                    provider = d.provider,
-                    key = d.key,
-                    baseUrl = d.baseUrl,
-                    ui = d.ui,
-                    onKeyChange = actions::onKeyDialogKey,
-                    onBaseUrlChange = actions::onKeyDialogUrl,
-                    onSubmit = actions::onKeyDialogSubmit,
-                    onSaveAnyway = actions::onKeyDialogSaveAnyway,
-                )
+                KeyDialogBody(d, actions)
             },
             confirmButton = {
                 TextButton(onClick = actions::onKeyDialogDismiss) {
@@ -414,6 +405,19 @@ fun SettingsScreen(
         )
     }
 }
+
+/** On its own, because tests cannot reach into the window of a dialog. */
+@Composable
+internal fun KeyDialogBody(d: KeyDialogState, actions: SettingsActions) = KeyEntry(
+    provider = d.provider,
+    key = d.key,
+    baseUrl = d.baseUrl,
+    ui = d.ui,
+    onKeyChange = actions::onKeyDialogKey,
+    onBaseUrlChange = actions::onKeyDialogUrl,
+    onSubmit = actions::onKeyDialogSubmit,
+    onSaveAnyway = actions::onKeyDialogSaveAnyway,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

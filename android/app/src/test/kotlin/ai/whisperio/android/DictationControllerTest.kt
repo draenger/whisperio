@@ -6,6 +6,7 @@ import ai.whisperio.android.dictation.DictationResult
 import ai.whisperio.android.dictation.DictationState
 import ai.whisperio.android.dictation.StartOptions
 import ai.whisperio.android.di.TextTidy
+import ai.whisperio.android.di.UploadTooLargeException
 import ai.whisperio.android.history.HistoryStore
 import ai.whisperio.android.history.Recording
 import ai.whisperio.android.history.RecordingSource
@@ -295,9 +296,9 @@ class DictationControllerTest {
     }
 
     @Test fun providerFailureSaysWhenTheRecordingIsLost() = runTest {
-        transcriber.failure = IllegalStateException("HTTP 500")
         val c = controller()
-        for (keep in listOf(true, false)) {
+        for (failure in listOf(IllegalStateException("HTTP 500"), UploadTooLargeException(null))) for (keep in listOf(true, false)) {
+            transcriber.failure = failure
             settings.settings = settings.settings.copy(keepAudio = keep)
             c.start(StartOptions(RecordingSource.APP))
             runCurrent(); advance(500)

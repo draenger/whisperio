@@ -33,6 +33,7 @@ class ProviderFailureTest {
         assertEquals(ProviderFailure.REJECTED, failure(400, "Unexpected quotation mark"))
         assertEquals(ProviderFailure.REJECTED, failure(400, "quota field is missing"))
         assertEquals(ProviderFailure.SERVER_DOWN, failure(500, "Quota service is unavailable"))
+        assertEquals(ProviderFailure.SERVER_DOWN, failure(500, "insufficient_quota"))
         assertEquals(ProviderFailure.NO_CREDIT, failure(429, "insufficient_quota"))
         assertEquals(ProviderFailure.NO_CREDIT, failure(401, "This request exceeds your quota"))
         assertEquals(ProviderFailure.NO_ACCESS, failure(403))

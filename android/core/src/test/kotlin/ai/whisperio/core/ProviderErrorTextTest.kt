@@ -39,6 +39,12 @@ class ProviderErrorTextTest {
         }
     }
 
+    @Test fun aSavedPasswordThatCannotBeSentIsNotQuoted() {
+        val key = "za\u017c\u00f3\u0142\u0107"
+        assertEquals("Self-hosted server key has characters that cannot be sent.", message(SelfHostedProvider(base(), key, "m", client)))
+        assertEquals(0, server.requestCount)
+    }
+
     @Test fun aFailedAssemblyAiJobMasksTheKey() {
         server.enqueueJson("""{"upload_url":"https://cdn/x"}""")
         server.enqueueJson("""{"id":"j"}""")
@@ -60,6 +66,9 @@ class ProviderErrorTextTest {
     @Test fun aShortPasswordAfterAnEncodedSpaceIsMasked() {
         assertEquals("/?msg=Bad%20password%20***%20end", ProviderError.maskKey("/?msg=Bad%20password%20kot%20end", "kot"))
         assertEquals("Bad%20password", ProviderError.maskKey("Bad%20password", "a"))
+        for (before in listOf("%2520", "%252520", "\\u0022", "\\u003a", "\\n", "\\t")) {
+            assertEquals("pw$before***", ProviderError.maskKey("pw${before}kot", "kot"), before)
+        }
     }
 
     @Test fun everyWayToWriteACharacterIsKnown() {
@@ -70,7 +79,7 @@ class ProviderErrorTextTest {
         )
         for (form in forms) assertEquals("<***>", ProviderError.maskKey("<$form>", key), form)
         assertEquals("x ***", ProviderError.maskKey("x p\\\\q\\/r", "p\\q/r"))
-        assertEquals("it***", ProviderError.maskKey("it&#x27;s&amp;co", "'s&co"))
+        for (quote in listOf("&#x27;", "&apos;")) assertEquals("it***", ProviderError.maskKey("it${quote}s&amp;co", "'s&co"))
     }
 
     @Test fun aPasswordIsMaskedBeforeTagsAreDropped() {

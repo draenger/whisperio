@@ -17,6 +17,8 @@ import ai.whisperio.android.ui.onboarding.OnboardingActions
 import ai.whisperio.android.ui.onboarding.OnboardingScreen
 import ai.whisperio.android.ui.onboarding.OnboardingState
 import ai.whisperio.android.ui.onboarding.OnboardingStep
+import ai.whisperio.android.ui.settings.KeyDialogBody
+import ai.whisperio.android.ui.settings.KeyDialogState
 import ai.whisperio.android.ui.settings.SettingsActions
 import ai.whisperio.android.ui.settings.SettingsScreen
 import ai.whisperio.android.ui.settings.SettingsUiState
@@ -63,6 +65,14 @@ class ErrorScreensTest {
         val state = OnboardingState(OnboardingStep.PROVIDER, provider = ProviderId.SELFHOSTED, baseUrl = "http://nas.local", keyUi = KeyUi.Network("refused"))
         show { OnboardingScreen(state, object : OnboardingActions { override fun onSaveAnyway() { saved++ } }) }
         rule.onNodeWithText(app.getString(R.string.server_save_anyway)).performScrollTo().performClick()
+        assertEquals(1, saved)
+    }
+
+    @Test fun theKeyDialogCanSaveAServerThatIsSwitchedOff() {
+        var saved = 0
+        val dialog = KeyDialogState(ProviderId.SELFHOSTED, baseUrl = "http://nas.local", ui = KeyUi.Network("refused"))
+        show { KeyDialogBody(dialog, object : SettingsActions { override fun onKeyDialogSaveAnyway() { saved++ } }) }
+        rule.onNodeWithText(app.getString(R.string.server_save_anyway)).performClick()
         assertEquals(1, saved)
     }
 
