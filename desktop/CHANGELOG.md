@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Messages that were not always true
+- When another program holds the clipboard, a dictation tries again and then says "Not pasted". Before, the old content of
+  the clipboard was pasted and the app said "Pasted".
+- "Your text is in Recordings" is said only when it is there.
+- An API key that could not be stored or removed is no longer "Saved". While the file with the keys is held by another
+  program, it is not written over, so the other keys stay.
+- GitHub sync does not replace the copy there with empty keys when the keys on this computer cannot be read. "Pulled" says
+  how many keys could not be stored.
+- "Erase all" and switching on encryption count safety copies that could not be deleted. Such a copy is deleted at the next
+  start and does not come back as a recording.
+- A usage reset that failed does not show zeros.
+
 ### Updates
 - When the newest release has no file for your system, which happens on a Mac when Windows comes first, the app says so
   instead of "You're up to date". It also no longer says that when it could not check, for example without a connection.

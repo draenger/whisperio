@@ -105,6 +105,17 @@ describe('UsagePanel', () => {
     expect(screen.getByText('450 credits')).toBeTruthy()
   })
 
+  it('a reset that failed does not show zeros', async () => {
+    const { reset } = mockUsageApi({ openai: usageMonthly({ requests: 1 }) })
+    reset.mockRejectedValue(new Error('locked'))
+    render(createElement(UsagePanel, { s: FAKE_STYLES, theme: darkTheme }))
+    await waitFor(() => expect(screen.getByText('OpenAI')).toBeTruthy())
+    fireEvent.click(screen.getByText('Reset'))
+    fireEvent.click(screen.getByText('Confirm reset'))
+    expect((await screen.findByRole('alert')).textContent).toContain('not reset')
+    expect(screen.getByText('OpenAI')).toBeTruthy()
+  })
+
   it('Reset calls usage.reset() and re-renders from its response', async () => {
     const { get, reset } = mockUsageApi({
       openai: usageMonthly({ requests: 1, inputTokens: 10, outputTokens: 5, estimatedCostUsd: 0.01 })

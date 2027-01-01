@@ -67,6 +67,7 @@ import {
   resetLockedHistory,
   sweepShreddedOrphans
 } from './recordingStore'
+import type { ShredReport } from './recordingStore'
 import { isDataVaultAvailable } from './dataVault'
 import { searchTranscripts } from './searchService'
 import {
@@ -230,6 +231,10 @@ async function deleteOldRecordings(): Promise<void> {
   if (!clockIsFine || deleteAfterDays <= 0 || retentionChoice() !== retentionAtStart) return
   if ((await deleteOlderThan(deleteAfterDays, deleteAfterWhat)) > 0) sendToAllWindows('recordings:changed')
 }
+
+/** Safety copies that could not be deleted count too, and some of them can be played. */
+const withDraftsLeft = <T extends ShredReport>(report: T, left: number): T =>
+  left === 0 ? report : { ...report, undeleted: report.undeleted + left, plaintext: true }
 
 /** So that a wrong key is not "Ready" after the next start. */
 function storeUncheckedKeys(): void {
@@ -568,18 +573,17 @@ app.whenReady().then(() => {
       return { ok: false, reason: 'unavailable' }
     }
     const res = await setHistoryEncryption(enabled === true).finally(() => sealNotepad())
-    if (res.ok && enabled === true) sealDrafts()
+    const readable = res.ok && enabled === true ? sealDrafts() : 0
     // Convert existing audio in the background (idempotent, resumable); never blocks the toggle.
     if (res.ok) void resumeAudioMigration()
-    return res
+    return res.ok && readable > 0 ? { ...res, plainBackupsLeft: (res.plainBackupsLeft ?? 0) + readable } : res
   }))
   ipcMain.handle('history:encryption:status', guard(() => getEncryptionProgress()))
   // Locked-history recovery: crypto-shred + start fresh. Refuses unless history is really locked.
   ipcMain.handle('history:reset', guard(async (_e, opts?: { confirmDestroy?: boolean }) => {
     const report = await resetLockedHistory(opts?.confirmDestroy === true)
     if (report.ok) sealNotepad() // the reset turns encryption off
-    if (report.ok) deleteLeftoverDrafts()
-    return report
+    return report.ok ? withDraftsLeft(report, deleteLeftoverDrafts()) : report
   }))
   // Resume an interrupted audio migration (quit/crash mid-job) once at startup.
   try { sweepShreddedOrphans() } catch { /* best-effort */ }
@@ -625,8 +629,7 @@ app.whenReady().then(() => {
     // First: if it fails, nothing is deleted, and that is what the window says.
     if (notepadToo === true) eraseNotepad()
     const report = await deleteAllRecordings(rekeyOpenDrafts)
-    deleteLeftoverDrafts()
-    return report
+    return withDraftsLeft(report, deleteLeftoverDrafts())
   }))
   ipcMain.handle('recordings:deleteByDate', guard((_e, date: string, pageToo?: unknown) => {
     if (pageToo === true) deletePage(date)

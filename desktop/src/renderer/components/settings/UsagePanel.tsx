@@ -107,14 +107,16 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
 
   /** Reset was pressed once; the next press resets. */
   const [sure, setSure] = useState(false)
+  const [notReset, setNotReset] = useState(false)
   const handleReset = useCallback(async () => {
     if (!sure) return setSure(true)
     setSure(false)
     setResetting(true)
     try {
       setRows(toCurrentMonthRows(await window.api.usage.reset()))
+      setNotReset(false)
     } catch {
-      setRows([])
+      setNotReset(true)
     } finally {
       setResetting(false)
     }
@@ -154,6 +156,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
         }
       />
 
+      {notReset && <span role="alert" style={{ ...s.hint, color: theme.danger }}>The numbers were not reset. Please try again.</span>}
       {rows === null && <span style={s.hint}>Loading…</span>}
 
       {rows !== null && rows.length === 0 && (

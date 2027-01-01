@@ -123,7 +123,8 @@ export function SyncTab({ s, theme }: { s: ReturnType<typeof makeStyles>; theme:
     setBusy('pull')
     try {
       const r = await window.api.github.pull()
-      flash('ok', `Pulled & decrypted ${r.keys.length} secret${r.keys.length === 1 ? '' : 's'}`)
+      if (r.notStored) flash('err', `${r.notStored} of ${r.keys.length} keys could not be stored on this computer. They work until you quit Whisperio.`)
+      else flash('ok', `Pulled & decrypted ${r.keys.length} secret${r.keys.length === 1 ? '' : 's'}`)
     } catch (e) {
       flash('err', e instanceof Error ? e.message : 'Pull failed')
     } finally {

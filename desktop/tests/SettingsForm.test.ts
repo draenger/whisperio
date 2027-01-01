@@ -628,6 +628,21 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText('Try it now')).toBeNull()
   })
 
+  it('does not say "Saved" when an API key could not be stored', async () => {
+    let warn = (_: string): void => {}
+    mockCoreApi()
+    Object.assign(window.api.settings, {
+      onSecureStorageWarning: (cb: (message: string) => void) => { warn = cb; return () => {} },
+      save: vi.fn(async () => { warn('not stored') })
+    })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    fireEvent.change(screen.getByLabelText('OpenAI API Key'), { target: { value: 'sk-new' } })
+    expect(await screen.findByText(/could not be changed for good/, {}, { timeout: 3000 })).toBeTruthy()
+    expect(screen.queryByText('Saved')).toBeNull()
+  })
+
   it('does not claim to be up to date before anything was checked', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

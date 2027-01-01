@@ -512,6 +512,7 @@ export interface GithubSyncResult {
   ok: true
   path: string
   keys: string[]
+  notStored?: number
 }
 
 export interface GithubAPI {
@@ -579,7 +580,7 @@ export interface HistoryAPI {
   /** Coarse state plus audio conversion progress (done of total files) for the Privacy panel. */
   getEncryptionStatus: () => Promise<HistoryEncryptionProgress>
   /** Locked history only: crypto-shred, delete the history files, encryption OFF. false = refused. */
-  resetLocked: (opts?: { confirmDestroy?: boolean }) => Promise<{ ok: boolean; undeleted: number; needsConfirmDestroy?: boolean }>
+  resetLocked: (opts?: { confirmDestroy?: boolean }) => Promise<{ ok: boolean; undeleted: number; plaintext?: boolean; needsConfirmDestroy?: boolean }>
 }
 
 export interface HistoryEncryptionProgress {

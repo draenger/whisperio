@@ -417,18 +417,8 @@ export function getUsage(): UsageStore {
   }
 }
 
-/**
- * Wipe all recorded usage and return the (empty) result. Never throws — on
- * failure the on-disk file is left as-is.
- */
+/** Wipe all recorded usage and return the (empty) result. Throws when the file could not be written. */
 export function resetUsage(): UsageStore {
-  try {
-    saveStore({})
-  } catch (err) {
-    console.error(
-      '[Whisperio] usageTracker.resetUsage failed (non-fatal, usage not reset):',
-      err instanceof Error ? err.message : String(err)
-    )
-  }
+  saveStore({})
   return {}
 }

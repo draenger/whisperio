@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 }))
 let encrypt = false
 /** Simulates a full disk: writes to open files fail once this many bytes were written. */
-const disk = vi.hoisted(() => ({ free: Infinity }))
+const disk = vi.hoisted(() => ({ free: Infinity, held: '' }))
 vi.mock('fs', async (original) => {
   const fs = await original<typeof import('fs')>()
   const full = (): never => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }) }
@@ -36,6 +36,7 @@ vi.mock('fs', async (original) => {
       fs.writeFileSync(path, data, options)
     },
     unlinkSync: (path: string) => {
+      if (disk.held && path.endsWith(disk.held)) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
       const { size } = fs.statSync(path)
       fs.unlinkSync(path)
       disk.free += size
@@ -60,6 +61,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'wsp-drafts-'))
   encrypt = false
   disk.free = Infinity
+  disk.held = ''
   vi.spyOn(console, 'error').mockImplementation(() => {})
   await boot()
 })
@@ -169,6 +171,32 @@ describe('recording drafts', () => {
     drafts.deleteLeftoverDrafts()
     expect(files()).toEqual([`${drafts.draftId(1)}.part`])
     drafts.dropDraft(1)
+  })
+})
+
+describe('a safety copy that another program holds', () => {
+  const leave = async (): Promise<void> => {
+    drafts.startDraft(1, 'conversation', 'openai')
+    for (const n of [0, 1]) drafts.appendDraft(1, piece(n))
+    await boot()
+    disk.held = '.part'
+  }
+
+  it('is counted by "Delete all", and the next start deletes it instead of bringing it back', async () => {
+    await leave()
+    expect(drafts.deleteLeftoverDrafts()).toBe(1)
+    await boot()
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0) // still held
+    disk.held = ''
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+    expect(files()).toEqual([])
+    expect(store.getRecordings()).toEqual([])
+  })
+
+  it('is counted when encryption is switched on', async () => {
+    await leave()
+    encrypt = true
+    expect(drafts.sealDrafts()).toBe(1)
   })
 })
 

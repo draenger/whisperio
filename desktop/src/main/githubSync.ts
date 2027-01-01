@@ -1,6 +1,6 @@
 import { shell } from 'electron'
 import { loadSettings, saveSettings, type AppSettings } from './settingsManager'
-import { getEffectiveSettings, saveSettingsWithKeys } from './secure/keyAccessor'
+import { isSessionOnlyKey, storedKeysReadable, getEffectiveSettings, saveSettingsWithKeys } from './secure/keyAccessor'
 import {
   isVaultAvailable,
   sealForRepo,
@@ -213,6 +213,8 @@ export interface SyncResult {
   ok: true
   path: string
   keys: string[]
+  /** Pull: how many could not be stored, and are gone when the app is closed. */
+  notStored?: number
 }
 
 /**
@@ -228,6 +230,9 @@ export async function pushSecrets(opts: PushOptions = {}): Promise<SyncResult> {
   const repo = settings.githubRepo
   if (!repo) throw new Error('No repository selected')
   const branch = settings.githubBranch || undefined
+
+  // An unreadable key looks like an empty one, and would replace the good copy in the repository.
+  if (!storedKeysReadable()) throw new Error('Some API keys on this computer cannot be read right now, so nothing was pushed. Please try again.')
 
   const payload = {
     schema: 'whisperio.secrets/1',
@@ -295,5 +300,5 @@ export async function pullSecrets(): Promise<SyncResult> {
   // Recovered provider keys must go through the key accessor (encrypted store / session-only),
   // never straight into settings.json as plaintext.
   saveSettingsWithKeys(patch)
-  return { ok: true, path: SECRET_PATH, keys: Object.keys(patch) }
+  return { ok: true, path: SECRET_PATH, keys: Object.keys(patch), notStored: Object.keys(patch).filter(isSessionOnlyKey).length || undefined }
 }

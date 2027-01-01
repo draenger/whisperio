@@ -12,6 +12,7 @@ import {
 } from './overlayWindow'
 import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
 import type { PasteTarget } from './pasteTarget'
+import { getRecordings } from '../recordingStore'
 import { loadSettings } from '../settingsManager'
 import { withoutKeyRepeat } from './keyRepeat'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
@@ -590,6 +591,15 @@ function unregisterEscape(): void {
   }
 }
 
+/** The settings say what should be kept. A full disk or a locked history can have kept it from that. */
+function isInHistory(text: string): boolean {
+  try {
+    return getRecordings().some((r) => r.transcription?.trim() === text.trim())
+  } catch {
+    return false
+  }
+}
+
 async function handleResult(
   _event: Electron.IpcMainInvokeEvent,
   text: string,
@@ -638,7 +648,7 @@ async function handleResult(
     setState('pasting')
     hideOverlay()
     restoreTargetWindow()
-    pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: loadSettings().saveRecordings !== false || loadSettings().keepText === true })
+    pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: () => isInHistory(text) })
     if (pasted && (shouldSend || alwaysSend)) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))

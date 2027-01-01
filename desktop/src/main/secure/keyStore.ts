@@ -80,8 +80,10 @@ function atomicWrite(filePath: string, data: string): void {
  * fail-soft, per the invariant: losing the provider-key cache is
  * recoverable (settings.json's own fields, or the user re-entering a key),
  * unlike losing a transcript or crashing the app on startup.
+ * `toWrite`: a file that only cannot be read right now (another program holds it) is no reason to write
+ * a new one over the other keys, so that throws.
  */
-function readStore(): EncryptedStore {
+function readStore(toWrite = false): EncryptedStore {
   const path = storePath()
   if (!existsSync(path)) return {}
   try {
@@ -93,6 +95,7 @@ function readStore(): EncryptedStore {
     console.error('[Whisperio] provider-keys store had an unexpected shape; treating as empty.')
     return {}
   } catch (err) {
+    if (toWrite && (err as NodeJS.ErrnoException).code) throw err
     console.error('[Whisperio] provider-keys store is corrupt; treating as empty (' + errName(err) + ').')
     return {}
   }
@@ -131,7 +134,7 @@ export function setKey(name: string, value: string): void {
   if (!isEncryptionAvailable()) {
     throw new Error('OS secure storage is unavailable — cannot store provider keys on this machine.')
   }
-  const store = readStore()
+  const store = readStore(true)
   const wrapped = safeStorage.encryptString(value)
   store[name] = wrapped.toString('base64')
   writeStore(store)
@@ -143,10 +146,21 @@ export function setKey(name: string, value: string): void {
  * nothing in the (unreadable) store to delete. */
 export function deleteKey(name: string): void {
   if (!isEncryptionAvailable()) return
-  const store = readStore()
+  const store = readStore(true)
   if (!(name in store)) return
   delete store[name]
   writeStore(store)
+}
+
+/** Whether every stored key can be read now. */
+export function allKeysReadable(): boolean {
+  try {
+    if (!existsSync(storePath())) return true
+    const store = JSON.parse(readFileSync(storePath(), 'utf-8')) as EncryptedStore
+    return Object.keys(store).every((name) => getKey(name) !== null)
+  } catch {
+    return false
+  }
 }
 
 /** Names of all keys currently stored (not their values). Empty array when

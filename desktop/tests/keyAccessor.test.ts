@@ -241,6 +241,26 @@ describe('keyAccessor', () => {
       expect(mockSaveSettings).toHaveBeenCalledWith({ openaiApiKey: '' })
     })
 
+    it('says so when a removed key could not be deleted, and does not use it', () => {
+      mockIsEncryptionAvailable.mockReturnValue(true)
+      mockDeleteKey.mockImplementationOnce(() => { throw new Error('locked') })
+      mockGetKey.mockImplementation((name: unknown) => (name === 'openaiApiKey' ? 'sk-old' : null))
+      mockLoadSettings.mockReturnValue({ ...BASE_SETTINGS })
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const listener = vi.fn()
+      setSecureStorageWarningListener(listener)
+
+      saveSettingsWithKeys({ openaiApiKey: '' })
+
+      expect(listener).toHaveBeenCalledWith(expect.stringContaining('may come back after a restart'))
+      expect(getEffectiveSettings().openaiApiKey).toBe('')
+      listener.mockClear()
+      saveSettingsWithKeys({ openaiApiKey: '' }) // the second try works
+      expect(listener).not.toHaveBeenCalled()
+      mockGetKey.mockReset()
+      errSpy.mockRestore()
+    })
+
     it('fails closed when the key store write itself throws: session-only, served from getEffectiveSettings', () => {
       mockIsEncryptionAvailable.mockReturnValue(true)
       mockSetKey.mockImplementation(() => {

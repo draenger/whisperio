@@ -33,7 +33,7 @@ vi.mock('fs', () => ({
 }))
 
 import { app, safeStorage } from 'electron'
-import { getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
+import { allKeysReadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
 
 const STORE_PATH = join('/mock/userData', 'provider-keys.enc.json')
 
@@ -98,6 +98,31 @@ describe('keyStore', () => {
         throw new Error('Keychain unreachable')
       })
       expect(isEncryptionAvailable()).toBe(false)
+    })
+  })
+
+  describe('a file that another program holds', () => {
+    const held = (): void => { mockReadFileSync.mockImplementation(() => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }) }) }
+
+    it('is not written over: the other keys are in it', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      setKey('openaiApiKey', 'sk-1')
+      const before = disk[STORE_PATH]
+      held()
+      expect(() => setKey('groqApiKey', 'gsk')).toThrow()
+      expect(() => deleteKey('openaiApiKey')).toThrow()
+      expect(disk[STORE_PATH]).toBe(before)
+    })
+
+    it('is not the same as one without keys', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(allKeysReadable()).toBe(true)
+      setKey('openaiApiKey', 'sk-1')
+      expect(allKeysReadable()).toBe(true)
+      held()
+      expect(allKeysReadable()).toBe(false)
+      mockReadFileSync.mockReturnValue('{ damaged')
+      expect(allKeysReadable()).toBe(false)
     })
   })
 

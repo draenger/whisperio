@@ -1,5 +1,6 @@
 import { loadSettings, saveSettings, areSettingsUnavailable, type AppSettings } from '../settingsManager'
 import {
+  allKeysReadable,
   getKey,
   setKey,
   deleteKey,
@@ -104,6 +105,15 @@ export function getEffectiveSettings(): AppSettings {
   return { ...settings, ...overlay, ...sessionOverlay }
 }
 
+export const KEY_NOT_DELETED =
+  'The stored API keys could not be changed right now, so a key you removed may come back after a restart. Close other programs that may use the file, and remove the key again.'
+
+/** Stored only until the app is closed, because the key store refused it. */
+export const isSessionOnlyKey = (field: string): boolean => !!sessionKeys.get(field as ProviderKeyField)
+
+/** False when a stored key cannot be read, so that an empty one must not pass for "there is none". */
+export const storedKeysReadable = (): boolean => !isEncryptionAvailable() || allKeysReadable()
+
 /**
  * Write (or clear) a single provider-key field to the key store, with a
  * round-trip verification before reporting success. Returns true when the
@@ -117,14 +127,13 @@ export function getEffectiveSettings(): AppSettings {
  */
 function writeKeyField(field: ProviderKeyField, value: string): boolean {
   if (!value) {
-    // Clearing: best-effort delete. Always safe to blank the settings.json
-    // copy too — there is nothing left to lose either way.
     try {
       deleteKey(field)
+      return true
     } catch (err) {
       console.error(`[Whisperio] failed to delete provider key "${field}" from the key store (${errName(err)}).`)
+      return false
     }
-    return true
   }
   try {
     setKey(field, value)
@@ -164,11 +173,21 @@ export function saveSettingsWithKeys(partial: Partial<AppSettings>): AppSettings
   const jsonPatch: Partial<AppSettings> = { ...partial }
   if (isEncryptionAvailable()) {
     let sessionOnly = false
+    let notDeleted = false
     let onDisk: AppSettings | null = null
     for (const field of PROVIDER_KEY_FIELDS) {
       if (!(field in partial)) continue
       const value = (partial[field] as string | undefined) ?? ''
       sessionKeys.delete(field)
+      if (!value) {
+        // Still stored: at least it is not used until the app is closed.
+        if (!writeKeyField(field, value)) {
+          sessionKeys.set(field, '')
+          notDeleted = true
+        }
+        ;(jsonPatch as Record<string, unknown>)[field] = ''
+        continue
+      }
       if (!writeKeyField(field, value)) {
         onDisk ??= loadSettings()
         if (value === (onDisk[field] ?? '')) {
@@ -193,6 +212,7 @@ export function saveSettingsWithKeys(partial: Partial<AppSettings>): AppSettings
       )
       secureStorageWarningListener?.(unavailableMessage())
     }
+    if (notDeleted) secureStorageWarningListener?.(KEY_NOT_DELETED)
     const saved = saveSettings(jsonPatch)
     return sessionKeys.size === 0 ? saved : { ...saved, ...Object.fromEntries(sessionKeys) }
   }

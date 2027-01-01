@@ -144,6 +144,10 @@ export function SettingsForm(): ReactElement {
   const [loadError, setLoadError] = useState(false)
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState(false)
+  /** The warning comes before the answer to the save that caused it. */
+  const keyWarning = useRef(false)
+  const [keysRefused, setKeysRefused] = useState(false)
+  useEffect(() => window.api?.settings?.onSecureStorageWarning?.(() => { keyWarning.current = true }), [])
   const [appVersion, setAppVersion] = useState('')
   const updater = useUpdater()
 
@@ -417,6 +421,7 @@ export function SettingsForm(): ReactElement {
     }
     // Main refuses to write while settings.json is locked/unreadable: surface it
     // (inline footer error) instead of an unhandled rejection + false "Saved".
+    keyWarning.current = false
     const ok = await window.api.settings.save(
       // `aiProvider` widens ahead of preload's AppSettings type: preload's
       // `aiProvider` is still 'openai'|'anthropic'|'local' while both
@@ -429,6 +434,7 @@ export function SettingsForm(): ReactElement {
       payload as unknown as Parameters<Window['api']['settings']['save']>[0]
     ).then(() => true, () => false)
     setSaveError(!ok)
+    setKeysRefused(keyWarning.current)
     if (!ok) return
     setSaved(true)
     // Saved pulse duration per docs/design/wz-shell-excerpts.jsx's auto-save
@@ -867,14 +873,14 @@ export function SettingsForm(): ReactElement {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  color: saveError ? theme.danger : keysNotStored ? theme.textSecondary : saved ? theme.success : theme.accent,
+                  color: saveError || (keysRefused && !keysNotStored) ? theme.danger : keysNotStored ? theme.textSecondary : saved ? theme.success : theme.accent,
                   transition: 'color 0.2s'
                 }}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={saveError ? 'M18 6 6 18M6 6l12 12' : 'M20 6L9 17l-5-5'} />
+                    <path d={saveError || (keysRefused && !keysNotStored) ? 'M18 6 6 18M6 6l12 12' : 'M20 6L9 17l-5-5'} />
                   </svg>
                   <span role="status" style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                    {saveError ? 'Settings file is locked — changes not saved, try again' : keysNotStored ? 'Saved, except API keys: they are forgotten when you quit' : saved ? 'Saved' : 'Changes save automatically'}
+                    {saveError ? 'Settings file is locked — changes not saved, try again' : keysNotStored ? 'Saved, except API keys: they are forgotten when you quit' : keysRefused ? 'An API key could not be changed for good. Providers says more' : saved ? 'Saved' : 'Changes save automatically'}
                   </span>
                 </div>
               </div>

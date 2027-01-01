@@ -255,7 +255,7 @@ export function RecordingsView(): ReactElement {
     }
     try {
       const res = await window.api.history.resetLocked(historyTransient ? { confirmDestroy: true } : undefined)
-      setActionError(res.ok ? undeletedMessage(res.undeleted) : RESET_FAILED_MESSAGE)
+      setActionError(res.ok ? undeletedMessage(res.undeleted, res.plaintext) : RESET_FAILED_MESSAGE)
     } catch {
       setActionError('Failed to reset history. Please try again.')
     }

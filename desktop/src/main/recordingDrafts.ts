@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeSync } from 'fs'
+import { writeFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeSync } from 'fs'
 import { join } from 'path'
 import { decryptAudio, encryptAudio } from './audioVault'
 import { dataKeyFileExists, getDataKeyForDecrypt, getDataKeyForEncrypt } from './dataVault'
@@ -36,6 +36,7 @@ export const INTERRUPTED_MESSAGE = 'Interrupted before it was transcribed. The a
 /** Same limit as useDictation: anything shorter holds no speech. */
 const MIN_AUDIO_BYTES = 1000
 const SUFFIX = '.part'
+const DELETE_MARK = '.delete'
 
 /** Drafts of this run, by dictation session. */
 const drafts = new Map<number, OpenDraft>()
@@ -106,10 +107,17 @@ export function releaseDraft(sessionId: number | undefined): boolean {
   return false
 }
 
+/** False when another program holds the file. The next start then deletes it instead of making a recording of it. */
+function deleteForGood(path: string): boolean {
+  if (secureDeleteFile(path) !== 'failed') return true
+  try { writeFileSync(path + DELETE_MARK, '') } catch { /* then it comes back as a recording, and can be deleted there */ }
+  return false
+}
+
 /** "Save recordings" was switched off: no part of a dictation may stay on disk, in progress or left over. */
 export function dropDictationDrafts(): void {
   for (const [sessionId, d] of [...drafts]) if (d.header.kind === 'dictation') dropDraft(sessionId)
-  for (const path of leftovers()) if (readHeader(path)?.header.kind !== 'conversation') secureDeleteFile(path)
+  for (const path of leftovers()) if (readHeader(path)?.header.kind !== 'conversation') deleteForGood(path)
 }
 
 function reopenEmpty(d: OpenDraft): void {
@@ -138,8 +146,9 @@ function audioOf(path: string): Buffer | undefined {
   try { return readDraft(path)?.audio } catch { return undefined }
 }
 
-/** History encryption was switched on: no readable part may stay on disk, in progress or left over. */
-export function sealDrafts(): void {
+/** History encryption was switched on: no readable part may stay on disk, in progress or left over. Returns how many did. */
+export function sealDrafts(): number {
+  let readable = 0
   const open = [...drafts.values()]
   const left = leftovers().flatMap((path): OpenDraft[] => {
     const header = readHeader(path)?.header
@@ -153,11 +162,12 @@ export function sealDrafts(): void {
     d.header = { ...d.header, sealed: true }
     d.path = plain.replace(SUFFIX, `.sealed${SUFFIX}`)
     const written = writeAgain(d, audio)
-    if (existsSync(plain)) secureDeleteFile(plain) // sealed or not, the readable copy must go
+    if (existsSync(plain) && secureDeleteFile(plain) === 'failed') readable++ // sealed or not, the readable copy must go
     // On a full disk the sealed copy only fits where the readable one was.
     if (!written && !writeAgain(d, audio)) d.stopped = true
   }
   for (const d of left) reopenEmpty(d)
+  return readable
 }
 
 /**
@@ -265,6 +275,10 @@ export async function recoverLeftoverDrafts(): Promise<number> {
   let recovered = 0
   for (const path of leftovers()) {
     try {
+      if (existsSync(path + DELETE_MARK)) {
+        if (secureDeleteFile(path) !== 'failed') secureDeleteFile(path + DELETE_MARK)
+        continue
+      }
       if (await importDraft(path)) recovered++
     } catch (err) {
       // Locked history or key: leave the file, the next start tries again.
@@ -274,7 +288,9 @@ export async function recoverLeftoverDrafts(): Promise<number> {
   return recovered
 }
 
-/** "Delete all" and "Reset history" must not leave audio behind. A recording in progress is not touched. */
-export function deleteLeftoverDrafts(): void {
-  for (const path of leftovers()) secureDeleteFile(path)
+/** "Delete all" and "Reset history" must not leave audio behind. A recording in progress is not touched. Returns how many are still there. */
+export function deleteLeftoverDrafts(): number {
+  let left = 0
+  for (const path of leftovers()) if (!deleteForGood(path)) left++
+  return left
 }

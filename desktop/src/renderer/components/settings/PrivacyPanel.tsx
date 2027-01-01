@@ -123,7 +123,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
         const res = await window.api.history.resetLocked(
           transient ? { confirmDestroy: true } : undefined
         )
-        setMessage(res.ok ? undeletedMessage(res.undeleted) : RESET_FAILED_MESSAGE)
+        setMessage(res.ok ? undeletedMessage(res.undeleted, res.plaintext) : RESET_FAILED_MESSAGE)
       }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Something went wrong. Please try again.')

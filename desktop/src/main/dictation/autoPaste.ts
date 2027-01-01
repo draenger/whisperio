@@ -3,6 +3,7 @@ import { execFile } from 'child_process'
 import { loadSettings } from '../settingsManager'
 import { nativeWindows } from './nativeWindows'
 import { isOverlayHandle } from './overlayWindow'
+import { putOnClipboard } from './putOnClipboard'
 import { notPastedText, reachWindow, windowInFront, type PasteTarget } from './pasteTarget'
 import {
   ClipboardRestoreCoordinator,
@@ -168,8 +169,8 @@ export async function autoPaste(
     restoreDelayMs?: number
     /** The window the dictation started in (captureTargetWindow). */
     target?: PasteTarget | null
-    /** The recording is in the history, so the message may say so. */
-    inHistory?: boolean
+    /** Whether the text is in the history. Asked only when it was not pasted, for the message. */
+    inHistory?: () => boolean
     /** True once the user has given this text up. */
     cancelled?: () => boolean
   } = {}
@@ -184,7 +185,17 @@ export async function autoPaste(
   // Snapshot BEFORE overwriting the clipboard (reuses the original snapshot
   // if a previous paste's restore is still pending).
   const handle: PasteHandle | null = restore ? coordinator.begin(text) : null
-  clipboard.writeText(text)
+  // Only Windows: elsewhere a window without the focus may not be allowed to read it back.
+  if (!isWindows()) clipboard.writeText(text)
+  else if (!(await putOnClipboard(clipboard, text))) {
+    console.warn('[Whisperio] The clipboard is held by another program')
+    if (handle) coordinator.cancel(handle)
+    new Notification({
+      title: 'Not pasted',
+      body: `Another program is using the clipboard.${opts.inHistory?.() ? ' Your text is in Recordings.' : ' Please try again.'}`
+    }).show()
+    return false
+  }
 
   // macOS: without Accessibility permission the ⌘V keystroke silently no-ops.
   // Leave the text on the clipboard and tell the user how to enable auto-paste.
@@ -218,7 +229,7 @@ export async function autoPaste(
       // Better nowhere than in the wrong place.
       console.warn(`[Whisperio] Not pasted: ${reached.problem}`)
       if (handle) coordinator.cancel(handle)
-      new Notification({ title: 'Not pasted', body: notPastedText(reached.problem, opts.inHistory === true) }).show()
+      new Notification({ title: 'Not pasted', body: notPastedText(reached.problem, opts.inHistory?.() === true) }).show()
       return false
     }
     pastedInto = reached.hwnd

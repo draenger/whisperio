@@ -40,7 +40,7 @@ const EDITOR = 1, CHAT = 2, OVERLAY = 99
 const real = Object.getOwnPropertyDescriptor(process, 'platform')!
 let m: typeof import('../src/main/dictation/autoPaste')
 const paste = async (target: unknown, more: object = {}): Promise<boolean> => {
-  const p = m.autoPaste('spoken', { target: target as never, inHistory: true, ...more })
+  const p = m.autoPaste('spoken', { target: target as never, inHistory: () => true, ...more })
   await vi.advanceTimersByTimeAsync(1000)
   return p
 }
@@ -142,7 +142,7 @@ describe('nothing is pasted anywhere, the text stays on the clipboard, and the u
   it('does not promise a history entry that was not made', async () => {
     const target = m.captureTargetWindow()
     h.windows.delete(EDITOR)
-    await paste(target, { inHistory: false })
+    await paste(target, { inHistory: () => false })
     expect(h.notes[0]).not.toMatch(/Recordings/)
   })
 })
