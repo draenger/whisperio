@@ -18,13 +18,28 @@ export class PageSaver {
   constructor(
     private readonly save: (text: string, base: string) => Promise<'saved' | 'changed'>,
     private stored: string,
-    private readonly onState: (state: SaveState) => void
+    private onState: (state: SaveState) => void
   ) {
     this.wanted = this.sent = stored
   }
 
   /** Nothing here that is not on the disk. */
   get clean(): boolean { return this.wanted === this.stored && this.busy === 0 }
+
+  get text(): string { return this.wanted }
+
+  /** The page is on the screen again: from now on this one is told. */
+  listen(onState: (state: SaveState) => void): SaveState {
+    this.onState = onState
+    return this.state
+  }
+
+  /** The page was deleted: nothing that was typed before may bring it back. */
+  drop(): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.show('changed')
+  }
 
   change(text: string): void {
     this.wanted = text
@@ -62,10 +77,25 @@ export class PageSaver {
     this.busy--
     if (result === 'saved') this.stored = text
     if (this.busy > 0) return
+    if (this.state === 'changed') return
     if (result === 'changed') return this.show('changed')
     this.sent = this.stored
     if (result === 'failed') this.show('failed')
     else this.show(this.clean ? 'saved' : 'saving')
-    if (!this.clean) this.timer = setTimeout(() => void this.send(), result === 'failed' ? RETRY_MS : PAUSE_MS)
+    // Also with nothing left: the next letter waits for the end of the pause, or a fast disk would get a write per letter.
+    this.timer = setTimeout(() => void this.send(), result === 'failed' ? RETRY_MS : PAUSE_MS)
+  }
+}
+
+/** The pages opened in this window. Text that could not be saved yet, for example on a full disk, outlives the screen here. */
+const open = new Map<string, PageSaver>()
+export const openPage = (day: string): PageSaver | undefined => open.get(day)
+export const keepPage = (day: string, saver: PageSaver): void => void open.set(day, saver)
+/** One page, or all of them, was deleted. */
+export function dropPages(day?: string): void {
+  for (const [key, saver] of open) {
+    if (day !== undefined && key !== day) continue
+    saver.drop()
+    open.delete(key)
   }
 }

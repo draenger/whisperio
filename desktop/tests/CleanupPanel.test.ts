@@ -299,7 +299,7 @@ describe('CleanupPanel', () => {
       let answer = (_: unknown): void => {}
       const writeTemplate = vi.fn(() => new Promise((done) => { answer = done }))
       // @ts-expect-error only what this editor calls
-      window.api = { settings: { writeTemplate } }
+      window.api = { settings: { writeTemplate, keyStorageAvailable: async () => true } }
       const setCleanupTemplates = vi.fn()
       const props = makeProps({ cleanupEnabled: true, aiProvider: 'anthropic', cleanupTemplates: templates, setCleanupTemplates })
       const { rerender } = render(createElement(CleanupPanel, props))

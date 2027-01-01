@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement } fr
 import type { Theme } from '../../theme'
 import { MAX_PAGE } from '../../../shared/notepad'
 import { dayKey } from '../../../shared/week'
-import { PageSaver, type SaveState } from './pageSaver'
+import { keepPage, openPage, PageSaver, type SaveState } from './pageSaver'
 import { dayName, type RecordingEntry } from './recording'
 
 const timeOf = (timestamp: number): string => new Date(timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -43,13 +43,22 @@ function Page({ day, theme, button, spoken }: { day: string; theme: Theme; butto
 
   useEffect(() => {
     let gone = false
+    const show = (s: SaveState): void => { if (!gone) setState(s) }
+    const left = openPage(day)
+    // It could not be saved before this page was left. One that lost to another window is given up.
+    if (left && !left.clean && left.listen(show) !== 'changed') {
+      saver.current = left
+      setState(left.listen(show))
+      setText(left.text)
+    }
     const read = async (): Promise<void> => {
       if (saver.current && !saver.current.clean) return
       try {
         const stored = await window.api.recordings.page(day)
         // Something may have been typed while it was being read.
         if (gone || (saver.current && !saver.current.clean)) return
-        saver.current = new PageSaver((t, base) => window.api.recordings.savePage(day, t, base), stored, (s) => { if (!gone) setState(s) })
+        saver.current = new PageSaver((t, base) => window.api.recordings.savePage(day, t, base), stored, show)
+        keepPage(day, saver.current)
         setState('saved')
         setText(stored)
         setUnread(false)

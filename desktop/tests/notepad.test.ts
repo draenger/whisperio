@@ -82,6 +82,15 @@ describe('the notepad', () => {
     expect(onDisk()).toContain('MINE again')
   })
 
+  it('what is encrypted stays so while the history is not done yet', () => {
+    writePage(DAY, 'MINE', '')
+    expect(sealNotepad(true)).toBe(true) // the first half of switching it on
+    writePage(DAY, 'MINE again', 'MINE')
+    expect(onDisk()).not.toContain('MINE')
+    expect(sealNotepad()).toBe(true) // it was not switched on after all
+    expect(onDisk()).toContain('MINE again')
+  })
+
   it('is not written in the clear when the history is encrypted and the secure storage is gone', async () => {
     await encrypt(true)
     h.storage = false

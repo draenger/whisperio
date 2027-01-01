@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { createElement } from 'react'
 import { act, render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { RecordingsView } from '../src/renderer/components/recordings/RecordingsPanel'
+import { keepPage, openPage, PageSaver } from '../src/renderer/components/recordings/pageSaver'
 import { dayName } from '../src/renderer/components/recordings/recording'
 
 /**
@@ -360,6 +361,27 @@ describe('RecordingsPanel — what a deletion leaves behind', () => {
     fireEvent.click(await screen.findByText('Confirm?'))
     await screen.findByText(/using 1 audio file of what you deleted.*notepad cannot be read/)
     expect(deleteByDate).toHaveBeenCalled()
+  })
+})
+
+describe('RecordingsPanel — a page that could not be saved', () => {
+  it.each(['Delete this day', 'Delete All'])('%s with the notepad gives it up at once, before asking what stays', async (button) => {
+    const d = new Date(RECORDING.timestamp)
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const saver = new PageSaver(vi.fn().mockRejectedValue(new Error('full')), '', () => {})
+    keepPage(day, saver)
+    saver.change('typed')
+    let keptThen: unknown = 'not asked'
+    mockApi({ recordings: {
+      deleteAll: vi.fn().mockResolvedValue(undefined), deleteByDate: vi.fn().mockResolvedValue(undefined), pageDays: vi.fn().mockResolvedValue([day]),
+      audioStillThere: vi.fn(async () => { keptThen = openPage(day); return 0 })
+    } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(button))
+    const ask = await screen.findByRole('alertdialog')
+    fireEvent.click(within(ask).getByRole('checkbox'))
+    fireEvent.click(within(ask).getByText('Delete both'))
+    await waitFor(() => expect(keptThen).toBeUndefined())
   })
 })
 

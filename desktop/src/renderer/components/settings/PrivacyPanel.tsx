@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { SectionHeader, ToggleRow } from './controls'
+import { dropPages } from '../recordings/pageSaver'
 import {
   derivePrivacyView,
   planToggle,
@@ -118,6 +119,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
         }
       } else if (pending.type === 'erase') {
         const res = await window.api.recordings.deleteAll(true)
+        dropPages()
         setMessage(undeletedMessage(res ? res.undeleted : 0, res ? res.plaintext === true : false))
       } else {
         const res = await window.api.history.resetLocked(

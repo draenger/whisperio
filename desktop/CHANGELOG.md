@@ -86,7 +86,8 @@
 - In the recordings, the arrow keys go from one to the next. Screen readers get headings and a main area.
 - When another program holds a hotkey you try to set, the explanation stays on the screen.
 - A notepad above the recordings: a page for every day, to write on next to what you dictated. It is saved as you type
-  and encrypted when the history is. Deleting recordings keeps it unless you choose otherwise, and nothing deletes it by
+  and encrypted when the history is. Text that cannot be saved, for example on a full disk, is kept while the window is
+  open and tried again. Deleting recordings keeps it unless you choose otherwise, and nothing deletes it by
   age. "Erase all history" in Privacy deletes it too, and says so.
 - Two more ready-made styles for Clean up, Key points and Summary, and "Describe your own style": your AI provider writes
   the instruction from your description. Existing lists are not changed; the ready-made ones are one click away.

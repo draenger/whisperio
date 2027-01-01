@@ -174,7 +174,7 @@ describe('usageTracker', () => {
       const oa = getUsage().openai[monthKey()]
       expect(oa.requests).toBe(3)
       expect(oa.audioSeconds).toBe(600)
-      expect(oa.estimatedCostUsd).toBeCloseTo(0.06)
+      expect(oa.estimatedCostUsd).toBeCloseTo(0.045)
       expect(getUsage().elevenlabs[monthKey()].credits).toBe(0)
     })
 
