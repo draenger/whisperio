@@ -96,9 +96,14 @@ class OpenAiStyleProvidersTest {
     }
 
     @Test fun anotherServerIsAskedOnce() = runBlocking<Unit> {
-        server.enqueueJson("{}", 404)
-        assertFailsWith<ProviderError.Http> { OpenAiProvider("k", "", server.base("/v1"), client).transcribe(req()) }
-        assertEquals(1, server.requestCount)
+        for ((i, model) in listOf("", "gpt-transcribe").withIndex()) {
+            server.enqueueJson("{}", 404)
+            server.enqueueJson("""{"text":"never asked"}""")
+            val p = OpenAiProvider("k", model, server.base("/v1"), client, now = { OpenAiModels.OLD_SPEECH_ENDS - 1 })
+            assertFailsWith<ProviderError.Http> { p.transcribe(req()) }
+            assertEquals(1 + 2 * i, server.requestCount)
+            assertEquals("never asked", p.transcribe(req()).text) // takes the answer that was left
+        }
     }
 
     @Test fun theNewModelGetsItsOwnLanguageFieldOnAnyServer() = runBlocking<Unit> {
