@@ -35,6 +35,7 @@ function Page({ day, theme, button, spoken }: { day: string; theme: Theme; butto
   /** null = not read yet. */
   const [text, setText] = useState<string | null>(null)
   const [unread, setUnread] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<SaveState>('saved')
   const [confirming, setConfirming] = useState(false)
   const saver = useRef<PageSaver | null>(null)
@@ -69,7 +70,7 @@ function Page({ day, theme, button, spoken }: { day: string; theme: Theme; butto
       window.removeEventListener('beforeunload', flush)
       window.removeEventListener('pagehide', flush)
     }
-  }, [day])
+  }, [day, attempt])
   useEffect(() => {
     if (!confirming) return undefined
     const t = setTimeout(() => setConfirming(false), 3000)
@@ -83,7 +84,14 @@ function Page({ day, theme, button, spoken }: { day: string; theme: Theme; butto
   const small: CSSProperties = { ...button, padding: '4px 10px', fontSize: '11px' }
   const words = text?.trim() ? text.trim().split(/\s+/).length : 0
 
-  if (unread) return <span role="alert" style={{ fontSize: 13, color: theme.danger }}>The notepad cannot be opened now, because the history cannot be read.</span>
+  if (unread) {
+    return (
+      <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: theme.danger }}>
+        <span style={{ flex: 1 }}>The notepad cannot be opened now. Its file is left as it is. If this does not pass, you can start a new one; the old file is kept.</span>
+        <button style={small} onClick={() => void window.api.recordings.startNewNotepad().catch(() => {}).then(() => setAttempt((n) => n + 1))}>Start a new notepad</button>
+      </div>
+    )
+  }
   return (
     <>
       <textarea

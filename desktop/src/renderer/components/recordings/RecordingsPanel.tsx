@@ -16,6 +16,7 @@ import { CategoryFilter } from './Categories'
 import { allCategories, type CustomCategory } from '../../../shared/categories'
 import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
+import { DeleteQuestion } from './DeleteQuestion'
 import { Notepad } from './Notepad'
 import { WeekRecap } from './WeekRecap'
 import { mondayOf, weekKey } from '../../../shared/week'
@@ -339,15 +340,32 @@ export function RecordingsView(): ReactElement {
     requestAnimationFrame(() => (document.getElementById(next ? `recording-${next.id}` : 'recordings-list') ?? document.getElementById('recordings-list'))?.focus())
   }
 
-  const handleDeleteAll = useCallback(async () => {
+  /** A day, or 'all': the question that also asks about the notepad. Until it is answered nothing of the notepad is deleted. */
+  const [asking, setAsking] = useState<string | null>(null)
+  const askAboutNotepad = (scope: string): void => {
+    Promise.resolve().then(() => window.api.recordings.pageDays()).then((days) => {
+      if (scope === 'all' ? days.length === 0 : !days.includes(scope)) return
+      setDeleteAllConfirm(false)
+      setDeleteDayConfirm({})
+      setAsking(scope)
+    }).catch(() => { /* it cannot be read, and it stays */ })
+  }
+
+  const handleDeleteAll = async (): Promise<void> => {
     if (!deleteAllConfirm) {
       setDeleteAllConfirm(true)
       setTimeout(() => setDeleteAllConfirm(false), 3000)
+      askAboutNotepad('all')
       return
     }
+    await deleteAll(false)
+  }
+
+  const deleteAll = async (notepadToo: boolean): Promise<void> => {
+    setAsking(null)
     try {
       setActionError(null)
-      const res = await window.api.recordings.deleteAll()
+      const res = await window.api.recordings.deleteAll(notepadToo)
       const warn = undeletedMessage(res ? res.undeleted : 0, res ? res.plaintext === true : false)
       if (warn) setActionError(warn)
       setDeleteAllConfirm(false)
@@ -358,19 +376,25 @@ export function RecordingsView(): ReactElement {
       setDeleteAllConfirm(false)
       setActionError('Failed to delete all recordings. Please try again.')
     }
-  }, [deleteAllConfirm, loadRecordings])
+  }
 
-  const handleDeleteDay = useCallback(async (dateKey: string) => {
+  const handleDeleteDay = async (dateKey: string): Promise<void> => {
     if (!deleteDayConfirm[dateKey]) {
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: true }))
       setTimeout(() => {
         setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))
       }, 3000)
+      askAboutNotepad(dateKey)
       return
     }
+    await deleteDay(dateKey, false)
+  }
+
+  const deleteDay = async (dateKey: string, pageToo: boolean): Promise<void> => {
+    setAsking(null)
     try {
       setActionError(null)
-      await window.api.recordings.deleteByDate(dateKey)
+      await window.api.recordings.deleteByDate(dateKey, pageToo)
       setErased((n) => n + 1)
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))
       await loadRecordings()
@@ -379,7 +403,7 @@ export function RecordingsView(): ReactElement {
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))
       setActionError('Failed to delete recordings for that day. Please try again.')
     }
-  }, [deleteDayConfirm, loadRecordings])
+  }
 
   const workingIds = useSyncExternalStore(onWorkingChange, () => working)
   const handleReprocess = useCallback(async (id: string, only?: string) => {
@@ -618,16 +642,14 @@ export function RecordingsView(): ReactElement {
             />
             {isCapturing ? `Stop · ${formatClock(captureElapsed)}` : 'New Conversation'}
           </button>
-          {!historyLocked && (
-            <button
-              onClick={() => setNotepad((on) => !on)}
-              aria-expanded={notepad}
-              style={{ ...s.toolbarButton, ...(notepad ? { borderColor: theme.accent, color: theme.text } : {}) }}
-              title="A page for every day, to write on"
-            >
-              Notepad
-            </button>
-          )}
+          <button
+            onClick={() => setNotepad((on) => !on)}
+            aria-expanded={notepad}
+            style={{ ...s.toolbarButton, ...(notepad ? { borderColor: theme.accent, color: theme.text } : {}) }}
+            title="A page for every day, to write on"
+          >
+            Notepad
+          </button>
           {recordings.length > 0 && (
             <button
               onClick={() => setWeek((w) => (w ? null : mondayOf(new Date())))}
@@ -666,7 +688,7 @@ export function RecordingsView(): ReactElement {
                 background: deleteAllConfirm ? theme.danger : theme.bgSecondary,
                 borderColor: deleteAllConfirm ? theme.danger : theme.border
               }}
-              title="Delete all recordings and the whole notepad"
+              title="Delete all recordings"
               onMouseEnter={(e) => {
                 if (!deleteAllConfirm) {
                   e.currentTarget.style.background = tint(theme.danger, 15)
@@ -687,6 +709,12 @@ export function RecordingsView(): ReactElement {
           )}
         </div>
       </div>
+
+      {asking === 'all' && (
+        <div style={{ margin: '0 14px 10px' }}>
+          <DeleteQuestion theme={theme} button={s.toolbarButton} what={`all ${recordings.length} recordings`} pages="the whole notepad" onDelete={(too) => void deleteAll(too)} onCancel={() => setAsking(null)} />
+        </div>
+      )}
 
       {!conversationAvailable && !isCapturing && (
         <div style={{ padding: '8px 20px', fontSize: 12, color: theme.textMuted }}>
@@ -737,7 +765,7 @@ export function RecordingsView(): ReactElement {
             query={searchQuery}
             onQueryChange={setSearchQuery}
           />
-          {!searchActive && notepad && !historyLocked && <Notepad key={erased} theme={theme} button={s.toolbarButton} recordings={recordings} />}
+          {!searchActive && notepad && <Notepad key={erased} theme={theme} button={s.toolbarButton} recordings={recordings} />}
           {!searchActive && week && (
             <WeekRecap
               theme={theme}
@@ -881,7 +909,7 @@ export function RecordingsView(): ReactElement {
                               background: dayConfirming ? theme.danger : theme.bgSecondary,
                               borderColor: dayConfirming ? theme.danger : theme.border
                             }}
-                            title="Delete the recordings of this day and its notepad page"
+                            title="Delete all recordings from this day"
                             onMouseEnter={(e) => {
                               if (!dayConfirming) {
                                 e.currentTarget.style.background = tint(theme.danger, 15)
@@ -901,6 +929,16 @@ export function RecordingsView(): ReactElement {
                           </button>
                         </div>}
                       </div>
+                    )}
+                    {showDayHeader && shownCategory === null && asking === dayKey && (
+                      <DeleteQuestion
+                        theme={theme}
+                        button={s.toolbarButton}
+                        what={`the ${dayCounts[dayKey]} recording${dayCounts[dayKey] !== 1 ? 's' : ''} of this day`}
+                        pages="your notepad page from this day"
+                        onDelete={(too) => void deleteDay(dayKey, too)}
+                        onCancel={() => setAsking(null)}
+                      />
                     )}
                     {showDayHeader && shownCategory === null && (
                       <DaySummary

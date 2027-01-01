@@ -211,8 +211,8 @@ export function eraseConfirmText(encrypted: boolean): { title: string; body: str
   return {
     title: 'Erase all history?',
     body: encrypted
-      ? 'This removes the encryption key file first, then deletes every recording and transcript, including older backup copies of the list. It cannot be undone. ' + KEY_REMOVAL_NOTE
-      : 'This deletes every recording and transcript, including older backup copies of the list. It cannot be undone.',
+      ? 'This removes the encryption key file first, then deletes every recording, every transcript and the whole notepad, including older backup copies of the list. It cannot be undone. ' + KEY_REMOVAL_NOTE
+      : 'This deletes every recording, every transcript and the whole notepad, including older backup copies of the list. It cannot be undone.',
     confirmLabel: 'Erase all'
   }
 }

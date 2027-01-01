@@ -329,6 +329,28 @@ describe('RecordingsPanel — the notepad', () => {
   })
 })
 
+describe('RecordingsPanel — deleting recordings next to a written page', () => {
+  const key = (): string => { const d = new Date(RECORDING.timestamp); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  it.each([['Delete this day', false], ['Delete this day', true], ['Delete All', false], ['Delete All', true]])('%s asks in words, and the page goes only when it is ticked (%s)', async (button, too) => {
+    const deleteAll = vi.fn().mockResolvedValue(undefined)
+    mockApi({ recordings: { deleteAll, deleteByDate: vi.fn().mockResolvedValue(undefined), pageDays: vi.fn().mockResolvedValue([key()]) } })
+    const byDate = window.api.recordings.deleteByDate
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(button))
+    const ask = await screen.findByRole('alertdialog')
+    expect(screen.queryByText('Confirm?')).toBeNull()
+    expect(document.activeElement).toBe(within(ask).getByText('Cancel'))
+    const tick = within(ask).getByRole('checkbox') as HTMLInputElement
+    expect(tick.checked).toBe(false)
+    expect(ask.textContent).toContain('It keeps')
+    if (too) fireEvent.click(tick)
+    fireEvent.click(within(ask).getByText(too ? 'Delete both' : 'Delete recordings'))
+    if (button === 'Delete All') expect(deleteAll).toHaveBeenCalledWith(too)
+    else expect(byDate).toHaveBeenCalledWith(key(), too)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+})
+
 describe('RecordingsPanel — a week', () => {
   it('shows its numbers without asking anybody, and asks before the text leaves', async () => {
     const summarizeDay = vi.fn().mockResolvedValue({ status: 'confirm', recipient: 'OpenAI', count: 1 })
@@ -557,7 +579,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(deleteByDate).not.toHaveBeenCalled()
 
     fireEvent.click(within(dayHeaderA).getByText('Confirm?'))
-    expect(deleteByDate).toHaveBeenCalledWith('2024-03-10')
+    expect(deleteByDate).toHaveBeenCalledWith('2024-03-10', false)
 
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByText(/first day recording transcript/)).toBeNull())

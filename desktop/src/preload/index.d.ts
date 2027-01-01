@@ -321,8 +321,9 @@ export interface RecordingsAPI {
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
-  deleteAll: () => Promise<{ undeleted: number; plaintext?: boolean } | void>
-  deleteByDate: (date: string) => Promise<void>
+  deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
+  /** The notepad page of that day stays unless `pageToo`. */
+  deleteByDate: (date: string, pageToo?: boolean) => Promise<void>
   getAudio: (id: string) => Promise<Buffer | null>
   /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
   reprocess: (id: string, wav?: ArrayBuffer | null, only?: string) => Promise<RecordingEntry | null>
@@ -349,10 +350,12 @@ export interface RecordingsAPI {
   deleteDigest: (day: string) => Promise<void>
   /** The days (YYYY-MM-DD) with something on the notepad. */
   pageDays: () => Promise<string[]>
-  /** What the user wrote that day. Rejects while the history is locked. */
+  /** What the user wrote that day. Rejects when the notepad cannot be opened. */
   page: (day: string) => Promise<string>
   /** `base` = the text that was changed. 'changed' = another window was faster, and nothing was stored. An empty text deletes the page. */
   savePage: (day: string, text: string, base: string) => Promise<'saved' | 'changed'>
+  /** Puts a notepad that cannot be opened aside. Does nothing to one that can. */
+  startNewNotepad: () => Promise<void>
   /** Lets the AI give a category to the recordings of a day that have none. Asks first, like summarizeDay. */
   sortDay: (day: string, agreed?: string) => Promise<DaySortResult>
   /** Asks where to save the text of one recording, or of a day (YYYY-MM-DD), and writes the file. */

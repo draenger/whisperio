@@ -12,7 +12,7 @@ import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
 import { writeTemplate } from './templateWriter'
-import { readPage, writePage } from './notepad'
+import { deletePage, eraseNotepad, pageDays, readPage, sealNotepad, startNewNotepad, writePage } from './notepad'
 import { chosenProviders, enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
@@ -45,7 +45,6 @@ import { openRecordingsWindow } from './recordingsWindow'
 import {
   deleteAudio,
   deleteDigest,
-  getPageDays,
   deleteOlderThan,
   saveTextOnly,
   forgetDeletedTexts,
@@ -537,7 +536,12 @@ app.whenReady().then(() => {
     vault: isDataVaultAvailable()
   })))
   ipcMain.handle('history:encryption:set', guard(async (_e, enabled: unknown) => {
-    const res = await setHistoryEncryption(enabled === true)
+    // The notepad first: when it cannot be encrypted, the switch must not say that everything is.
+    if (enabled === true && !sealNotepad(true)) {
+      sealNotepad()
+      return { ok: false, reason: 'unavailable' }
+    }
+    const res = await setHistoryEncryption(enabled === true).finally(() => sealNotepad())
     if (res.ok && enabled === true) sealDrafts()
     // Convert existing audio in the background (idempotent, resumable); never blocks the toggle.
     if (res.ok) void resumeAudioMigration()
@@ -547,12 +551,14 @@ app.whenReady().then(() => {
   // Locked-history recovery: crypto-shred + start fresh. Refuses unless history is really locked.
   ipcMain.handle('history:reset', guard(async (_e, opts?: { confirmDestroy?: boolean }) => {
     const report = await resetLockedHistory(opts?.confirmDestroy === true)
+    if (report.ok) sealNotepad() // the reset turns encryption off
     if (report.ok) deleteLeftoverDrafts()
     return report
   }))
   // Resume an interrupted audio migration (quit/crash mid-job) once at startup.
   try { sweepShreddedOrphans() } catch { /* best-effort */ }
   void resumeAudioMigration()
+  try { sealNotepad() } catch { /* the folder cannot be read; the next start tries again */ }
   void recoverLastRun()
   setInterval(() => { deleteOldRecordings().catch((err) => console.error('[Whisperio] Old recordings were not deleted:', (err as Error).name)) }, 86_400_000)
   ipcMain.handle('recordings:list', guard(() => getRecordings()))
@@ -588,12 +594,17 @@ app.whenReady().then(() => {
   ))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
   ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))
-  ipcMain.handle('recordings:deleteAll', guard(async () => {
+  ipcMain.handle('recordings:deleteAll', guard(async (_e, notepadToo?: unknown) => {
+    // First: if it fails, nothing is deleted, and that is what the window says.
+    if (notepadToo === true) eraseNotepad()
     const report = await deleteAllRecordings(rekeyOpenDrafts)
     deleteLeftoverDrafts()
     return report
   }))
-  ipcMain.handle('recordings:deleteByDate', guard((_e, date: string) => deleteRecordingsByDate(date)))
+  ipcMain.handle('recordings:deleteByDate', guard((_e, date: string, pageToo?: unknown) => {
+    if (pageToo === true) deletePage(date)
+    return deleteRecordingsByDate(date)
+  }))
   ipcMain.handle('recordings:getAudio', guard((_e, id: string) => {
     try {
       return getRecordingAudio(id)
@@ -621,7 +632,8 @@ app.whenReady().then(() => {
     return result
   }))
   ipcMain.handle('recordings:deleteDigest', guard((_e, day: string) => deleteDigest(day)))
-  ipcMain.handle('notepad:days', guard(() => getPageDays()))
+  ipcMain.handle('notepad:days', guard(() => pageDays()))
+  ipcMain.handle('notepad:startNew', guard(() => startNewNotepad()))
   ipcMain.handle('notepad:read', guard((_e, day: unknown) => readPage(day)))
   ipcMain.handle('notepad:write', guard((_e, day: unknown, text: unknown, base: unknown) => writePage(day, text, base)))
   ipcMain.handle('recordings:engines', guard((_e, id: string) => enginesToPickFrom(getEffectiveSettings(), getRecording(id)?.provider === 'conversation')))

@@ -44,8 +44,9 @@
   templates and the default vocabulary are folded, and Language is right below the providers.
 - In the recordings, the arrow keys go from one to the next. Screen readers get headings and a main area.
 - When another program holds a hotkey you try to set, the explanation stays on the screen.
-- A notepad above the recordings: a page for every day, to write on next to what you dictated. It is saved as you type,
-  encrypted together with the history, and deleted with "Delete this day", "Delete All" and by age.
+- A notepad above the recordings: a page for every day, to write on next to what you dictated. It is saved as you type
+  and encrypted when the history is. Deleting recordings keeps it unless you choose otherwise, and nothing deletes it by
+  age. "Erase all history" in Privacy deletes it too, and says so.
 - Two more ready-made styles for Clean up, Key points and Summary, and "Describe your own style": your AI provider writes
   the instruction from your description. Existing lists are not changed; the ready-made ones are one click away.
 - "Week" above the recordings: how many words you dictated, and a summary of the week by your AI provider when you ask for

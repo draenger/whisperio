@@ -72,8 +72,9 @@ describe('PrivacyPanel', () => {
     render(createElement(PrivacyPanel, { s: FAKE_STYLES, theme: darkTheme }))
     fireEvent.click(await screen.findByText('Erase all history', { selector: 'button' }))
     expect(api.deleteAll).not.toHaveBeenCalled()
+    expect((await screen.findByRole('dialog')).textContent).toContain('the whole notepad')
     fireEvent.click(await screen.findByText('Erase all'))
-    await waitFor(() => expect(api.deleteAll).toHaveBeenCalled())
+    await waitFor(() => expect(api.deleteAll).toHaveBeenCalledWith(true))
   })
 
   it('the confirm dialog starts on Cancel, keeps Tab inside and closes on Escape', async () => {

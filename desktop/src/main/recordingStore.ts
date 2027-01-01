@@ -111,13 +111,8 @@ export interface DayDigest {
   from: string[]
 }
 
-/** What the user wrote on the notepad on one day. In the index for the same reason as the summaries. */
-interface NotePage { text: string; at: number }
-
 interface RecordingIndex {
   recordings: RecordingEntry[]
-  /** By day, YYYY-MM-DD in local time. */
-  pages?: Record<string, NotePage>
   /** By day, YYYY-MM-DD in local time. */
   digests?: Record<string, DayDigest>
 }
@@ -524,7 +519,6 @@ export function saveIndex(toSave: RecordingIndex): void {
   const digests = liveDigests(toSave)
   const index: RecordingIndex = { ...toSave, digests }
   if (Object.keys(digests).length === 0) delete index.digests
-  if (Object.keys(index.pages ?? {}).length === 0) delete index.pages
   // Never overwrite a sealed index we cannot open (would destroy the user's history).
   const st = readIndexState()
   if (st.locked) throw new HistoryLockedError()
@@ -750,11 +744,8 @@ export function deleteOlderThan(days: number, what: 'audio' | 'all'): Promise<nu
       gone.add(r.id)
       return tombstone(copy, now, now)
     })
-    const pages = what === 'all' ? Object.entries(index.pages ?? {}).filter(([, page]) => page.at < cutoff).map(([day]) => day) : []
-    for (const day of pages) delete index.pages![day]
-    changed += pages.length
     if (changed > 0) saveIndex(index)
-    if (gone.size > 0 || pages.length > 0) rewriteBackups((text) => pages.reduce(withoutDay, withoutRecordings(text, gone)))
+    if (gone.size > 0) rewriteBackups((text) => withoutRecordings(text, gone))
     return changed
   })
 }
@@ -783,36 +774,6 @@ export function saveDigest(day: string, digest: DayDigest): Promise<boolean> {
     index.digests = { ...index.digests, [day]: digest }
     if (!(day in liveDigests(index))) return false
     saveIndex(index)
-    return true
-  })
-}
-
-/** Throws while the history is locked: an empty page there would look like lost notes. */
-export function getPage(day: string): string {
-  return pageIn(loadIndexForWrite(), day)
-}
-
-/** The days with something on the notepad. */
-export function getPageDays(): string[] {
-  return Object.keys(loadIndex().pages ?? {})
-}
-
-const pageIn = (index: RecordingIndex, day: string): string => {
-  const page = index.pages && Object.hasOwn(index.pages, day) ? index.pages[day] : undefined
-  return typeof page?.text === 'string' ? page.text : ''
-}
-
-/** `base` is the text that was changed. False, and nothing is stored, when another window has changed it too. */
-export function savePage(day: string, text: string, base: string): Promise<boolean> {
-  return enqueue(() => {
-    const index = loadIndexForWrite()
-    const stored = pageIn(index, day)
-    if (stored === text) return true
-    if (stored !== base) return false
-    if (text) index.pages = { ...index.pages, [day]: { text, at: Date.now() } }
-    else delete index.pages![day]
-    saveIndex(index)
-    if (!text) rewriteBackups((backup) => withoutDay(backup, day))
     return true
   })
 }
@@ -924,17 +885,6 @@ function withoutDigests(text: string): string {
   if (!found) return text
   const end = endOfJson(text, found.index + found[0].length)
   return text.slice(0, found.index) + (end === -1 ? '' : text.slice(end))
-}
-
-/** A backup without the notepad page of a day, and without the summary of that day, which has the same name there. */
-function withoutDay(text: string, day: string): string {
-  const name = new RegExp(`(,?)\\s*"${day}"\\s*:\\s*(?=\\{)`)
-  for (let found = name.exec(text); found; found = name.exec(text)) {
-    const end = endOfJson(text, found.index + found[0].length)
-    const rest = end === -1 ? '' : text.slice(end)
-    text = text.slice(0, found.index) + (found[1] ? rest : rest.replace(/^\s*,/, ''))
-  }
-  return text
 }
 
 /**
@@ -1373,12 +1323,9 @@ export function deleteRecordingsByDate(dateStr: string): Promise<void> {
     }
 
     deleteAudioOf(toDelete)
-    const pages = { ...index.pages }
-    const hadPage = Object.hasOwn(pages, dateStr)
-    delete pages[dateStr]
-    saveIndex({ ...index, pages, recordings: toKeep })
+    saveIndex({ ...index, recordings: toKeep })
     const deleted = new Set(toDelete.map((r) => r.id))
-    rewriteBackups((text) => (hadPage ? withoutDay(withoutRecordings(text, deleted), dateStr) : withoutRecordings(text, deleted)))
+    rewriteBackups((text) => withoutRecordings(text, deleted))
   })
 }
 
