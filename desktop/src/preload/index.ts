@@ -40,6 +40,8 @@ export interface DictationAPI {
   /** How loud the open microphone is, 0 to 1, for the bars on every display. */
   reportLevel: (level: number) => void
   onLevel: (callback: (level: number) => void) => () => void
+  /** Seconds until the silence ends the dictation, null = somebody speaks again. */
+  reportSilence: (left: number | null) => void
   /** ... and it has been painted: the microphone opens at once. */
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
@@ -664,6 +666,7 @@ const dictationApi: DictationAPI = {
   onCue: (callback) => listen('dictation:cue', callback),
   reportLevel: (level) => ipcRenderer.send('dictation:level', level),
   onLevel: (callback) => listen('dictation:level', callback),
+  reportSilence: (left) => ipcRenderer.send('dictation:silence', left),
   reportBarShown: (sessionId) => ipcRenderer.send('dictation:bar-shown', sessionId),
   requestStop: (why) => ipcRenderer.send('dictation:stop', why),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
