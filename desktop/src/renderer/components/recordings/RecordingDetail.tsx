@@ -8,6 +8,7 @@ import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type Clean
 import { ConversationSegments } from './ConversationSegments'
 import { CleanupMenu } from './CleanupMenu'
 import { EngineMenu } from './EngineMenu'
+import { NoteText } from './NoteText'
 import { CategoryPicker } from './Categories'
 import type { Category } from '../../../shared/categories'
 import { makeStyles } from './styles'
@@ -20,6 +21,7 @@ export function RecordingDetail({
   onCopy,
   copied,
   onDeleteAudio,
+  onEditText,
   categories,
   onCategory,
   onNewCategory,
@@ -51,6 +53,8 @@ export function RecordingDetail({
   onCopy: () => void
   copied: boolean
   onDeleteAudio: () => void
+  /** False when it was not saved. */
+  onEditText: (text: string, base: string) => Promise<boolean>
   categories: Category[]
   onCategory: (id: string) => void
   onNewCategory: (label: string) => void
@@ -82,6 +86,9 @@ export function RecordingDetail({
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [audioGone, setAudioGone] = useState(!rec.filename)
   const [audioConfirm, setAudioConfirm] = useState(false)
+  /** Transcribing again would replace what the user wrote: what to do once they say yes. */
+  const [replace, setReplace] = useState<{ go: () => void } | null>(null)
+  const askFirst = (go: () => void): void => { if (rec.originalText === undefined) go(); else setReplace({ go }) }
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const failed = rec.status === 'failed'
@@ -281,6 +288,8 @@ export function RecordingDetail({
       </div>
       {!failed && rec.segments && rec.segments.length > 0 ? (
         <ConversationSegments theme={theme} rec={rec} />
+      ) : rec.status === 'completed' && rec.transcription ? (
+        <NoteText key={rec.id} theme={theme} button={ghostBtn} rec={rec} onSave={onEditText} />
       ) : (
         <div style={{ fontSize: 14.5, color: failed ? theme.danger : !rec.transcription && rec.error ? theme.textMuted : theme.text, lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>
           {failed ? friendlyError(rec.error || 'Transcription failed.') : rec.transcription || rec.error || 'No transcription available.'}
@@ -323,7 +332,7 @@ export function RecordingDetail({
           </button>
         )}
         <button
-          onClick={onReprocess}
+          onClick={() => askFirst(onReprocess)}
           disabled={reprocessing || audioGone}
           aria-busy={reprocessing}
           style={reprocessing || audioGone ? { ...ghostBtn, opacity: 0.6, cursor: 'default' } : ghostBtn}
@@ -338,7 +347,7 @@ export function RecordingDetail({
           style={ghostBtn}
           disabled={reprocessing || audioGone}
           load={() => window.api.recordings.engines(rec.id)}
-          onPick={onReprocessWith}
+          onPick={(engine) => askFirst(() => onReprocessWith(engine))}
         />
         {failed && needsProviderSettings(rec.error ?? '') && (
           <button onClick={() => window.api.settings.openTab('providers')} style={ghostBtn}>Open Providers</button>
@@ -375,6 +384,19 @@ export function RecordingDetail({
           {deleteConfirm ? 'Delete for good?' : 'Delete'}
         </button>
       </div>
+
+      {replace && (
+        <div
+          role="alertdialog"
+          aria-label="Replace your text"
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setReplace(null) } }}
+          style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, color: theme.text }}
+        >
+          You changed this text. Transcribing again replaces your version for good.
+          <button style={{ ...ghostBtn, color: theme.danger }} onClick={() => { setReplace(null); replace.go() }}>Replace my version</button>
+          <button autoFocus style={ghostBtn} onClick={() => setReplace(null)}>Keep it</button>
+        </div>
+      )}
 
       {!failed && rec.transcription && (cleanupResult || cleanupHint || cleanupBusy) && (
         <div
@@ -413,6 +435,9 @@ export function RecordingDetail({
             <div style={{ fontSize: 14, color: theme.text, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
               {cleanupResult.text}
             </div>
+          )}
+          {cleanupResult?.ok && rec.editedAt !== undefined && !((rec.cleanedAt ?? 0) > rec.editedAt) && (
+            <span style={{ fontSize: 11.5, color: theme.textMuted, lineHeight: 1.4 }}>Made before you changed the text.</span>
           )}
           {cleanupHint && (
             <span style={{ fontSize: 11.5, color: theme.textMuted, fontStyle: 'italic', lineHeight: 1.4 }} data-testid="cleanup-hint">

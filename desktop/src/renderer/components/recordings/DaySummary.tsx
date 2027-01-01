@@ -1,8 +1,13 @@
 import { useId, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
+import type { RecordingEntry } from './recording'
 
 /** Mirrors recordingStore.ts's DayDigest. */
 export interface DayDigest { text: string; at: number; by: string; from: string[] }
+
+/** How many of its recordings the user has corrected since it was written. */
+export const changedSince = (digest: DayDigest | undefined, recordings: readonly RecordingEntry[]): number =>
+  digest ? recordings.filter((r) => (r.editedAt ?? 0) > digest.at && digest.from.includes(r.id)).length : 0
 
 /** What is going on with the summary of a day, when it is not just there. */
 export type DayJob = 'summary' | 'sort'
@@ -14,13 +19,15 @@ export type SummaryState =
   | { kind: 'note'; message: string }
 
 /** The summary under the header of a day or a week: the question before the first one, and the text. */
-export function DaySummary({ theme, button, period = 'day', digest, newer, state, onRun, onClose, onRemove }: {
+export function DaySummary({ theme, button, period = 'day', digest, newer, changed = 0, state, onRun, onClose, onRemove }: {
   theme: Theme
   button: CSSProperties
   period?: 'day' | 'week'
   digest: DayDigest | undefined
   /** Recordings of that time with a text that the summary does not know. */
   newer: number
+  /** See changedSince. */
+  changed?: number
   state: SummaryState | undefined
   onRun: (job: DayJob, agreed?: string) => void
   onClose: () => void
@@ -89,6 +96,7 @@ export function DaySummary({ theme, button, period = 'day', digest, newer, state
             <span style={{ fontSize: 11.5, color: theme.textMuted }}>
               Written by AI ({digest.by}), check before you rely on it.
               {newer > 0 && ` ${newer} newer recording${newer !== 1 ? 's are' : ' is'} not in it.`}
+              {changed > 0 && ` You changed ${changed === 1 ? 'a text' : `${changed} texts`} after it was written.`}
             </span>
             <div style={row}>
               <button style={small} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>

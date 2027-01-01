@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { daysIn, dayKey, mondayOf, weekKey } from '../../../shared/week'
-import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
+import { changedSince, DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import type { RecordingEntry } from './recording'
 import { TYPING_WPM, weekStats } from './weekStats'
 
@@ -63,6 +63,7 @@ export function WeekRecap({ theme, button, recordings, monday, onMove, aiOn, dig
         button={button}
         period="week"
         digest={digest}
+        changed={changedSince(digest, recordings)}
         newer={digest ? inWeek.filter((r) => !digest.from.includes(r.id)).length : 0}
         state={state}
         onRun={(_job, agreed) => onRun(agreed)}

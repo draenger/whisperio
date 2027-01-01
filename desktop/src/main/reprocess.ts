@@ -56,7 +56,7 @@ async function reprocess(id: string, wavArg: unknown, only: ProviderId | undefin
       if (entry.transcription) throw new Error(NOTHING_RECOGNISED)
       return updateRecording(id, { status: 'completed', transcription: '', error: NOTHING_RECOGNISED })
     }
-    return updateRecording(id, { status: 'completed', transcription: text, error: undefined, ...(only ? { provider: only } : {}) })
+    return updateRecording(id, { status: 'completed', transcription: text, originalText: undefined, error: undefined, ...(only ? { provider: only } : {}) })
   } catch (err) {
     // A text from an earlier attempt is worth more than the news that this one failed.
     if (entry.transcription) throw err

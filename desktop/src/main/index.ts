@@ -1,7 +1,7 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, powerMonitor, session, shell, systemPreferences } from 'electron'
 import { existsSync } from 'fs'
 import path from 'path'
-import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
+import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation } from './dictation'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
@@ -49,6 +49,7 @@ import { openRecordingsWindow } from './recordingsWindow'
 import {
   deleteAudio,
   deleteDigest,
+  editText,
   deleteOlderThan,
   saveTextOnly,
   forgetDeletedTexts,
@@ -673,6 +674,10 @@ app.whenReady().then(() => {
     // filename, id, size, timestamps, segments etc. are dropped (finding #10).
     updateRecording(String(id), sanitizeRecordingUpdate(updates)).finally(() => sendToAllWindows('recordings:changed'))
   ))
+  ipcMain.handle('recordings:editText', guard((_e, id: unknown, text: unknown, base: unknown) => {
+    if (typeof text !== 'string' || text.length > MAX_TRANSCRIPTION) return null
+    return editText(String(id), text, String(base)).finally(() => sendToAllWindows('recordings:changed'))
+  }))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
   ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))
   ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))

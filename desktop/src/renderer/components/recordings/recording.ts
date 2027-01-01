@@ -32,6 +32,9 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   category?: string
   audioWentTo?: string[]
+  originalText?: string
+  editedAt?: number
+  cleanedAt?: number
 }
 
 /** Stable speaker-id ordering + "Speaker N" fallback naming — mirrors

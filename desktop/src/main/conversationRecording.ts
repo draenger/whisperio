@@ -24,6 +24,7 @@ export async function transcribeStoredConversation(id: string, only?: ProviderId
       status: 'completed',
       segments,
       transcription: nothing ? '' : transcription,
+      originalText: undefined,
       error: nothing ? NOTHING_RECOGNISED : undefined
     })
   } catch (err) {

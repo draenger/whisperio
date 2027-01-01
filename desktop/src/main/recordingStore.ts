@@ -97,6 +97,11 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category (shared/categories.ts). Absent = none. */
   category?: string
+  /** What was transcribed, as long as the user's own version stands in `transcription`. */
+  originalText?: string
+  /** When the user last changed the text, and when `cleanedText` was made. */
+  editedAt?: number
+  cleanedAt?: number
   /** Who got the audio (shared/audioTrail.ts). Absent = not known. */
   audioWentTo?: AudioTrail
   /** `updatedAt` when audioWentTo was last right. A version without the trail changes only `updatedAt`. */
@@ -784,6 +789,26 @@ export function updateRecording(id: string, updates: Partial<RecordingEntry>): P
     index.recordings[idx] = { ...index.recordings[idx], ...updates, updatedAt: Date.now() }
     saveIndex(index)
     return index.recordings[idx]
+  })
+}
+
+/**
+ * The user's own version of a text. The transcribed one is kept, and typing it again, or going back to it, ends the edit.
+ * `base` is the text the user started from: null, and nothing is changed, when another one stands there by now.
+ * A conversation is made of turns, and its text is written from them, so it cannot be changed here.
+ */
+export function editText(id: string, text: string, base: string): Promise<RecordingEntry | null> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const r = index.recordings.find((e) => e.id === id && !e.deletedAt)
+    if (!r || r.status !== 'completed' || r.segments?.length || !text.trim() || r.transcription !== base) return null
+    if (text === base) return r
+    const original = r.originalText ?? base
+    const now = Date.now()
+    Object.assign(r, { transcription: text, originalText: original, editedAt: now, updatedAt: now })
+    if (text === original) delete r.originalText
+    saveIndex(index)
+    return r
   })
 }
 
