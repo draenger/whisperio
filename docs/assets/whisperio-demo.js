@@ -53,11 +53,11 @@
     else if (/Linux/i.test(ua)) platform = 'linux';
 
     try {
-      var res = await fetch('https://api.github.com/repos/draenger/whisperio/releases/latest');
+      // Not only the latest release: one platform may be published later than the others.
+      var res = await fetch('https://api.github.com/repos/draenger/whisperio/releases?per_page=20');
       if (!res.ok) return;
-      var data = await res.json();
-      if (data.tag_name && badge) { badge.textContent = data.tag_name; badge.classList.add('show'); }
-      var assets = data.assets || [];
+      var releases = (await res.json()).filter(function (r) { return !r.draft && !r.prerelease; })
+        .sort(function (a, b) { return a.published_at < b.published_at ? 1 : -1; });
       var platforms = [
         { ext: '.exe', label: 'Windows', match: null, plat: 'windows' },
         { ext: '-arm64.dmg', label: 'macOS (Apple Silicon)', match: null, plat: 'mac' },
@@ -65,14 +65,23 @@
         { ext: '.AppImage', label: 'Linux (AppImage)', match: null, plat: 'linux' },
         { ext: '_amd64.deb', label: 'Linux (.deb)', match: null, plat: 'linux' }
       ];
-      for (var i = 0; i < platforms.length; i++)
-        for (var j = 0; j < assets.length; j++)
-          if (assets[j].name.endsWith(platforms[i].ext) && !platforms[i].match) platforms[i].match = assets[j];
+      platforms.forEach(function (p) {
+        releases.some(function (r) {
+          p.match = r.assets.find(function (a) {
+            // The Apple Silicon file ends in .dmg too.
+            return a.name.endsWith(p.ext) && (p.ext !== '.dmg' || !a.name.endsWith('-arm64.dmg'));
+          });
+          p.tag = r.tag_name;
+          return p.match;
+        });
+      });
 
       var primary = null;
       for (var k = 0; k < platforms.length; k++)
         if (platforms[k].plat === platform && platforms[k].match) { primary = platforms[k]; break; }
 
+      var tag = primary ? primary.tag : releases[0] && releases[0].tag_name;
+      if (tag && badge) { badge.textContent = tag; badge.classList.add('show'); }
       if (primary) {
         if (btn) btn.href = primary.match.browser_download_url;
         if (ctaBtn) ctaBtn.href = primary.match.browser_download_url;
