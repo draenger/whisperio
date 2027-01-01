@@ -526,7 +526,12 @@ struct SettingsView: View {
             case .selfHosted:
                 plainField("Server URL", "http://192.168.1.20:8080/v1", binding(\.selfHostedURL))
                 baseURLNotice(.selfHosted, settings.settings.selfHostedURL)
-                keyField("Bearer token (optional)", binding(\.selfHostedKey), placeholder: "leave blank if none")
+                keyField("Bearer token (optional)", binding(\.selfHostedKeyForServer), placeholder: "leave blank if none")
+                if settings.settings.hasKeyOfAnotherServer {
+                    Text("The saved key is for another server and is not sent here. If this server needs a key, enter it.")
+                        .font(WZFont.mono(11)).foregroundStyle(t.muted).lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 plainField("Model", "whisper-large-v3", binding(\.selfHostedModel))
                 // Green "your own server" banner — verbatim design copy, mob-settings.jsx:339-346.
                 HStack(alignment: .top, spacing: 10) {

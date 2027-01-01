@@ -509,7 +509,12 @@ struct MacProvidersTab: View {
         case .selfHosted:
             plainField("Server URL", binding(\.selfHostedURL), placeholder: "http://localhost:8080/v1")
             baseURLNotice(.selfHosted, settings.settings.selfHostedURL)
-            secureField("Bearer token (optional)", binding(\.selfHostedKey), placeholder: "leave blank if none")
+            secureField("Bearer token (optional)", binding(\.selfHostedKeyForServer), placeholder: "leave blank if none")
+            if settings.settings.hasKeyOfAnotherServer {
+                Text("The saved key is for another server and is not sent here. If this server needs a key, enter it.")
+                    .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             plainField("Model", binding(\.selfHostedModel), placeholder: "whisper-large-v3")
         case .onDevice:
             Text("Apple's on-device Speech framework — no configuration, no key, audio never leaves this Mac.")

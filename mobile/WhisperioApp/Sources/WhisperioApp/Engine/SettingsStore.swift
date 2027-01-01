@@ -321,7 +321,7 @@ final class SettingsStore: ObservableObject {
         case .replicate:
             return ReplicateProvider(apiKey: s.replicateKey, model: model)
         case .selfHosted:
-            return SelfHostedProvider(baseURL: s.selfHostedURL, apiKey: s.selfHostedKey,
+            return SelfHostedProvider(baseURL: s.selfHostedURL, apiKey: s.selfHostedKeyForServer,
                                       model: model, language: s.language)
         }
     }
