@@ -258,18 +258,18 @@ describe('CleanupPanel', () => {
       const setCleanupTemplates = vi.fn()
       render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, cleanupTemplates: templates, setCleanupTemplates })))
 
-      const nameInput = screen.getByPlaceholderText('Template name (e.g. Email)') as HTMLInputElement
+      const nameInput = screen.getByPlaceholderText('Style name (e.g. Email)') as HTMLInputElement
       expect(nameInput.value).toBe('Email')
 
       fireEvent.change(nameInput, { target: { value: 'Work email' } })
       expect(setCleanupTemplates).toHaveBeenCalledWith([{ id: 'email', name: 'Work email', prompt: 'Reformat as an email.' }])
     })
 
-    it('adds a blank template when "+ Add template" is clicked', () => {
+    it('adds a blank template when "+ Add style" is clicked', () => {
       const setCleanupTemplates = vi.fn()
       render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, cleanupTemplates: [], setCleanupTemplates })))
 
-      fireEvent.click(screen.getByText('+ Add template'))
+      fireEvent.click(screen.getByText('+ Add style'))
       expect(setCleanupTemplates).toHaveBeenCalledTimes(1)
       const added = setCleanupTemplates.mock.calls[0][0]
       expect(added).toHaveLength(1)
@@ -327,7 +327,7 @@ describe('CleanupPanel', () => {
       delete (props as Partial<CleanupPanelProps>).cleanupTemplates
       delete (props as Partial<CleanupPanelProps>).setCleanupTemplates
       expect(() => render(createElement(CleanupPanel, props))).not.toThrow()
-      expect(screen.getByText('+ Add template')).toBeTruthy()
+      expect(screen.getByText('+ Add style')).toBeTruthy()
     })
   })
 })

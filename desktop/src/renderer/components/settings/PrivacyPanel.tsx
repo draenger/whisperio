@@ -196,8 +196,8 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
           <ToggleRow
             label="Encrypt history and recordings"
             description={
-              'Encrypts transcripts and kept recordings on this device. If you lose access to this ' +
-              "device's secure storage, encrypted history cannot be recovered."
+              'Somebody who copies your files cannot read them. If you move to another computer or reset your system, ' +
+              'the encrypted history cannot be recovered.'
             }
             checked={view.checked}
             onChange={(v) => {
@@ -225,7 +225,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
         >
           <div style={{ fontWeight: 600 }}>{idxUnavailable ? INDEX_UNAVAILABLE_MESSAGE : transient ? LOCKED_TRANSIENT_MESSAGE : LOCKED_MESSAGE}</div>
           {!idxUnavailable && <div style={{ ...s.hint, margin: '4px 0 10px' }}>
-            Resetting destroys the encrypted history and starts fresh. Nothing is created silently. {KEY_REMOVAL_NOTE}
+            Reset deletes the encrypted history and starts an empty one. {KEY_REMOVAL_NOTE}
           </div>}
           {(transient || idxUnavailable) && (
             <button
@@ -259,7 +259,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
         <div style={{ marginTop: '14px' }}>
           <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>Erase all history</div>
           <div style={{ ...s.hint, margin: '2px 0 8px' }}>
-            Deletes every recording, every transcript and the whole notepad, including older backup copies. When history is encrypted the key file is removed first.
+            Deletes every recording, every text and the whole notepad, with their older backup copies.
           </div>
           <button style={dangerBtn} disabled={busy} onClick={() => setPending({ type: 'erase' })}>
             Erase all history

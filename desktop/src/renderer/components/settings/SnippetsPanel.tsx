@@ -73,9 +73,8 @@ export function SnippetsPanel({ snippets, setSnippets, s, theme }: SnippetsPanel
     <div style={s.card}>
       <SectionHeader title="Snippets" s={s} theme={theme} />
       <span style={s.hint}>
-        Say a trigger phrase on its own and Whisperio pastes the saved text instead — e.g. say
-        &ldquo;my address&rdquo; to insert your full address. Matching ignores case and surrounding punctuation,
-        and only fires when the whole dictation is the trigger.
+        Say a short phrase and nothing else, and Whisperio pastes the text you saved for it. For example, say
+        &ldquo;my address&rdquo; to paste your full address.
       </span>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>

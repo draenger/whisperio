@@ -84,7 +84,7 @@ export function AudioTab({
         <SectionHeader title="Recording" s={s} theme={theme} />
         <ToggleRow
           label="Save recordings to disk"
-          description="Keep the audio of dictations for playback and reprocessing. Conversations are always saved."
+          description="Keeps the audio of dictations, so you can play them or transcribe them again. Conversations are always saved."
           checked={saveRecordings}
           onChange={setSaveRecordings}
           theme={theme}
@@ -124,8 +124,8 @@ export function AudioTab({
           theme={theme}
         />
         <ToggleRow
-          label="Skip silent recordings (don't send audio with no speech)"
-          description="Saves cost and avoids made-up text on silent audio. Acts only when 'Save recordings to disk' is on, so a skipped clip is never lost."
+          label="Do not send silent recordings"
+          description="Saves money and avoids made-up text. Works only with &quot;Save recordings to disk&quot;, so nothing is lost."
           checked={silenceGate}
           onChange={setSilenceGate}
           theme={theme}
@@ -153,8 +153,8 @@ export function AudioTab({
           </div>
         )}
         <ToggleRow
-          label="Trim long silence at start/end before sending"
-          description="When 1 s or more of silence is cut, sends the shorter audio as 16 kHz WAV, but only when that file is smaller than the original and within the provider size limit (otherwise the original is sent). The saved recording stays untouched"
+          label="Cut long silence before sending"
+          description="Cuts silence at the start and the end when that makes the file smaller. The saved recording stays whole."
           checked={trimSilence}
           onChange={setTrimSilence}
           theme={theme}

@@ -138,7 +138,7 @@ export function CleanupMenu({
               onMouseEnter={(e) => (e.currentTarget.style.background = theme.bgTertiary)}
               onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             >
-              {t.name || 'Untitled template'}
+              {t.name || 'Style without a name'}
             </button>
           ))}
 

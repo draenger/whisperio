@@ -27,7 +27,7 @@ export type SetResult =
 export const LOCKED_MESSAGE = "History is encrypted and can't be unlocked on this device. New dictations can't be saved until it is unlocked or reset."
 
 export const LOCKED_TRANSIENT_MESSAGE =
-  "History is encrypted but the key couldn't be unlocked right now. Your operating system's secure storage (Keychain, keyring) may be locked or busy. Unlock it and try again before resetting. New dictations can't be saved until it is unlocked."
+  "History is encrypted, and its key cannot be opened right now. The secure storage of your system may be locked or busy. Unlock it and try again before you reset. Until then new dictations can't be saved."
 
 export const INDEX_UNAVAILABLE_MESSAGE =
   'History file is locked by another program or damaged — nothing was deleted. Close backup/antivirus tools and try again.'
@@ -176,10 +176,10 @@ export function planToggle(next: boolean, ctx: ToggleContext): ToggleDialog | nu
       warnGithub: ctx.githubConnected,
       title: 'Encrypt history and recordings?',
       body: [
-        'Transcripts and kept recordings are encrypted on this device with a key held by your operating system (Keychain, DPAPI or keyring). It protects against someone copying your files or backups.',
-        'If you lose access to this device\'s secure storage (reset the OS profile, move to another PC, lose the keychain), encrypted history cannot be recovered.',
-        'Existing items are converted in the background. Deleting the old readable copies does not guarantee physical erasure on SSDs; only data written encrypted from the start is guaranteed.',
-        'It does not protect against malware running as you, nor files you export.'
+        'Texts and recordings are encrypted on this computer. Your system keeps the key. Somebody who copies your files or backups cannot read them.',
+        'If you reset your system, lose its keychain or move to another computer, encrypted history cannot be recovered.',
+        'What you already have is encrypted in the background. On an SSD, traces of the old readable files may stay. Only what you record from now on is safe from that.',
+        'It does not protect files you save elsewhere, or against harmful programs on your computer.'
       ],
       confirmLabel: 'Encrypt'
     }
@@ -189,14 +189,14 @@ export function planToggle(next: boolean, ctx: ToggleContext): ToggleDialog | nu
     warnGithub: false,
     title: 'Turn off encryption?',
     body: [
-      'History and recordings are decrypted back to readable files. Anyone with access to your files will be able to read them.'
+      'History and recordings become readable files again. Anyone with access to your files can read them.'
     ],
     confirmLabel: 'Decrypt'
   }
 }
 
 export const GITHUB_WARNING =
-  'GitHub sync is on. Sync only carries your API keys (never history or recordings), and it is not covered by this setting. You can turn sync off now if you prefer.'
+  'GitHub sync is on. It carries only your API keys, never history or recordings. This setting does not change it.'
 
 export type EraseStep = 'confirm' | 'shred-key' | 'delete-files'
 

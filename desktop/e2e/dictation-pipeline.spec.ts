@@ -68,12 +68,12 @@ test('speech is recorded, transcribed by the configured server and put on the cl
     return index.recordings.map((r: { status: string; transcription?: string }) => [r.status, r.transcription])
   }).toEqual([['completed', 'Hello from the test microphone.']])
 
-  // Re-transcribe starts from the stored WebM; the local server must get WAV again, with sound in it.
+  // It starts from the stored WebM; the local server must get WAV again, with sound in it.
   uploads.length = 0
   const page = await openSettingsWindow(launched.app)
   await openTab(page, 'Recordings')
   await page.getByText('Hello from the test microphone.').first().hover() // the row shows its buttons then
-  await page.getByRole('button', { name: 'Reprocess', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Transcribe again', exact: true }).first().click()
   await expect.poll(() => uploads.length, { timeout: 20_000 }).toBe(1)
   const start = uploads[0].body.indexOf('RIFF')
   expect(start).toBeGreaterThan(-1)

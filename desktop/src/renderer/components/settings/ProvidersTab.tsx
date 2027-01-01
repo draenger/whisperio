@@ -185,7 +185,7 @@ export function ProvidersTab({
   return (
     <>
       <div style={s.card}>
-        <SectionHeader title="Provider Chain" s={s} theme={theme} />
+        <SectionHeader title="Speech to text" s={s} theme={theme} />
         <span style={s.hint}>The first provider is used. If it fails, the next one takes over. Change the order with the arrows.</span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '10px' }}>
           {orderedProviders.map((provider) => {
@@ -229,7 +229,7 @@ export function ProvidersTab({
                       <span style={{
                         fontFamily: 'var(--wsp-font-mono)', fontSize: '10px', fontWeight: 700,
                         letterSpacing: '0.1em', textTransform: 'uppercase', color: theme.accentLight, marginLeft: '8px'
-                      }}>Primary</span>
+                      }}>First</span>
                     )}
                   </div>
 
@@ -294,7 +294,7 @@ export function ProvidersTab({
                     {provider.id === 'openai' && (
                       <>
                         <ApiKeyField check="openai" onChecked={(key, ok) => onKeyChecked("openai", key, ok)} provider="OpenAI" value={apiKey} onChange={setApiKey} placeholder="sk-..." s={s} />
-                        <label htmlFor="transcription-prompt" style={{ ...s.label, marginTop: '8px' }}>Transcription Prompt</label>
+                        <label htmlFor="transcription-prompt" style={{ ...s.label, marginTop: '8px' }}>Names and words OpenAI should know</label>
                         <textarea id="transcription-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} style={s.textarea} />
                       </>
                     )}
@@ -327,7 +327,7 @@ export function ProvidersTab({
                           placeholder="openai/whisper"
                           style={s.input}
                         />
-                        <span style={s.hint}>Any Replicate speech-to-text model, as owner/name. Defaults to openai/whisper.</span>
+                        <span style={s.hint}>Any Replicate speech-to-text model, as owner/name. If empty: openai/whisper.</span>
                       </>
                     )}
                     {provider.id === 'groq' && (

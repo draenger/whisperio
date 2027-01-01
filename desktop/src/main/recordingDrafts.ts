@@ -32,7 +32,7 @@ interface OpenDraft {
   stopped: boolean
 }
 
-export const INTERRUPTED_MESSAGE = 'Interrupted before it was transcribed. The audio is safe: choose Re-transcribe.'
+export const INTERRUPTED_MESSAGE = 'Interrupted before it was transcribed. The audio is safe: choose Transcribe again.'
 /** Same limit as useDictation: anything shorter holds no speech. */
 const MIN_AUDIO_BYTES = 1000
 const SUFFIX = '.part'

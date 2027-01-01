@@ -268,7 +268,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
     const view = render(createElement(SettingsForm))
     await screen.findByText('Get started')
     fireEvent.click(screen.getByText('Providers'))
-    expect(screen.getByText('Provider Chain')).toBeTruthy()
+    expect(screen.getByText('Speech to text')).toBeTruthy()
     expect(screen.getByText('Needs setup')).toBeTruthy()
     // The key field is open, not hidden behind the cog.
     expect(screen.getByLabelText('OpenAI API Key')).toBeTruthy()

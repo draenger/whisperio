@@ -159,7 +159,7 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     mockApi({ recordings: { reprocess, engines } })
     render(createElement(RecordingsView))
     await openDetail()
-    const arrow = screen.getByLabelText('Re-transcribe with another engine')
+    const arrow = screen.getByLabelText('Transcribe again with another provider')
     fireEvent.click(arrow)
     const [first, second] = await screen.findAllByRole('menuitem')
     expect(engines).toHaveBeenCalledWith('rec-1')
@@ -170,7 +170,7 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     expect(document.activeElement).toBe(second)
     fireEvent.keyDown(second, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.getByText('Re-transcribe')).toBeTruthy() // Escape closed the menu, not the recording
+    expect(screen.getByText('Transcribe again')).toBeTruthy() // Escape closed the menu, not the recording
     fireEvent.click(arrow)
     fireEvent.click(await screen.findByText('Groq'))
     await waitFor(() => expect(reprocess).toHaveBeenCalledWith('rec-1', null, 'groq'))
@@ -180,7 +180,7 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     mockApi({ recordings: { engines: vi.fn().mockResolvedValue([{ id: 'openai', label: 'OpenAI', on: true }]) } })
     render(createElement(RecordingsView))
     await openDetail()
-    const arrow = screen.getByLabelText('Re-transcribe with another engine')
+    const arrow = screen.getByLabelText('Transcribe again with another provider')
     fireEvent.click(arrow)
     expect((await screen.findByRole('menu')).style.left).toBe('0px')
     fireEvent.click(arrow)
@@ -193,7 +193,7 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     mockApi({ recordings: { engines: vi.fn().mockResolvedValue([]) } })
     render(createElement(RecordingsView))
     await openDetail()
-    fireEvent.click(screen.getByLabelText('Re-transcribe with another engine'))
+    fireEvent.click(screen.getByLabelText('Transcribe again with another provider'))
     expect((await screen.findByRole('menu')).textContent).toContain('Add a key in Settings')
   })
 })
@@ -439,7 +439,7 @@ describe('RecordingsPanel — a week', () => {
     fireEvent.click(within(box).getByText('Summarize week'))
     expect((await within(box).findByRole('alertdialog')).textContent).toContain('The text of 1 recording from this week will be sent to OpenAI')
     expect(summarizeDay.mock.calls[0][0]).toMatch(/^week-\d{4}-\d\d-\d\d$/)
-    fireEvent.click(within(box).getByText('Week before'))
+    fireEvent.click(within(box).getByText('Previous week'))
     expect(box.textContent).toContain('No text was dictated in this week.')
     expect(within(box).queryByText('Summarize week')).toBeNull()
   })
@@ -461,11 +461,11 @@ describe('RecordingsPanel — text without audio', () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, filename: '', size: 0 }]), getAudio: vi.fn().mockResolvedValue(null) } })
     render(createElement(RecordingsView))
     await screen.findByText(/we need to finish the report/)
-    expect(screen.queryByLabelText('Reprocess')).toBeNull()
+    expect(screen.queryByLabelText('Transcribe again')).toBeNull()
     await openDetail()
     expect(screen.getByText(/Only the text was kept/)).toBeTruthy()
     expect(screen.queryByText('Delete audio, keep text')).toBeNull()
-    expect(screen.getByText('Re-transcribe').closest('button')!.disabled).toBe(true)
+    expect(screen.getByText('Transcribe again').closest('button')!.disabled).toBe(true)
   })
 })
 
@@ -564,7 +564,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     fireEvent.click(await screen.findByLabelText('Cancel the cleanup'))
     expect(cancelCleanup).toHaveBeenCalledWith('rec-1')
     await waitFor(() => expect(screen.getByText('Clean up')).toBeTruthy())
-    expect(screen.queryByText(/raw kept/)).toBeNull()
+    expect(screen.queryByText(/is unchanged/)).toBeNull()
 
     cleanupMock.mockResolvedValue({ text: '', ok: false, cleanedWith: 'full', stopped: 'timeout' })
     fireEvent.click(screen.getByText('Clean up'))
@@ -615,7 +615,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     fireEvent.click(screen.getByText('Clean up (full)'))
 
     await waitFor(() => expect(screen.getByTestId('cleanup-hint')).toBeTruthy())
-    expect(screen.getByTestId('cleanup-hint').textContent).toMatch(/AI unreachable — raw kept/)
+    expect(screen.getByTestId('cleanup-hint').textContent).toMatch(/no usable answer. Your text is unchanged/)
   })
 
   it('fails soft with the same inline hint when the IPC call itself rejects (e.g. no handler registered)', async () => {
@@ -629,7 +629,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     fireEvent.click(screen.getByText('Clean up (full)'))
 
     await waitFor(() => expect(screen.getByTestId('cleanup-hint')).toBeTruthy())
-    expect(screen.getByTestId('cleanup-hint').textContent).toMatch(/AI unreachable — raw kept/)
+    expect(screen.getByTestId('cleanup-hint').textContent).toMatch(/no usable answer. Your text is unchanged/)
   })
 
   it('groups recordings by local day with a header per day, then deletes a day after a second confirm click', async () => {
@@ -739,7 +739,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
       })
       render(createElement(RecordingsView))
       await openDetail()
-      fireEvent.click(screen.getByText('Re-transcribe'))
+      fireEvent.click(screen.getByText('Transcribe again'))
       await waitFor(() => expect(reprocess).toHaveBeenCalledTimes(1))
       return reprocess.mock.calls
     }
@@ -772,11 +772,11 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     mockApi({ recordings: { reprocess } })
     render(createElement(RecordingsView))
     await openDetail()
-    fireEvent.click(screen.getByText('Re-transcribe'))
+    fireEvent.click(screen.getByText('Transcribe again'))
     fireEvent.click(await screen.findByText('Transcribing…'))
     await waitFor(() => expect(reprocess).toHaveBeenCalledTimes(1))
     await act(async () => done(null))
-    expect(await screen.findByText('Re-transcribe')).toBeTruthy()
+    expect(await screen.findByText('Transcribe again')).toBeTruthy()
     expect(reprocess).toHaveBeenCalledTimes(1)
   })
 
@@ -794,7 +794,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     render(createElement(RecordingsView))
     fireEvent.click(await screen.findByText(/we need to finish the report/))
     expect(await screen.findByText(/audio file is not on this computer/)).toBeTruthy()
-    const button = screen.getByText('Re-transcribe').closest('button')!
+    const button = screen.getByText('Transcribe again').closest('button')!
     expect(button.disabled).toBe(true)
     fireEvent.click(button)
     expect(reprocess).not.toHaveBeenCalled()
@@ -822,7 +822,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     mockApi({ recordings: { reprocess: vi.fn(() => new Promise((_r, no) => { fail = no })) } })
     const first = render(createElement(RecordingsView))
     await openDetail()
-    fireEvent.click(screen.getByText('Re-transcribe'))
+    fireEvent.click(screen.getByText('Transcribe again'))
     await waitFor(() => expect(fail).toBeTruthy())
     first.unmount()
     await act(async () => fail(new Error('No speech was recognised')))
@@ -856,7 +856,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     mockApi({ recordings: { reprocess } })
     const first = render(createElement(RecordingsView))
     await openDetail()
-    fireEvent.click(screen.getByText('Re-transcribe'))
+    fireEvent.click(screen.getByText('Transcribe again'))
     await waitFor(() => expect(reprocess).toHaveBeenCalledTimes(1))
     first.unmount()
     render(createElement(RecordingsView))
@@ -864,7 +864,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     fireEvent.click(await screen.findByText('Transcribing…'))
     expect(reprocess).toHaveBeenCalledTimes(1)
     await act(async () => done(null))
-    expect(await screen.findByText('Re-transcribe')).toBeTruthy()
+    expect(await screen.findByText('Transcribe again')).toBeTruthy()
   })
 
   it('a failed row shows the whole message, also the part that says what to do', async () => {
@@ -931,7 +931,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     render(createElement(RecordingsView))
     await openDetail()
 
-    fireEvent.click(screen.getByText('Re-transcribe'))
+    fireEvent.click(screen.getByText('Transcribe again'))
 
     await waitFor(() => expect(screen.getByTestId('recordings-action-error')).toBeTruthy())
     expect(screen.getByTestId('recordings-action-error').textContent).toMatch(/Failed to reprocess recording, nothing was changed. reprocess failed/)

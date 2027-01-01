@@ -114,9 +114,7 @@ export function ContextTonePanel({
       {contextAwareTone && (
         <>
           <span style={s.hint}>
-            When AI cleanup rewrites your transcript, Whisperio checks the foreground app&apos;s process name
-            against the table below and nudges the register accordingly — meaning never changes, only tone.
-            Raw dictation is never affected.
+            Choose a tone for each app. AI cleanup uses it, for example formal in email. Without AI cleanup nothing changes.
           </span>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
@@ -159,7 +157,7 @@ export function ContextTonePanel({
                 </button>
               </div>
             ))}
-            {entries.length === 0 && <span style={s.hint}>No app mappings yet — add one below.</span>}
+            {entries.length === 0 && <span style={s.hint}>No apps yet. Add one below.</span>}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>

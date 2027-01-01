@@ -66,7 +66,7 @@ export function CleanupTemplatesEditor({
     setTemplates([...latest.current, { id, name: 'New style', prompt: result.prompt }])
     setDescription('')
     requestAnimationFrame(() => {
-      const names = list.current?.querySelectorAll<HTMLInputElement>('input[aria-label="Template name"]')
+      const names = list.current?.querySelectorAll<HTMLInputElement>('input[aria-label="Style name"]')
       const last = names?.[names.length - 1]
       last?.focus()
       last?.select()
@@ -88,9 +88,9 @@ export function CleanupTemplatesEditor({
         gap: '8px'
       }}
     >
-      <Fold title="Cleanup templates" note={templates.map((t) => t.name.trim()).filter(Boolean).join(', ') || 'none'} theme={theme}>
+      <Fold title="Styles" note={templates.map((t) => t.name.trim()).filter(Boolean).join(', ') || 'none'} theme={theme}>
       <span style={s.hint}>
-        Format-to-X presets offered in the recordings list&apos;s Clean up menu, alongside plain full/light cleanup.
+        You find them under Clean up in every recording.
       </span>
 
       {templates.map((t, i) => (
@@ -111,14 +111,14 @@ export function CleanupTemplatesEditor({
               type="text"
               value={t.name}
               onChange={(e) => updateAt(i, { name: e.target.value })}
-              placeholder="Template name (e.g. Email)"
-              aria-label="Template name"
+              placeholder="Style name (e.g. Email)"
+              aria-label="Style name"
               style={{ ...s.input, flex: 1 }}
             />
             <button
               onClick={() => removeAt(i)}
-              title={`Remove "${t.name || 'template'}"`}
-              aria-label={`Remove "${t.name || 'template'}"`}
+              title={`Remove "${t.name || 'style'}"`}
+              aria-label={`Remove "${t.name || 'style'}"`}
               style={{
                 background: 'transparent',
                 border: `1px solid ${theme.border}`,
@@ -140,8 +140,8 @@ export function CleanupTemplatesEditor({
               value={t.prompt}
               onChange={(e) => updateAt(i, { prompt: e.target.value })}
               rows={4}
-              placeholder="Instruction the AI applies to the raw transcript…"
-              aria-label={`Instruction for ${t.name || 'the new template'}`}
+              placeholder="What the AI should do with your text"
+              aria-label={`Instruction for ${t.name || 'the new style'}`}
               style={s.textarea}
             />
           </Fold>
@@ -152,7 +152,7 @@ export function CleanupTemplatesEditor({
         onClick={addTemplate}
         style={{ ...quiet, alignSelf: 'flex-start', marginTop: '4px' }}
       >
-        + Add template
+        + Add style
       </button>
 
       {missing.length > 0 && (

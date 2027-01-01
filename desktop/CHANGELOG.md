@@ -6,6 +6,10 @@
 - Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the
   AI works, with a Cancel button; Escape works too. What was cleaned up before stays.
 
+### Simpler words
+- One word for one thing: cleanup templates are "Styles", "Re-transcribe" and "Reprocess" are "Transcribe again", an engine is a
+  provider, and "Provider Chain" is "Speech to text". Long descriptions in General, Audio, Providers and Privacy are shorter.
+
 ### Messages that were not always true
 - When another program holds the clipboard, a dictation tries again and then says "Not pasted". Before, the old content of
   the clipboard was pasted and the app said "Pasted".

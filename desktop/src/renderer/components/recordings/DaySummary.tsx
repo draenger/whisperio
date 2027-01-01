@@ -59,8 +59,8 @@ export function DaySummary({ theme, button, period = 'day', digest, newer, state
           style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
         >
           <span id={question} style={{ fontSize: 13, lineHeight: 1.5, color: theme.text }}>
-            The text of {state.count} recording{state.count !== 1 ? 's' : ''} from this {period} will be sent to <b>{state.recipient}</b>, the AI
-            provider from your settings. The audio is not sent. Next time {state.job === 'sort' ? 'sorting' : 'a summary'} does not ask again.
+            The text of {state.count} recording{state.count !== 1 ? 's' : ''} from this {period} will be sent to <b>{state.recipient}</b>.
+            The audio is not sent. Next time {state.job === 'sort' ? 'sorting' : 'a summary'} does not ask again.
           </span>
           <div style={row}>
             <button style={small} onClick={() => { box.current?.focus(); onRun(state.job, state.recipient) }}>Send to {state.recipient}</button>

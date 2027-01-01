@@ -41,7 +41,7 @@ export function WeekRecap({ theme, button, recordings, monday, onMove, aiOn, dig
           {current ? 'This week' : 'Week'}{' '}
           <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: theme.textMuted }}>{date(days[0])} to {date(days[6])}</span>
         </h2>
-        <button style={small} onClick={() => onMove(-1)}>Week before</button>
+        <button style={small} onClick={() => onMove(-1)}>Previous week</button>
         <button style={{ ...small, opacity: current ? 0.5 : 1 }} disabled={current} onClick={() => onMove(1)}>Next week</button>
       </div>
       {stats.recordings === 0 ? (

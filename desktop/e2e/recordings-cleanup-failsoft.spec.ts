@@ -50,7 +50,7 @@ test('Clean up with no reachable AI provider fails soft (raw kept, inline hint)'
     // Fail-soft result: inline hint, never a native dialog / thrown error.
     const hint = page.getByTestId('cleanup-hint')
     await expect(hint).toBeVisible({ timeout: 10_000 })
-    await expect(hint).toHaveText('AI unreachable — raw kept.')
+    await expect(hint).toHaveText('The AI gave no usable answer. Your text is unchanged.')
 
     // The raw transcript is untouched — the fail-soft path never mutates it.
     await expect(page.getByText(SEEDED_TRANSCRIPT, { exact: true })).toBeVisible()

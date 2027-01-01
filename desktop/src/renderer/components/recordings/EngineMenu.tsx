@@ -6,7 +6,7 @@ export interface EngineChoice { id: string; label: string; on: boolean; goesTo: 
 
 const MENU_WIDTH = 260
 
-/** The arrow next to "Re-transcribe": the same again, with an engine the user picks by name. */
+/** The arrow next to "Transcribe again": the same again, with an engine the user picks by name. */
 export function EngineMenu({ theme, style, disabled, load, onPick }: {
   theme: Theme
   style: CSSProperties
@@ -47,8 +47,8 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
     >
       <button
         ref={button}
-        aria-label="Re-transcribe with another engine"
-        title="Re-transcribe with another engine"
+        aria-label="Transcribe again with another provider"
+        title="Transcribe again with another provider"
         aria-haspopup="menu"
         aria-expanded={engines !== null}
         disabled={disabled}
@@ -65,7 +65,7 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
         <div
           ref={menu}
           role="menu"
-          aria-label="Re-transcribe with"
+          aria-label="Transcribe again with"
           tabIndex={-1}
           style={{
             position: 'absolute', top: 'calc(100% + 6px)', [toLeft ? 'right' : 'left']: 0, zIndex: 20, minWidth: MENU_WIDTH, maxHeight: 260, overflowY: 'auto',
@@ -74,7 +74,7 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
           }}
         >
           {engines.length === 0 && (
-            <div style={{ padding: '7px 10px', fontSize: 13, color: theme.textMuted }}>No engine is ready. Add a key in Settings, Providers.</div>
+            <div style={{ padding: '7px 10px', fontSize: 13, color: theme.textMuted }}>No provider is ready. Add a key in Settings, Providers.</div>
           )}
           {engines.map((e) => (
             <button

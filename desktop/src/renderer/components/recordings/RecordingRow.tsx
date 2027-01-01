@@ -125,8 +125,8 @@ export function RecordingRow({
             onClick={onReprocess}
             disabled={working}
             style={s.actionButton}
-            title="Reprocess"
-            aria-label="Reprocess"
+            title="Transcribe again"
+            aria-label="Transcribe again"
             onMouseEnter={(e) => {
               e.currentTarget.style.background = theme.bgTertiary
               e.currentTarget.style.color = theme.accent

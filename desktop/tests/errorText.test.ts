@@ -13,7 +13,7 @@ describe('friendlyError', () => {
     ['Self-hosted transcription request timed out after 45s', 'Your server did not answer in time. Try again.'],
     ['Self-hosted API error 401', 'Your server did not accept the key, or it needs one. Check it in Settings, Providers.'],
     ['Failed to parse transcription response (HTTP 200)', 'The provider sent an answer that Whisperio cannot read. Try again later.'],
-    ['The local model needs WAV audio, which is not available for this clip', 'This recording could not be prepared for the local model. Try Re-transcribe, or use a cloud provider.'],
+    ['The local model needs WAV audio, which is not available for this clip', 'This recording could not be prepared for the local model. Try Transcribe again, or use a cloud provider.'],
     ['Groq API error 429', 'Too many requests to Groq at once. Wait a moment and try again.'],
     ['Deepgram API error 413', 'The recording is too long for Deepgram.'],
     ['Mistral API error 400', 'Mistral could not process this recording. (error 400)'],

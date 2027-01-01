@@ -23,8 +23,8 @@ import { WeekRecap } from './WeekRecap'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
-const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
-const CLEANUP_TIMEOUT_HINT = 'The AI took too long — raw kept.'
+const CLEANUP_UNREACHABLE_HINT = 'The AI gave no usable answer. Your text is unchanged.'
+const CLEANUP_TIMEOUT_HINT = 'The AI took too long. Your text is unchanged.'
 
 /** Recordings being transcribed again. Outside the view, because that goes away when another tab is opened. */
 let working: readonly string[] = []
@@ -645,7 +645,7 @@ export function RecordingsView(): ReactElement {
                 ? isCapturing
                   ? 'Stop conversation recording'
                   : 'Start a new conversation recording'
-                : 'Conversations need ElevenLabs, OpenAI, Deepgram or AssemblyAI, turned on in Providers and with a key'
+                : 'Turn on a provider for conversations first'
             }
             style={{
               ...s.toolbarButton,
@@ -747,7 +747,7 @@ export function RecordingsView(): ReactElement {
 
       {!conversationAvailable && !isCapturing && (
         <div style={{ padding: '8px 20px', fontSize: 12, color: theme.textMuted }}>
-          To record a conversation, turn on ElevenLabs, OpenAI, Deepgram or AssemblyAI in Providers and add its key.
+          Conversations need ElevenLabs, OpenAI, Deepgram or AssemblyAI. Turn one on in Providers and add its key.
         </div>
       )}
 

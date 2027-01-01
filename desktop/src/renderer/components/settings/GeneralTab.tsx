@@ -101,14 +101,14 @@ export function GeneralTab({
         {notStarted && <span role="alert" style={{ ...s.hint, color: theme.danger }}>Windows will not start Whisperio. Check Startup apps in the Windows settings.</span>}
         <ToggleRow
           label="Check for updates"
-          description="Periodically contact GitHub to look for new Whisperio releases"
+          description="Asks GitHub from time to time whether there is a newer version."
           checked={checkForUpdates}
           onChange={setCheckForUpdates}
           theme={theme}
         />
         <ToggleRow
           label="Allow control via whisperio:// links"
-          description="Warning: any website or app can open these links. When on, whisperio://stop and whisperio://cancel work from Raycast, Alfred, Shortcuts or Stream Deck. Off by default."
+          description="For tools such as Stream Deck: links can stop or cancel a recording. Warning: any website or app can open them."
           checked={allowUrlControl}
           onChange={setAllowUrlControl}
           theme={theme}
@@ -116,7 +116,7 @@ export function GeneralTab({
         {allowUrlControl && (
           <ToggleRow
             label="Also allow links to start recording"
-            description="Lets whisperio://start and whisperio://toggle begin recording (microphone) without you touching the app. Ignored while the screen is locked. whisperio://send is never allowed."
+            description="A link can then turn on the microphone, but not while the screen is locked. Links can never press Enter for you."
             checked={allowUrlStart}
             onChange={setAllowUrlStart}
             theme={theme}
@@ -130,7 +130,7 @@ export function GeneralTab({
           <>
             <ToggleRow
               label="Paste into the window where I started"
-              description="Even if you go to another window while you speak. If that window is closed, nothing is pasted and the text stays on the clipboard. When off, the text goes to the window you are in at the end."
+              description="Even if you go to another window while you speak. If it is closed, the text stays on the clipboard."
               checked={lockTargetWindow}
               onChange={setLockTargetWindow}
               theme={theme}
@@ -142,7 +142,7 @@ export function GeneralTab({
             )}
             <ToggleRow
               label="Always press Enter after pasting"
-              description="Warning: in a chat this sends the message before you can read it, and in a terminal it runs the text. Works for your dictation hotkey, and only in the window where you started."
+              description="Warning: a chat sends the message before you can read it, and a terminal runs it. Only for the dictation hotkey, in the window where you started."
               checked={dictateAlwaysSends}
               onChange={setDictateAlwaysSends}
               theme={theme}
@@ -151,7 +151,7 @@ export function GeneralTab({
         )}
         <ToggleRow
           label="Restore my previous clipboard after pasting"
-          description="Put back the text, image, HTML or RTF you had copied before dictating, if nothing new was copied in the meantime. Files and app-specific formats are not restored. Best-effort timing; off by default."
+          description="Text and images you copied before come back, unless you copy something new. Copied files do not."
           checked={restoreClipboard}
           onChange={setRestoreClipboard}
           theme={theme}
@@ -174,7 +174,7 @@ export function GeneralTab({
               </span>
             </div>
             <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>
-              Wait before restoring. Raise it if a slow app pastes your previous clipboard instead of the dictation.
+              How long to wait. Choose more if a slow program pastes the old text.
             </div>
           </div>
         )}
