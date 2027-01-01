@@ -1,4 +1,4 @@
-import { useId, type ReactElement, type ReactNode } from 'react'
+import { useState, useId, type ReactElement, type ReactNode } from 'react'
 import { type Theme } from '../../theme'
 
 export function Keycap({ children, theme }: { children: ReactNode; theme: Theme }): ReactElement {
@@ -173,7 +173,7 @@ export function ToggleRow({
 /** Card section header: 3×15 accent tick + title, ported from
  * docs/design/wz-parts.jsx's Section(). Exported so feature panels
  * (CleanupPanel, UsagePanel) reuse this instead of a bare
- * `<h3 style={s.cardTitle}>` — keeps every settings card's header visually
+ * `<h2 style={s.cardTitle}>` — keeps every settings card's header visually
  * consistent (General/Providers/Audio/Hotkeys/Updates/Sync/AI Cleanup/Usage). */
 export function SectionHeader({
   title,
@@ -189,8 +189,29 @@ export function SectionHeader({
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
       <span style={{ width: '3px', height: '15px', borderRadius: '2px', background: theme.accent, flexShrink: 0 }} />
-      <h3 style={{ ...s.cardTitle, flex: 1 }}>{title}</h3>
+      <h2 style={{ ...s.cardTitle, flex: 1 }}>{title}</h2>
       {right}
     </div>
+  )
+}
+
+/** A long part of a card that is closed until somebody needs it. What is inside takes no Tab stops while it is closed. */
+export function Fold({ title, note, startOpen = false, theme, children }: {
+  title: string
+  /** What is inside, in a few words. */
+  note?: string
+  startOpen?: boolean
+  theme: Theme
+  children: ReactNode
+}): ReactElement {
+  const [open] = useState(startOpen) // only how it starts; the browser opens and closes it
+  return (
+    <details open={open}>
+      <summary style={{ cursor: 'pointer', padding: '6px 0', fontSize: '13px', fontWeight: 600, color: theme.text }}>
+        {title}
+        {note && <span style={{ marginLeft: '8px', fontSize: '12px', fontWeight: 400, color: theme.textMuted }}>{note}</span>}
+      </summary>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '6px' }}>{children}</div>
+    </details>
   )
 }

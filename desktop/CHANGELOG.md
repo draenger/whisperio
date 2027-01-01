@@ -40,6 +40,10 @@
 - Summary of a day by your AI provider, when you press "Summarize day" and never by itself. Before the first one the app
   says who gets the text and waits for your yes; after a change of provider it asks again. The summary is encrypted like
   the history and is deleted together with any recording it was made from.
+- Easier to read: days are called Today and Yesterday, the delete buttons are red only when you point at them, cleanup
+  templates and the default vocabulary are folded, and Language is right below the providers.
+- In the recordings, the arrow keys go from one to the next. Screen readers get headings and a main area.
+- When another program holds a hotkey you try to set, the explanation stays on the screen.
 - A notepad above the recordings: a page for every day, to write on next to what you dictated. It is saved as you type,
   encrypted together with the history, and deleted with "Delete this day", "Delete All" and by age.
 - Two more ready-made styles for Clean up, Key points and Summary, and "Describe your own style": your AI provider writes

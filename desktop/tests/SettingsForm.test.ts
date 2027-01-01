@@ -464,6 +464,19 @@ describe('SettingsForm — settings.load() failure handling', () => {
     keyAnswers = {}
   })
 
+  it.each([0, 1200])('keeps that explanation after the keys are released (held for %i ms)', async (ms) => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    fireEvent.keyDown(window, { key: 'Control', code: 'ControlLeft', ctrlKey: true })
+    await new Promise((done) => setTimeout(done, ms))
+    fireEvent.keyUp(window, { key: 'Control', code: 'ControlLeft' })
+    expect(screen.getByRole('alert').textContent).toContain('Only Ctrl arrived. If you pressed another key with it')
+    expect(window.api.settings.resumeHotkeys).not.toHaveBeenCalled()
+  })
+
   it('says so when only Ctrl and Alt of a new hotkey arrive, and does not keep them', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

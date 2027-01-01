@@ -1,9 +1,9 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp } from './helpers'
 
 test('what was typed on the notepad a moment ago is there after the program is killed', async () => {
   let launched: LaunchedApp = await launchApp()
-  const open = async (): Promise<ReturnType<Awaited<ReturnType<typeof openSettingsWindow>>['getByLabel']>> => {
+  const open = async (): Promise<Locator> => {
     const page = await openSettingsWindow(launched.app)
     await openTab(page, 'Recordings')
     await page.getByRole('button', { name: 'Notepad' }).click()

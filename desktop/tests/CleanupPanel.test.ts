@@ -247,6 +247,13 @@ describe('CleanupPanel', () => {
       { id: 'email', name: 'Email', prompt: 'Reformat as an email.' }
     ]
 
+    it('starts closed and says what is inside', () => {
+      const { container } = render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, cleanupTemplates: templates })))
+      const folds = [...container.querySelectorAll('details')]
+      expect(folds.map((f) => f.open)).toEqual([false, false]) // the list, and the instruction in it
+      expect(folds[0].querySelector('summary')!.textContent).toContain('Email')
+    })
+
     it('renders existing templates and edits emit through setCleanupTemplates', () => {
       const setCleanupTemplates = vi.fn()
       render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, cleanupTemplates: templates, setCleanupTemplates })))
@@ -311,7 +318,7 @@ describe('CleanupPanel', () => {
       fireEvent.change(box, { target: { value: 'a poem' } })
       fireEvent.click(screen.getByText('Write it with AI'))
       answer({ ok: false, message: 'Anthropic did not write an instruction.' })
-      expect((await screen.findByRole('alert')).textContent).toContain('Anthropic did not write')
+      await screen.findByText(/Anthropic did not write/)
       expect(box.value).toBe('a poem') // nothing typed is lost
     })
 

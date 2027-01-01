@@ -293,7 +293,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
               boxShadow: theme.shadow
             }}
           >
-            <h3 style={{ margin: '0 0 10px', fontSize: '16px' }}>{dialogTitle}</h3>
+            <h2 style={{ margin: '0 0 10px', fontSize: '16px' }}>{dialogTitle}</h2>
             {dialogBody.map((p, i) => (
               <p key={i} style={{ ...s.hint, margin: '0 0 8px' }}>
                 {p}

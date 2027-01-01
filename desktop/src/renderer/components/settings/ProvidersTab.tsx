@@ -358,6 +358,35 @@ export function ProvidersTab({
         </div>
       </div>
 
+      <div style={s.card}>
+        <SectionHeader title="Language" s={s} theme={theme} />
+        <select aria-label="Language you speak" value={transcriptionLanguage} onChange={(e) => setTranscriptionLanguage(e.target.value)} style={s.select}>
+          <option value="auto">Auto-detect</option>
+          <option value="en">English</option>
+          <option value="pl">Polish</option>
+          <option value="de">German</option>
+          <option value="fr">French</option>
+          <option value="es">Spanish</option>
+          <option value="it">Italian</option>
+          <option value="pt">Portuguese</option>
+          <option value="nl">Dutch</option>
+          <option value="ja">Japanese</option>
+          <option value="ko">Korean</option>
+          <option value="zh">Chinese</option>
+          <option value="ru">Russian</option>
+          <option value="uk">Ukrainian</option>
+          <option value="cs">Czech</option>
+          <option value="sv">Swedish</option>
+          <option value="da">Danish</option>
+          <option value="fi">Finnish</option>
+          <option value="no">Norwegian</option>
+          <option value="tr">Turkish</option>
+          <option value="ar">Arabic</option>
+          <option value="hi">Hindi</option>
+        </select>
+        <span style={s.hint}>If you always speak one language, choose it: fewer words come out wrong.</span>
+      </div>
+
       <CleanupPanel
         cleanupEnabled={cleanupEnabled}
         setCleanupEnabled={setCleanupEnabled}
@@ -397,35 +426,6 @@ export function ProvidersTab({
       />
 
       <SnippetsPanel snippets={snippets} setSnippets={setSnippets} s={s} theme={theme} />
-
-      <div style={s.card}>
-        <SectionHeader title="Language" s={s} theme={theme} />
-        <select aria-label="Language you speak" value={transcriptionLanguage} onChange={(e) => setTranscriptionLanguage(e.target.value)} style={s.select}>
-          <option value="auto">Auto-detect</option>
-          <option value="en">English</option>
-          <option value="pl">Polish</option>
-          <option value="de">German</option>
-          <option value="fr">French</option>
-          <option value="es">Spanish</option>
-          <option value="it">Italian</option>
-          <option value="pt">Portuguese</option>
-          <option value="nl">Dutch</option>
-          <option value="ja">Japanese</option>
-          <option value="ko">Korean</option>
-          <option value="zh">Chinese</option>
-          <option value="ru">Russian</option>
-          <option value="uk">Ukrainian</option>
-          <option value="cs">Czech</option>
-          <option value="sv">Swedish</option>
-          <option value="da">Danish</option>
-          <option value="fi">Finnish</option>
-          <option value="no">Norwegian</option>
-          <option value="tr">Turkish</option>
-          <option value="ar">Arabic</option>
-          <option value="hi">Hindi</option>
-        </select>
-        <span style={s.hint}>If you always speak one language, choose it: fewer words come out wrong.</span>
-      </div>
 
       <div style={s.card}>
         <SectionHeader title="Vocabulary" s={s} theme={theme} />

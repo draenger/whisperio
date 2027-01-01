@@ -68,7 +68,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
           }}>Whisperio</span>
         </div>
 
-        <span style={{
+        <h1 style={{
           fontSize: '12px',
           fontWeight: 600,
           color: theme.textSecondary,
@@ -79,7 +79,7 @@ export function TitleBar({ title }: TitleBarProps): ReactElement {
           minWidth: 0
         }}>
           {title}
-        </span>
+        </h1>
       </div>
 
       {/* Theme toggle */}

@@ -3,11 +3,9 @@ import type { Theme } from '../../theme'
 import { MAX_PAGE } from '../../../shared/notepad'
 import { dayKey } from '../../../shared/week'
 import { PageSaver, type SaveState } from './pageSaver'
-import type { RecordingEntry } from './recording'
+import { dayName, type RecordingEntry } from './recording'
 
 const timeOf = (timestamp: number): string => new Date(timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-const nameOf = (day: string): string =>
-  day === dayKey(new Date()) ? 'Today' : new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
 /** A page for every day, to write on next to what was dictated. Nothing here is sent anywhere. */
 export function Notepad({ theme, button, recordings }: { theme: Theme; button: CSSProperties; recordings: readonly RecordingEntry[] }): ReactElement {
@@ -25,7 +23,7 @@ export function Notepad({ theme, button, recordings }: { theme: Theme; button: C
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <h2 id="notepad-title" style={{ flex: 1, margin: 0, fontSize: 14, fontWeight: 600, color: theme.text }}>Notepad</h2>
         <select aria-label="Page" value={day} onChange={(e) => setDay(e.target.value)} style={{ ...button, padding: '4px 10px', fontSize: '12px' }}>
-          {days.map((d) => <option key={d} value={d}>{nameOf(d)}{written.includes(d) ? ' (written)' : ''}</option>)}
+          {days.map((d) => <option key={d} value={d}>{dayName(d)}{written.includes(d) ? ' (written)' : ''}</option>)}
         </select>
       </div>
       <Page key={day} day={day} theme={theme} button={button} spoken={spoken.filter((r) => dayKey(new Date(r.timestamp)) === day).reverse()} />
@@ -90,7 +88,7 @@ function Page({ day, theme, button, spoken }: { day: string; theme: Theme; butto
     <>
       <textarea
         ref={box}
-        aria-label={`Your notes, ${nameOf(day)}`}
+        aria-label={`Your notes, ${dayName(day)}`}
         value={text ?? ''}
         readOnly={text === null}
         maxLength={MAX_PAGE}

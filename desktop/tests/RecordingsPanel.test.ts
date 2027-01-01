@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { createElement } from 'react'
 import { act, render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { RecordingsView } from '../src/renderer/components/recordings/RecordingsPanel'
+import { dayName } from '../src/renderer/components/recordings/recording'
 
 /**
  * ROUGH-FIRST on-demand cleanup (v1.4 PR2): renderer coverage for
@@ -97,7 +98,7 @@ describe('RecordingsPanel — save to a file', () => {
     fireEvent.click(await screen.findByText('Save this day'))
     expect(saveToFile.mock.calls[0][0]).toEqual({ day: expect.stringMatching(/^2024-03-\d\d$/) })
     await screen.findByText('Saved')
-    expect(screen.getByRole('button', { name: /^Saved, 2024-03-\d\d$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Saved, .*Mar 2024$/ })).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('The file was saved.')
     await openDetail()
     saveToFile.mockResolvedValue('cancelled')
@@ -265,6 +266,31 @@ describe('RecordingsPanel — summary of a day', () => {
     render(createElement(RecordingsView))
     await screen.findByText('Save this day')
     await waitFor(() => expect(screen.queryByText('Summarize day')).toBeNull())
+  })
+})
+
+describe('RecordingsPanel — days and the keyboard', () => {
+  it('names the last two days, also on the first of a month', () => {
+    const now = new Date(2027, 2, 1, 0, 5)
+    expect([dayName('2027-03-01', now), dayName('2027-02-28', now)]).toEqual(['Today', 'Yesterday'])
+    expect(dayName('2026-03-01', now)).toMatch(/1 Mar 2026$/)
+  })
+  it('goes through the recordings with the arrows, over the headers of days', async () => {
+    const day = 86_400_000
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([0, 1, 2].map((n) => ({ ...RECORDING, id: `rec-${n}`, timestamp: RECORDING.timestamp - n * day, transcription: `text ${n}` }))) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('text 0')
+    const press = (key: string): string => {
+      fireEvent.keyDown(document.activeElement!, { key })
+      return document.activeElement!.id
+    }
+    document.getElementById('recording-rec-0')!.focus()
+    expect(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'Home', 'ArrowUp', 'End'].map(press)).toEqual(
+      [1, 2, 2, 1, 0, 0, 2].map((n) => `recording-rec-${n}`))
+    const box = screen.getByLabelText('Search transcripts')
+    box.focus()
+    press('ArrowDown')
+    expect(document.activeElement).toBe(box)
   })
 })
 
@@ -520,9 +546,9 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
 
     const dayHeaderA = screen.getByTestId('day-header-2024-03-10')
     const dayHeaderB = screen.getByTestId('day-header-2024-03-11')
-    expect(within(dayHeaderA).getByText('2024-03-10')).toBeTruthy()
+    expect(within(dayHeaderA).getByRole('heading', { name: dayName('2024-03-10') })).toBeTruthy()
     expect(within(dayHeaderA).getByText('1 recording')).toBeTruthy()
-    expect(within(dayHeaderB).getByText('2024-03-11')).toBeTruthy()
+    expect(within(dayHeaderB).getByRole('heading', { name: dayName('2024-03-11') })).toBeTruthy()
     expect(within(dayHeaderB).getByText('1 recording')).toBeTruthy()
 
     const deleteDayButton = within(dayHeaderA).getByText('Delete this day')

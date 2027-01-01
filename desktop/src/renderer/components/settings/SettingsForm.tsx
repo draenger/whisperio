@@ -675,7 +675,7 @@ export function SettingsForm(): ReactElement {
         </nav>
 
         {/* Content column */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <main aria-label={navGroups.flatMap((g) => g.tabs).find((t) => t.id === activeTab)?.label} style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           {activeTab === 'recordings' ? (
             <RecordingsView />
           ) : (
@@ -880,7 +880,7 @@ export function SettingsForm(): ReactElement {
               </div>
             </>
           )}
-        </div>
+        </main>
       </div>
     </div>
   )

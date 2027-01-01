@@ -229,13 +229,16 @@ export function HotkeysTab({
     let waiting: ReturnType<typeof setTimeout> | undefined
     /** The other program may have got the releases too, so what counts as held has to be checked. */
     let doubtful = false
+    const onlyModifiers = (combo: string): boolean => !!combo && combo.split('+').every((k) => /^(Ctrl|Alt|Shift|Meta)$/.test(k))
+    const onlyArrived = (combo: string): string =>
+      `Only ${combo} arrived. If you pressed another key with it, another program is using that combination. Choose a different one.`
     /** A combination that another program uses never arrives here; only its Ctrl or Alt does. */
     const watchModifiers = (combo: string): void => {
       clearTimeout(waiting)
-      if (!combo || combo.split('+').some((k) => !/^(Ctrl|Alt|Shift|Meta)$/.test(k))) return
+      if (!onlyModifiers(combo)) return
       waiting = setTimeout(() => {
         doubtful = true
-        setRefused(`Only ${combo} arrived. If you pressed another key with it, another program is using that combination. Choose a different one.`)
+        setRefused(onlyArrived(combo))
       }, ONLY_MODIFIERS_MS)
     }
 
@@ -318,7 +321,8 @@ export function HotkeysTab({
         const problem = hotkeyProblem(bestCombo, othersRef.current(recordingField!))
         if (!problem) stopRecording(bestCombo)
         else {
-          setRefused(problem)
+          // Most people let go before the hint could come, and it must not be replaced once it is there.
+          setRefused(onlyModifiers(bestCombo) ? onlyArrived(bestCombo) : problem)
           setLiveKeys('')
           bestCombo = ''
         }

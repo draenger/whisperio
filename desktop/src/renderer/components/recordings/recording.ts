@@ -1,4 +1,5 @@
 /** What the recordings views know about a recording. */
+import { dayKey } from '../../../shared/week'
 
 // Group-conversation mode (multi-speaker transcription) — mirrors
 // src/main/dictation/conversation.ts's SpeakerSegment exactly. See that
@@ -102,6 +103,13 @@ export const formatDate = (timestamp: number): string => {
   const d = new Date(timestamp)
   const pad = (n: number): string => n.toString().padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+/** A day (YYYY-MM-DD) for people: "Today", "Yesterday", "Sun, 10 Mar 2024". */
+export const dayName = (day: string, now = new Date()): string => {
+  if (day === dayKey(now)) return 'Today'
+  if (day === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Yesterday'
+  return new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 // Group key for recordings:deleteByDate — deliberately independent of

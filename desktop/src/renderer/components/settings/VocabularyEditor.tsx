@@ -1,6 +1,7 @@
 import { type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
 import { makeStyles } from './styles'
+import { Fold } from './controls'
 
 // Built-in seed vocabulary shown as removable/restorable chips. Mirror of
 // DEFAULT_VOCABULARY_TERMS in src/main/settingsManager.ts (the source of truth
@@ -62,7 +63,15 @@ export function VocabularyEditor({
 
   return (
     <>
-      <div style={s.label}>Default Terms</div>
+      <label htmlFor="custom-vocabulary" style={s.label}>Your Terms</label>
+      <textarea id="custom-vocabulary" value={vocabulary} onChange={(e) => setVocabulary(e.target.value)} rows={2} placeholder="Add your own comma-separated terms..." style={s.textarea} />
+      <span style={s.hint}>Comma-separated terms added on top of the default ones below.</span>
+      {customTerms.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+          {customTerms.map((term) => chip({ key: `c-${term}`, label: term, onAction: () => removeCustom(term), symbol: '×', title: `Remove "${term}"` }))}
+        </div>
+      )}
+      <Fold title="Default terms" note={`${activeDefaults.length} technical words`} theme={theme}>
       <span style={s.hint}>Built-in terms for better recognition. Remove any you don&apos;t need — they can be restored anytime.</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
         {activeDefaults.map((term) => chip({ key: `d-${term}`, label: term, onAction: () => softDeleteDefault(term), symbol: '×', title: `Remove "${term}"` }))}
@@ -83,15 +92,7 @@ export function VocabularyEditor({
           </div>
         </>
       )}
-
-      <label htmlFor="custom-vocabulary" style={{ ...s.label, marginTop: '14px' }}>Your Terms</label>
-      <textarea id="custom-vocabulary" value={vocabulary} onChange={(e) => setVocabulary(e.target.value)} rows={2} placeholder="Add your own comma-separated terms..." style={s.textarea} />
-      <span style={s.hint}>Comma-separated terms added on top of the defaults above.</span>
-      {customTerms.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
-          {customTerms.map((term) => chip({ key: `c-${term}`, label: term, onAction: () => removeCustom(term), symbol: '×', title: `Remove "${term}"` }))}
-        </div>
-      )}
+      </Fold>
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useSyncExternalStore, Fragment, type ReactElement } from 'react'
+import { useState, useEffect, useCallback, useSyncExternalStore, Fragment, type ReactElement, type KeyboardEvent } from 'react'
 import { isIndexUnavailable as isIndexUnavailableError, HISTORY_UNREADABLE_MESSAGE } from '../../recordings/historyError'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
@@ -9,7 +9,7 @@ import { friendlyError } from '../../../shared/errorText'
 import { planAudioFormats } from '../../audio/formatPlan'
 import { webmToWav } from '../../audio/webmToWav'
 import { isIndexUnavailable as isIndexUnavailableStatus, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
-import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, formatSize } from './recording'
+import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, dayName, formatSize } from './recording'
 import { RecordingDetail } from './RecordingDetail'
 import { RecordingRow } from './RecordingRow'
 import { CategoryFilter } from './Categories'
@@ -662,7 +662,7 @@ export function RecordingsView(): ReactElement {
               onClick={handleDeleteAll}
               style={{
                 ...s.toolbarButton,
-                color: deleteAllConfirm ? theme.bg : theme.danger,
+                color: deleteAllConfirm ? theme.bg : theme.textSecondary,
                 background: deleteAllConfirm ? theme.danger : theme.bgSecondary,
                 borderColor: deleteAllConfirm ? theme.danger : theme.border
               }}
@@ -670,12 +670,14 @@ export function RecordingsView(): ReactElement {
               onMouseEnter={(e) => {
                 if (!deleteAllConfirm) {
                   e.currentTarget.style.background = tint(theme.danger, 15)
+                  e.currentTarget.style.color = theme.danger
                   e.currentTarget.style.borderColor = theme.danger
                 }
               }}
               onMouseLeave={(e) => {
                 if (!deleteAllConfirm) {
                   e.currentTarget.style.background = theme.bgSecondary
+                  e.currentTarget.style.color = theme.textSecondary
                   e.currentTarget.style.borderColor = theme.border
                 }
               }}
@@ -722,7 +724,7 @@ export function RecordingsView(): ReactElement {
       )}
 
       {/* Recordings list */}
-      <div id="recordings-list" tabIndex={-1} style={{ ...s.scrollArea, outline: 'none' }}>
+      <div id="recordings-list" tabIndex={-1} onKeyDown={walkRows} style={{ ...s.scrollArea, outline: 'none' }}>
         <div style={s.container}>
           {/* Full-text search across every saved transcript. Owns its own
               query/results state; activating a result reuses this view's
@@ -829,7 +831,7 @@ export function RecordingsView(): ReactElement {
                     {showDayHeader && (
                       <div style={s.dayHeader} data-testid={`day-header-${dayKey}`}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={s.dayHeaderDate}>{dayKey}</span>
+                          <h2 style={s.dayHeaderDate}>{dayName(dayKey)}</h2>
                           <span style={s.recordingMeta}>{dayCounts[dayKey]} recording{dayCounts[dayKey] !== 1 ? 's' : ''}</span>
                         </div>
                         {/* They are about the whole day, and with a category chosen only a part of it is on the screen. */}
@@ -861,7 +863,7 @@ export function RecordingsView(): ReactElement {
                               onClick={() => handleSaveToFile({ day: dayKey })}
                               style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
                               title="Save the text of this day's recordings to a file"
-                              aria-label={`${savedKey === dayKey ? 'Saved' : 'Save this day'}, ${dayKey}`}
+                              aria-label={`${savedKey === dayKey ? 'Saved' : 'Save this day'}, ${dayName(dayKey)}`}
                             >
                               {savedKey === dayKey ? 'Saved' : 'Save this day'}
                             </button>
@@ -875,7 +877,7 @@ export function RecordingsView(): ReactElement {
                               // "Confirm?" is shorter: without this, "Save this day" moves under the second click.
                               minWidth: '9em',
                               justifyContent: 'center',
-                              color: dayConfirming ? theme.bg : theme.danger,
+                              color: dayConfirming ? theme.bg : theme.textSecondary,
                               background: dayConfirming ? theme.danger : theme.bgSecondary,
                               borderColor: dayConfirming ? theme.danger : theme.border
                             }}
@@ -883,12 +885,14 @@ export function RecordingsView(): ReactElement {
                             onMouseEnter={(e) => {
                               if (!dayConfirming) {
                                 e.currentTarget.style.background = tint(theme.danger, 15)
+                                e.currentTarget.style.color = theme.danger
                                 e.currentTarget.style.borderColor = theme.danger
                               }
                             }}
                             onMouseLeave={(e) => {
                               if (!dayConfirming) {
                                 e.currentTarget.style.background = theme.bgSecondary
+                                e.currentTarget.style.color = theme.textSecondary
                                 e.currentTarget.style.borderColor = theme.border
                               }
                             }}
@@ -942,13 +946,27 @@ export function RecordingsView(): ReactElement {
   )
 }
 
+/** Up and Down go from recording to recording, Home and End to the first and the last one. */
+function walkRows(e: KeyboardEvent<HTMLDivElement>): void {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('button[id^="recording-"]')]
+  const at = rows.indexOf(e.target as HTMLElement)
+  if (at < 0) return // on another button, or writing
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key]
+  if (to === undefined) return
+  e.preventDefault()
+  rows[to]?.focus()
+}
+
 /* Standalone window wrapper (own title bar + full height). */
 export function RecordingsPanel(): ReactElement {
   const { theme } = useTheme()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: theme.bg }}>
       <TitleBar title="Whisperio Recordings" />
-      <RecordingsView />
+      <main style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <RecordingsView />
+      </main>
     </div>
   )
 }

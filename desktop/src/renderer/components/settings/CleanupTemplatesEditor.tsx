@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement } fr
 import type { Theme } from '../../theme'
 import { MAX_DESCRIPTION, missingTemplates, type CleanupTemplate } from '../../../shared/cleanupTemplates'
 import type { SettingsStyles } from './CleanupPanel'
+import { Fold } from './controls'
 
 function newTemplateId(): string {
   // crypto.randomUUID is available in every Electron renderer (Chromium-backed
@@ -40,6 +41,8 @@ export function CleanupTemplatesEditor({
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  /** The one the AI has just written: its instruction is shown, to be checked. */
+  const [written, setWritten] = useState('')
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -58,7 +61,9 @@ export function CleanupTemplatesEditor({
     setBusy(false)
     if (!result.ok) return setProblem(result.message)
     // The list may have been edited while the AI was writing.
-    setTemplates([...latest.current, { id: newTemplateId(), name: 'New style', prompt: result.prompt }])
+    const id = newTemplateId()
+    setWritten(id)
+    setTemplates([...latest.current, { id, name: 'New style', prompt: result.prompt }])
     setDescription('')
     requestAnimationFrame(() => {
       const names = list.current?.querySelectorAll<HTMLInputElement>('input[aria-label="Template name"]')
@@ -83,7 +88,7 @@ export function CleanupTemplatesEditor({
         gap: '8px'
       }}
     >
-      <div style={s.label}>Cleanup templates</div>
+      <Fold title="Cleanup templates" note={templates.map((t) => t.name.trim()).filter(Boolean).join(', ') || 'none'} theme={theme}>
       <span style={s.hint}>
         Format-to-X presets offered in the recordings list&apos;s Clean up menu, alongside plain full/light cleanup.
       </span>
@@ -130,14 +135,16 @@ export function CleanupTemplatesEditor({
               Remove
             </button>
           </div>
-          <textarea
-            value={t.prompt}
-            onChange={(e) => updateAt(i, { prompt: e.target.value })}
-            rows={4}
-            placeholder="Instruction the AI applies to the raw transcript…"
-            aria-label={`Instruction for ${t.name || 'the new template'}`}
-            style={s.textarea}
-          />
+          <Fold title="Instruction" startOpen={!t.prompt || t.id === written} theme={theme}>
+            <textarea
+              value={t.prompt}
+              onChange={(e) => updateAt(i, { prompt: e.target.value })}
+              rows={4}
+              placeholder="Instruction the AI applies to the raw transcript…"
+              aria-label={`Instruction for ${t.name || 'the new template'}`}
+              style={s.textarea}
+            />
+          </Fold>
         </div>
       ))}
 
@@ -178,6 +185,7 @@ export function CleanupTemplatesEditor({
         </span>
       </div>
       {problem && <span role="alert" style={{ fontSize: '12.5px', color: theme.danger }}>{problem}</span>}
+      </Fold>
     </div>
   )
 }
