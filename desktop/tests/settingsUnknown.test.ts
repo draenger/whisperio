@@ -70,7 +70,7 @@ afterEach(() => {
 
 describe('settings that cannot be read', () => {
   it('the first start, without a file, has the defaults', async () => {
-    rmSync(file())
+    for (const name of readdirSync(h.dir)) rmSync(join(h.dir, name))
     const settings = (await start()).getEffectiveSettings()
     expect(settings.providerChain).toEqual(['openai'])
     expect(settings.settingsUnknown).toBeUndefined()
@@ -105,12 +105,12 @@ describe('settings that cannot be read', () => {
 
   it('damaged at the start: a copy is kept, and nothing is sent until the person confirms the settings', async () => {
     writeFileSync(file(), '{"providerChain":["gr')
-    await expectNothingSent(await start(), 'was damaged, so nothing was sent')
+    await expectNothingSent(await start(), 'was damaged or is missing, so nothing was sent')
     const copy = readdirSync(h.dir).find((n) => n.startsWith('settings.corrupt-'))!
     expect(readFileSync(join(h.dir, copy), 'utf-8')).toBe('{"providerChain":["gr')
 
     const app = await start() // also after a restart
-    await expectNothingSent(app, 'was damaged, so nothing was sent')
+    await expectNothingSent(app, 'was damaged or is missing, so nothing was sent')
     expect(app.getEffectiveSettings('show').settingsUnknown).toBe('damaged')
     app.saveSettingsWithKeys({ providerChain: ['groq'] })
     expect(() => app.getEffectiveSettings()).toThrow('damaged')
@@ -139,7 +139,7 @@ describe('settings that cannot be read', () => {
 
   it('killed after a damaged file was moved away, before the new one was written: still not a first start', async () => {
     renameSync(file(), join(h.dir, 'settings.corrupt-1.json'))
-    await expectNothingSent(await start(), 'was damaged, so nothing was sent')
+    await expectNothingSent(await start(), 'was damaged or is missing, so nothing was sent')
   })
 
   it('held since the start and then gone: still not a first start', async () => {
@@ -148,6 +148,11 @@ describe('settings that cannot be read', () => {
     expect(app.loadSettings().settingsUnknown).toBe('unreadable')
     rmSync(file())
     h.busy = false
-    await expectNothingSent(app, 'was damaged, so nothing was sent')
+    await expectNothingSent(app, 'was damaged or is missing, so nothing was sent')
+  })
+
+  it('missing at the start, with stored API keys: not a first start', async () => {
+    rmSync(file())
+    await expectNothingSent(await start(), 'was damaged or is missing, so nothing was sent')
   })
 })
