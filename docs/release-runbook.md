@@ -63,6 +63,12 @@ Smoke list: hotkey → record → paste into another app · Settings opens/persi
 (search, replay, Clean up) · local server start (Windows only) · quit from tray.
 
 ### 1.3 Ship
+**Raise `version` first.** CI uses the number in `package.json` for the tag and the release. v1.6.2 is published and was not
+built from `release`; a push to `release` with that number could change the published v1.6.2. Before each push:
+```bash
+node -p "require('./desktop/package.json').version"             # must be higher than the next line
+gh api repos/draenger/whisperio/releases/latest --jq .tag_name
+```
 ```bash
 git push origin main:release
 ```
