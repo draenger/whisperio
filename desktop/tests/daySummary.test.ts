@@ -243,6 +243,11 @@ describe('writeTemplate', () => {
     expect(h.sent.map((s) => s.host)).toEqual(['api.openai.com'])
     expect(h.sent[0].body).not.toContain('first note')
   })
+  it('sends nothing while it is not decided which key a server gets', async () => {
+    h.settings.aiBaseUrl = 'https://proxy.example.com'
+    expect(await writeTemplate('a haiku', 'proxy.example.com')).toMatchObject({ ok: false, message: expect.stringContaining('Choose below which key') })
+    expect(h.sent).toEqual([])
+  })
   it('does nothing while AI cleanup is off', async () => {
     h.settings.cleanupEnabled = false
     expect(await writeTemplate('a haiku', 'OpenAI')).toMatchObject({ ok: false })

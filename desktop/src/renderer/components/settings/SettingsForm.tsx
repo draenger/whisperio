@@ -558,7 +558,8 @@ export function SettingsForm(): ReactElement {
   const readyBefore = useRef<boolean | null>(null)
   useEffect(() => {
     if (loading) return
-    if (!states) return
+    // Without an answer about the keys yet, only "there is no key at all" is certain.
+    if (!states && canTry) return
     if (readyBefore.current === false && canTry) setTryIt(true)
     readyBefore.current = canTry
   }, [loading, states, canTry])

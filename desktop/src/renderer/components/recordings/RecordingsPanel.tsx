@@ -367,6 +367,13 @@ export function RecordingsView(): ReactElement {
     }).catch(() => { notepadUnread.current = true })
   }
 
+  /** The question goes away with the focus in it: back to the button that asked, or on to the list. */
+  const stopAsking = (button: string): void => {
+    setAsking(null)
+    requestAnimationFrame(() => document.getElementById(button)?.focus())
+  }
+  const focusList = (): void => void requestAnimationFrame(() => document.getElementById('recordings-list')?.focus())
+
   const handleDeleteAll = async (): Promise<void> => {
     if (!deleteAllConfirm) {
       setDeleteAllConfirm(true)
@@ -702,6 +709,7 @@ export function RecordingsView(): ReactElement {
           </button>
           {recordings.length > 0 && (
             <button
+              id="delete-all"
               onClick={handleDeleteAll}
               style={{
                 ...s.toolbarButton,
@@ -732,8 +740,8 @@ export function RecordingsView(): ReactElement {
       </div>
 
       {asking === 'all' && (
-        <div style={{ margin: '0 14px 10px' }}>
-          <DeleteQuestion theme={theme} button={s.toolbarButton} what={`all ${recordings.length} recordings`} pages="the whole notepad" onDelete={(too) => void deleteAll(too)} onCancel={() => setAsking(null)} />
+        <div style={{ margin: '10px 20px 4px' }}>
+          <DeleteQuestion theme={theme} button={s.toolbarButton} what={`all ${recordings.length} recordings`} pages="the whole notepad" onDelete={(too) => void deleteAll(too).then(focusList)} onCancel={() => stopAsking('delete-all')} />
         </div>
       )}
 
@@ -918,6 +926,7 @@ export function RecordingsView(): ReactElement {
                             </button>
                           )}
                           <button
+                            id={`delete-${dayKey}`}
                             onClick={() => handleDeleteDay(dayKey)}
                             style={{
                               ...s.toolbarButton,
@@ -957,8 +966,8 @@ export function RecordingsView(): ReactElement {
                         button={s.toolbarButton}
                         what={`the ${dayCounts[dayKey]} recording${dayCounts[dayKey] !== 1 ? 's' : ''} of this day`}
                         pages="your notepad page from this day"
-                        onDelete={(too) => void deleteDay(dayKey, too)}
-                        onCancel={() => setAsking(null)}
+                        onDelete={(too) => void deleteDay(dayKey, too).then(focusList)}
+                        onCancel={() => stopAsking(`delete-${dayKey}`)}
                       />
                     )}
                     {showDayHeader && shownCategory === null && (
@@ -1007,6 +1016,7 @@ export function RecordingsView(): ReactElement {
 
 /** Up and Down go from recording to recording, Home and End to the first and the last one. */
 function walkRows(e: KeyboardEvent<HTMLDivElement>): void {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return // before looking for rows: this also hears every letter for the notepad
   if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
   const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('button[id^="recording-"]')]
   const at = rows.indexOf(e.target as HTMLElement)

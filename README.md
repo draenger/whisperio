@@ -21,9 +21,9 @@
 
 ![Settings: the ordered list of speech providers, with the local model first](docs/assets/screenshots/providers.png)
 
-![Recording history with search](docs/assets/screenshots/recordings.png)
+![Recordings: search, the notepad with a page for today, the week in numbers, and the list](docs/assets/screenshots/recordings.png)
 
-<sub>Screenshots of the running desktop app (1.6.1, Linux) with sample data.</sub>
+<sub>Screenshots of the running desktop app (next version, Linux) with sample data.</sub>
 
 <!-- Remove this note when the next desktop version is released. -->
 > This page describes the next version, which is not released yet. The version you can download now is 1.6.0, so some of what you read here is not in it.

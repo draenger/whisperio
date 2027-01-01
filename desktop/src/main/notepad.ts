@@ -49,7 +49,8 @@ function open({ key, sealed }: { key: string; sealed: SecretEnvelope }): string 
   return decryptWithKeyAad(Buffer.from(safeStorage.decryptString(Buffer.from(key, 'base64')), 'base64'), sealed, AAD)
 }
 
-/** Replaces a file at once. `wipe`: what was there could be read by anybody, and must not stay on the disk. */
+/** Replaces a file at once. `wipe`: what was there could be read by anybody, and must not stay on the disk: a line that was
+ * deleted, or what was written before the encryption was switched on. */
 function replace(path: string, text: string, wipe: boolean): void {
   const pin = wipe ? pinForWipe(path) : null
   try {
@@ -109,7 +110,7 @@ export function writePage(day: unknown, text: unknown, base: unknown): 'saved' |
   const next = { ...pages, [day]: { text, at: Date.now() } }
   if (!text) delete (next as Pages)[day]
   const content = JSON.stringify({ pages: next })
-  replace(file(), sealing ? seal(content) : content, !sealed && (sealing || !text))
+  replace(file(), sealing ? seal(content) : content, !sealed)
   return 'saved'
 }
 

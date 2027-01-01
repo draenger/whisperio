@@ -38,7 +38,7 @@ export function WeekRecap({ theme, button, recordings, monday, onMove, aiOn, dig
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <h2 id="week-title" aria-live="polite" style={{ flex: 1, margin: 0, fontSize: 14, fontWeight: 600, color: theme.text }}>
-          {current ? 'This week' : 'Week'}
+          {current ? 'This week' : 'Week'}{' '}
           <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: theme.textMuted }}>{date(days[0])} to {date(days[6])}</span>
         </h2>
         <button style={small} onClick={() => onMove(-1)}>Week before</button>

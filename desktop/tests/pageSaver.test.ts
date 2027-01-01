@@ -106,6 +106,17 @@ describe('PageSaver', () => {
     expect(again.at(-1)).toBe('saved')
     dropPages()
   })
+  it('a save that ends after the page was deleted starts no other one', async () => {
+    const d = disk()
+    const { saver, states } = make(d)
+    keepPage('2020-01-02', saver)
+    saver.change('a')
+    dropPages('2020-01-02')
+    saver.change('ab')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(d.writes).toEqual(['a']) // it was on its way; the deletion comes after it
+    expect(states.at(-1)).toBe('changed')
+  })
   it('a page that was never saved does not come back after it was deleted', async () => {
     const d = disk()
     d.broken = true

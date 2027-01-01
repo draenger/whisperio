@@ -349,6 +349,46 @@ describe('RecordingsPanel — deleting recordings next to a written page', () =>
     if (button === 'Delete All') expect(deleteAll).toHaveBeenCalledWith(too)
     else expect(byDate).toHaveBeenCalledWith(key(), too)
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement!.id).toBe('recordings-list'))
+  })
+  it.each(['Delete this day', 'Delete All'])('%s: Cancel deletes nothing and gives the focus back', async (button) => {
+    const deleteAll = vi.fn()
+    mockApi({ recordings: { deleteAll, deleteByDate: vi.fn(), pageDays: vi.fn().mockResolvedValue([key()]) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText(button))
+    fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText(button)))
+    expect(deleteAll).not.toHaveBeenCalled()
+    expect(window.api.recordings.deleteByDate).not.toHaveBeenCalled()
+  })
+  it('text that could not be saved is there again after another tab, and is gone when the page is deleted', async () => {
+    const today = Date.now()
+    const day = new Date(today)
+    const name = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    const savePage = vi.fn().mockRejectedValue(new Error('full'))
+    mockApi({ recordings: { savePage, page: vi.fn().mockResolvedValue(''), pageDays: vi.fn().mockResolvedValue([name]), deleteByDate: vi.fn().mockResolvedValue(undefined), list: vi.fn().mockResolvedValue([{ ...RECORDING, timestamp: today }]) } })
+    const open = async (): Promise<HTMLTextAreaElement> => {
+      fireEvent.click(await screen.findByText('Notepad'))
+      const box = await screen.findByLabelText('Your notes, Today') as HTMLTextAreaElement
+      await waitFor(() => expect(box.readOnly).toBe(false))
+      return box
+    }
+    const first = render(createElement(RecordingsView))
+    fireEvent.change(await open(), { target: { value: 'not on the disk' } })
+    await screen.findByText(/Not saved yet/)
+    first.unmount()
+    render(createElement(RecordingsView))
+    expect((await open()).value).toBe('not on the disk')
+    expect(screen.getByText(/Not saved yet/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Delete this day'))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByText('Delete both'))
+    await waitFor(() => expect(screen.queryByText('Delete both')).toBeNull())
+    await waitFor(() => {
+      const box = screen.getByLabelText('Your notes, Today') as HTMLTextAreaElement
+      expect([box.readOnly, box.value]).toEqual([false, '']) // not only empty because it is still loading
+    })
+    expect(screen.queryByText(/Not saved yet/)).toBeNull()
   })
 })
 
