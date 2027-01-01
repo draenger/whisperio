@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### A dictation that failed
+- With "Save recordings" off, a dictation that gave no text was lost. Now it waits on the bar: "Try again", "Save" or
+  "Discard". It is only in memory and is gone when the app closes. It goes to the disk only when you choose "Save".
+- "Try again" pastes only into the window where you started. Where the system does not tell the app which window that is
+  (macOS and Linux), the text goes to the clipboard.
+- The bar has a "Cancel" button while a dictation is transcribed.
+
+### Long recordings
+- A long dictation gets more time before the app gives up: one second more for every second of it, up to five minutes.
+- OpenAI takes at most 25 MB: about 29 minutes of dictation. A longer one is not sent, and the app says so. The recording is kept.
+- An hour of conversation is about 15 MB instead of 50.
+
+### Usage
+- The length of a recording is read from the file. Before, most dictations counted about four times as long as they were, and
+  so did their cost. Numbers from before this version are not changed, so the current month can still be too high. You can
+  reset them in Usage.
+
 ### Clean up and Command Mode
 - Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the
   AI works. Cancel and Escape work from the first moment until the answer is there. What was cleaned up before stays.
