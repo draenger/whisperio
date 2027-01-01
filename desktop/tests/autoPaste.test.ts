@@ -110,6 +110,14 @@ describe('autoPaste (linux / xdotool)', () => {
     expect(h.clipboard.writeText.mock.calls.filter((c: unknown[]) => c[1] === 'selection')).toEqual(keys === 'shift+Insert' ? [['hello', 'selection']] : [])
   })
 
+  it('a second try that must not go to another window stays on the clipboard, because Linux does not say which window it is', async () => {
+    const { autoPaste } = await load('linux')
+    await run(autoPaste('hi', { onlyInTarget: true, target: null, restoreClipboard: true }).then((pasted) => expect(pasted).toBe(false)), 5000)
+    expect(h.state.text).toBe('hi')
+    expect(h.execFile).not.toHaveBeenCalled()
+    expect(h.notifCtor).toHaveBeenCalledWith(expect.objectContaining({ title: 'Your text is ready' }))
+  })
+
   it('a terminal somewhere behind changes nothing', async () => {
     h.execFile.mockImplementation((cmd: string, args: string[], o: unknown, cb: (e: null, o: string, s: string) => void) =>
       args[0] === 'search' ? cb(null, '5\n77\n', '') : desktop('firefox')(cmd, args, o, cb as never))

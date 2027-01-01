@@ -826,7 +826,7 @@ async function handleResult(
     setState('pasting')
     hideBar()
     restoreTargetWindow()
-    pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: () => isInHistory(text) })
+    pasted = await autoPaste(text.trim(), { target, onlyInTarget: pastingSession === secondTry, cancelled: superseded, inHistory: () => isInHistory(text) })
     if (pasted && (shouldSend || alwaysSend)) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))

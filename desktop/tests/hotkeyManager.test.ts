@@ -219,7 +219,7 @@ describe('hotkeyManager', () => {
       await vi.advanceTimersByTimeAsync(10)
       expect(transcribe.mock.calls[0][0].audio).toBe(audio.audio)
       expect(transcribe.mock.calls[0][0].seconds).toBe(4)
-      expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.objectContaining({ target: TARGET }))
+      expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.objectContaining({ target: TARGET, onlyInTarget: true }))
       expect(mockSendEnter).not.toHaveBeenCalled()
       expect(waiting()).toBe(0)
       await vi.advanceTimersByTimeAsync(2000)
