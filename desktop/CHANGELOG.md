@@ -7,6 +7,8 @@
   enough: a new conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that
   provider off. If no provider that can tell speakers apart is turned on, nothing is sent and the app says so.
   Ordinary dictation was not affected.
+- AI cleanup and Command Mode: when the address in "AI Base URL" belonged to another provider than OpenAI, for example a
+  local model, and that one did not answer, a second try sent the saved OpenAI key to the same address. It no longer does.
 
 ## v1.6.0 — 2026-11-03
 

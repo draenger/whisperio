@@ -182,7 +182,8 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
     pushCandidate(candidates, () =>
       new OpenAICompatibleProvider({
         id: 'openai',
-        baseUrl: baseUrl || 'https://api.openai.com',
+        // The address belongs to the chosen provider. With another one, the OpenAI key must not go there.
+        baseUrl: (!settings.aiProvider || settings.aiProvider === 'openai' ? baseUrl : '') || 'https://api.openai.com',
         apiKey: settings.openaiApiKey || undefined,
         model: model || DEFAULT_CLEANUP_MODEL
       })
