@@ -912,7 +912,7 @@ describe('AI cleanup wiring (transcribeAudio)', () => {
     expect(completionCall).toBeDefined()
     const body = JSON.parse((completionCall as [string, RequestInit])[1].body as string)
     expect(JSON.stringify(body)).toContain('git, GitHub')
-    expect(body.temperature).toBe(0.2)
+    expect(body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none' })
   })
 
   it('does not run cleanup when cleanupAuto is unset (legacy aiPostProcessing alone no longer triggers it)', async () => {
