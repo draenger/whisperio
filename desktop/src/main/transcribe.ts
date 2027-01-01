@@ -99,7 +99,7 @@ export async function transcribeAudio(
     if (isProviderConfigured(settings, provider)) {
       const place = placeOf(provider, settings)
       options.onAsk?.(place)
-      if (options.recordingId) void noteAudioWentTo(options.recordingId, place)
+      if (options.recordingId) await noteAudioWentTo(options.recordingId, place)
     }
     try {
       const send = (): Promise<string> => transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)

@@ -2,7 +2,8 @@ import type { AppSettings } from './settingsManager'
 
 /**
  * What is known about the provider keys since the app started, so that "Ready" in the settings is the truth.
- * In memory only, and the keys never leave the main process from here.
+ * In memory only, and the keys never leave the main process from here. The settings file remembers which
+ * providers have not accepted their key yet (uncheckedKeys), so a restart does not make a wrong key "Ready".
  */
 export type KeyState = 'known' | 'accepted' | 'refused' | 'new'
 
@@ -16,7 +17,7 @@ const FIELDS: Record<string, keyof AppSettings> = {
   mistral: 'mistralApiKey'
 }
 
-/** The keys from before: they were in use already, so nobody is asked to check them again. */
+/** The keys from before that were in use already, so nobody is asked to check them again. */
 let known: Record<string, string> | null = null
 const answers = new Map<string, { key: string; state: 'accepted' | 'refused' }>()
 let onChange: () => void = () => {}
@@ -29,7 +30,16 @@ const keyOf = (settings: AppSettings, provider: string): string => String(settin
 
 /** The first look at the settings after the start counts, later ones do nothing. */
 export function rememberKnownKeys(settings: AppSettings): void {
-  known ??= Object.fromEntries(Object.keys(FIELDS).map((id) => [id, keyOf(settings, id)]))
+  known ??= Object.fromEntries(Object.keys(FIELDS).filter((id) => !settings.uncheckedKeys?.includes(id)).map((id) => [id, keyOf(settings, id)]))
+}
+
+/** The providers whose key was pasted and never accepted. */
+export function uncheckedKeys(settings: AppSettings): string[] {
+  return Object.keys(FIELDS).filter((id) => {
+    const key = keyOf(settings, id)
+    const answer = answers.get(id)
+    return !!key && known?.[id] !== key && !(answer?.key === key && answer.state === 'accepted')
+  })
 }
 
 /** The provider has answered a request with this key. */

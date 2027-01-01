@@ -140,6 +140,40 @@ describe('recordingStore', () => {
     await expect(noteAudioWentTo('gone', 'groq')).resolves.toBeUndefined()
   })
 
+  it('does not say "stayed here" after an older version worked on the recording', async () => {
+    const [here, sent] = [await saveRecording(Buffer.from('a'), { duration: 1, provider: 'parakeet', audioWentTo: [] }), await saveRecording(Buffer.from('b'), { duration: 1, provider: 'groq', audioWentTo: [] })]
+    await noteAudioWentTo(here.id, 'device')
+    await noteAudioWentTo(sent.id, 'groq')
+    await updateRecording(here.id, { transcription: 'x' })
+    expect(getRecording(here.id)!.audioWentTo).toEqual(['device'])
+    // Version 1.6 writes the text and the time, and keeps the keys it does not know.
+    const path = join(getRecordingsDir(), 'index.json')
+    const index = JSON.parse(readFileSync(path, 'utf-8'))
+    for (const r of index.recordings) r.updatedAt += 1000
+    writeFileSync(path, JSON.stringify(index))
+    expect('audioWentTo' in getRecording(here.id)!).toBe(false)
+    expect(getRecording(sent.id)!.audioWentTo).toEqual(['groq'])
+    await updateRecording(here.id, { transcription: 'y' })
+    expect('audioWentTo' in getRecording(here.id)!).toBe(false)
+  })
+
+  it('remembers who got the audio also when it could not be written down', async () => {
+    const r = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'parakeet', audioWentTo: [] })
+    await noteAudioWentTo(r.id, 'device')
+    const path = join(getRecordingsDir(), 'index.json')
+    const text = readFileSync(path, 'utf-8')
+    rmSync(path)
+    mkdirSync(path) // cannot be read or written
+    setSleepSyncForTests(() => {})
+    await noteAudioWentTo(r.id, 'groq')
+    setSleepSyncForTests()
+    rmSync(path, { recursive: true })
+    writeFileSync(path, text)
+    expect(getRecording(r.id)!.audioWentTo).toEqual(['device', 'groq'])
+    await updateRecording(r.id, { transcription: 'x' })
+    expect(readFileSync(path, 'utf-8')).toContain('"groq"')
+  })
+
   describe('text without audio, and old recordings', () => {
     const DAY = 86_400_000
     const made = async (days: number, over: object = { status: 'completed', transcription: 'text' }): Promise<string> => {
@@ -170,7 +204,7 @@ describe('recordingStore', () => {
     })
 
     it('by age, only the audio: new ones, failed ones and the texts stay', async () => {
-      const [old, fresh, failed] = [await made(8), await made(6), await made(8, { status: 'failed', error: 'x' })]
+      const [old, failed, fresh] = [await made(8), await made(8, { status: 'failed', error: 'x' }), await made(6)]
       expect(await deleteOlderThan(7, 'audio')).toBe(1)
       expect(getRecordingAudio(old)).toBeNull()
       expect(getRecording(old)!.transcription).toBe('text')
@@ -192,6 +226,36 @@ describe('recordingStore', () => {
       expect(getRecordings().map((r) => r.id).sort()).toEqual([pending, fresh].sort())
       expect(existsSync(file)).toBe(false)
       expect(readFileSync(join(getRecordingsDir(), 'index.json'), 'utf-8')).not.toContain('SECRET')
+    })
+
+    it('a wrong clock in the past does not make a new recording old, and a missing date is not an old one', async () => {
+      const noDate = await made(0)
+      await updateRecording(noDate, { timestamp: null as never })
+      await made(6)
+      const wrongClock = await made(4000)
+      expect(await deleteOlderThan(7, 'all')).toBe(0)
+      expect(getRecordings().map((r) => r.id)).toEqual(expect.arrayContaining([wrongClock, noDate]))
+    })
+
+    it('a file that cannot be deleted now keeps its entry, and the next time it goes', async () => {
+      const id = await made(31)
+      vi.mocked(unlinkSync).mockImplementationOnce(() => { throw new Error('EBUSY') })
+      expect(await deleteOlderThan(30, 'all')).toBe(0)
+      expect(getRecording(id)).toMatchObject({ transcription: 'text' })
+      expect(getRecordingAudio(id)).not.toBeNull()
+      expect(await deleteOlderThan(30, 'all')).toBe(1)
+    })
+
+    it('making room on the disk does not delete a text that has no audio', async () => {
+      const text = await saveTextOnly({ text: 'hello', duration: 3, provider: 'groq', audioWentTo: ['groq'] })
+      const before = getMaxDiskBytes()
+      setMaxDiskBytes(10)
+      try {
+        for (let i = 0; i < 3; i++) await saveRecording(Buffer.alloc(8), { duration: 1, provider: 'openai' })
+      } finally {
+        setMaxDiskBytes(before)
+      }
+      expect(getRecording(text.id)?.transcription).toBe('hello')
     })
 
     it('never means never', async () => {

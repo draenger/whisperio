@@ -134,8 +134,12 @@ export interface AppSettings {
   aiServerKeyServer: string
   /** Who the user agreed to send the text of a day to, for a summary. */
   summaryRecipient: string
+  /** The same for sorting. */
+  sortRecipient: string
   aiModel: string
   anthropicApiKey: string
+  /** Providers whose key was pasted and not accepted yet. */
+  uncheckedKeys: string[]
   launchAtStartup: boolean
   allowUrlControl: boolean
   allowUrlStart: boolean
