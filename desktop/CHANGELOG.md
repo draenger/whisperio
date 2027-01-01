@@ -21,7 +21,8 @@
 - When nothing was said, the bar says "No speech recognised". Before, only a notification did. In Recordings such a recording
   has a neutral sign instead of the green one.
 - "Ready" with your own server goes away within about half a minute when the server stops while Settings is open. For that
-  Whisperio sends it an empty request every 30 seconds, only while Settings can be seen.
+  Whisperio sends it a short request without sound every 30 seconds, only while Settings can be seen. A server that was gone
+  and is back gets the whole check once.
 - "Check server" takes the first click also when the address is completed at that moment.
 - When your server answers with a web page instead of a transcription, the bar says so.
 - "Offline, private" stands next to Local Model only when the address is on this computer.
