@@ -3,6 +3,7 @@ import { isLocalHost } from './llm/provider'
 import { managedServerCanStart } from './localServer'
 import { netFetch } from './netFetch'
 import { modelFor } from '../shared/serverModel'
+import { sameServerPost } from './stt/sameServerPost'
 
 export interface ServerCheck {
   /** True only when something that turns speech into text has answered at this address. */
@@ -35,12 +36,17 @@ const endpointOf = (address: string): string => `${address}${isV1(address) ? '/a
 
 interface Asked { key: string; model: string }
 
-const post = (url: string, { key }: Asked, body: RequestInit['body'], type?: string): Promise<Response> => netFetch(url, {
-  method: 'POST',
-  headers: { ...(type ? { 'Content-Type': type } : {}), ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-  body,
-  signal: AbortSignal.timeout(TIMEOUT_MS)
-})
+const isRedirect = (err: unknown): boolean => /redirect/i.test((err as Error | null)?.message ?? '')
+async function post(url: string, { key }: Asked, body: string | FormData, type?: string): Promise<Response> {
+  const headers: Record<string, string> = { ...(type ? { 'Content-Type': type } : {}), ...(key ? { Authorization: `Bearer ${key}` } : {}) }
+  try {
+    return await netFetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  } catch (err) {
+    if (!isRedirect(err)) throw err
+    // Inside the same server a dictation follows it, so the check has to do the same.
+    return sameServerPost(url, { headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  }
+}
 const askEmpty = async (url: string, asked: Asked): Promise<Response> => {
   const response = await post(url, asked, WITHOUT_AUDIO, `multipart/form-data; boundary=${BOUNDARY}`)
   void response.body?.cancel().catch(() => {})
@@ -108,7 +114,7 @@ export async function checkOwnServer(address: unknown, key: unknown, keyServer: 
     }
   } catch (err) {
     // No details: a header with an illegal character would be quoted in the error, key included.
-    if (/redirect/i.test((err as Error | null)?.message ?? '')) {
+    if (isRedirect(err)) {
       return { ok: false, message: `${host} sends the request on to another address. Whisperio does not follow, so that your key and your voice go only where you say. Enter the address it leads to.` }
     }
     return (err as Error | null)?.name === 'TimeoutError'

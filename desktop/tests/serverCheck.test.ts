@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ netFetch: vi.fn(), starts: false }))
+const h = vi.hoisted(() => ({ netFetch: vi.fn(), sameServerPost: vi.fn(), starts: false }))
 vi.mock('../src/main/netFetch', () => ({ netFetch: h.netFetch }))
+vi.mock('../src/main/stt/sameServerPost', () => ({ sameServerPost: h.sameServerPost }))
 vi.mock('../src/main/localServer', () => ({ managedServerCanStart: () => h.starts }))
 vi.mock('electron', () => ({ app: {}, net: {}, BrowserWindow: {} }))
 import { checkOwnServer } from '../src/main/serverCheck'
@@ -64,10 +65,18 @@ describe('checking an own server', () => {
 
   it('a redirect is named, and a key that cannot be sent is not blamed on the server', async () => {
     h.netFetch.mockRejectedValue(new Error("Attempted to redirect, but redirect policy was 'error'"))
+    h.sameServerPost.mockRejectedValue(new Error('Blocked redirect: redirect to a different server'))
     expect((await checkOwnServer('http://nas:9000', '', '', '')).message).toContain('another address')
     h.netFetch.mockClear()
     expect((await checkOwnServer('http://nas:9000', 'a\u2022b', 'http://nas:9000', '')).message).toContain('The key has a character')
     expect(h.netFetch).not.toHaveBeenCalled()
+  })
+
+  it('a server that only sends it to another path of its own is Ready, as a dictation would work', async () => {
+    h.netFetch.mockRejectedValue(new Error("Attempted to redirect, but redirect policy was 'error'"))
+    h.sameServerPost.mockImplementation(async (url: string) => new Response('{}', { status: url.endsWith('/inference') ? 400 : 404 }))
+    expect(await checkOwnServer('http://nas:9000', 'secret', 'http://nas:9000', '')).toMatchObject({ ok: true })
+    expect(h.sameServerPost.mock.calls[0][1].headers.Authorization).toBe('Bearer secret')
   })
 
   it('takes the key along only to the server it was entered for', async () => {

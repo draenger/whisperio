@@ -92,6 +92,19 @@ test('a slow server is called slow, not dead', async () => {
   expect(await check(slow.url)).toMatchObject({ ok: false, message: expect.stringContaining('did not answer in time') })
 })
 
+test('a redirect inside the same server: Ready, and a dictation works', async () => {
+  const s = await start((req, res, body) => {
+    if (req.url === V1) return void res.writeHead(307, { location: '/speech' }).end()
+    return at('/speech', (q, r, b) => (hasFile(b) ? json(200, { text: 'it works' }) : json(400, {}))(q, r, b))(req, res, body)
+  })
+  expect(await check(`${s.url}/v1`, 'secret')).toMatchObject({ ok: true })
+  const page = await openSettingsWindow(app.app)
+  await page.evaluate((url) => window.api.settings.save({ providerChain: ['selfhosted'], openaiBaseUrl: `${url}/v1`, sttApiKey: 'secret', sttApiKeyServer: url }), s.url)
+  const wav = Buffer.alloc(32044)
+  wav.write('RIFF'); wav.write('WAVEfmt ', 8)
+  expect(await page.evaluate((b) => window.api.dictation.transcribe(new Uint8Array(b).buffer, 'audio.wav', new Uint8Array(b).buffer), [...wav])).toBe('it works')
+})
+
 test('a redirect to another address is not followed: nothing arrives there, and the message says so', async () => {
   const other = await start(json(400, {}))
   for (const status of [301, 302, 303, 307, 308]) {
