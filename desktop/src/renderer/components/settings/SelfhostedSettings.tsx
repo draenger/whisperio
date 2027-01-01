@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
 import { fullAddress, serverOrigin } from '../../../shared/serverOrigin'
+import { isLeftoverModel } from '../../../shared/serverModel'
 import { ApiKeyField } from './ApiKeyField'
 import { makeStyles } from './styles'
 
@@ -206,6 +207,9 @@ export function SelfhostedSettings({
           </span>
           <label htmlFor="stt-server-model" style={{ ...s.label, marginTop: '8px' }}>Model Name</label>
           <input id="stt-server-model" type="text" value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)} placeholder="whisper-1" style={s.input} />
+          {isLeftoverModel(openaiBaseUrl, whisperModel) && (
+            <span style={s.hint}>{whisperModel} belongs to the Whisperio Server, so your server does not get this name. If it needs one, enter the name it uses.</span>
+          )}
           <ApiKeyField
             label="API Key (optional)"
             provider="Server"

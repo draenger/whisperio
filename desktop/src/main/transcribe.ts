@@ -14,6 +14,7 @@ import { deepgramTranscribe } from './llm/deepgram'
 import { assemblyAITranscribe } from './llm/assembly'
 import { mistralTranscribe } from './llm/mistral'
 import { placeOf } from '../shared/audioTrail'
+import { ANY_MODEL, modelFor } from '../shared/serverModel'
 import { serverOrigin } from '../shared/serverOrigin'
 import { noteAudioWentTo } from './recordingStore'
 import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
@@ -32,8 +33,6 @@ export { getConfiguredDiarizingProvider, transcribeConversation } from './stt/co
 export type { DiarizedResult } from './stt/common'
 
 const DEFAULT_PROMPT = ''
-
-const SELFHOSTED_MODEL = 'whisper-1'
 
 // STT+ (v1.5): Replicate-hosted STT. `openai/whisper` is Replicate's official
 // model (see https://replicate.com/openai/whisper) — verified stable input
@@ -283,7 +282,7 @@ async function transcribeWithProvider(
       recordTranscriptionError(err, 'selfhosted')
       throw err
     }
-    const model = settings.whisperModel?.trim() || SELFHOSTED_MODEL
+    const model = settings.whisperModel?.trim() || ANY_MODEL
     // Small models put the built-in English terms into Polish speech, so they get only the words the person added.
     const prompt = buildVocabPrompt(settings, true)
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
@@ -304,7 +303,7 @@ async function transcribeWithProvider(
       if (isDev()) console.warn('[Whisperio] Could not ensure local whisper server:', err)
     }
     const ownTimeout = patient ? PATIENT_TIMEOUT_MS : ownServerTimeout(estimateAudioSeconds(audioBuffer, filename), last)
-    return withSigns(onActivity, () => whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, ownTimeout))
+    return withSigns(onActivity, () => whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, modelFor(baseUrl, model), true, lang, ownTimeout))
   }
 
   if (provider === 'replicate') {

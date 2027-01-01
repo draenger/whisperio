@@ -424,6 +424,20 @@ describe('selfhosted (directUrl) provider', () => {
     })
   })
 
+  it.each([
+    ['ggml-base', 'whisper-1'], // left over from Whisperio's own server
+    ['large-v3', 'large-v3'],
+    ['ggml-whisper-base.bin', 'ggml-whisper-base.bin'], // typed: some servers name their models like this
+    ['', 'whisper-1']
+  ])('a /v1 server is asked for a model it can know: %j gives %j', async (whisperModel, sent) => {
+    mockLoadSettings.mockReturnValue({ sttProvider: 'selfhosted', openaiBaseUrl: 'http://localhost:1234/v1', whisperModel })
+    const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'ok' }))
+    mockNetRequest.mockReturnValue(mockReq)
+
+    await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)
+    expect((mockReq.write.mock.calls[0][0] as Buffer).toString()).toContain(`name="model"\r\n\r\n${sent}\r\n`)
+  })
+
   it('adds language field to whisper body when language is not auto', async () => {
     mockLoadSettings.mockReturnValue({
       sttProvider: 'selfhosted',

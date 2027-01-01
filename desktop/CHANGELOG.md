@@ -15,6 +15,7 @@
   Alt+Shift+Enter, when another program has the first) brings the keyboard to the bar, and Esc takes you back.
 - When silence ends a dictation, Enter is never pressed, also not with the hotkey that dictates and sends. The text is
   pasted, and the bar says that Enter is left out. You may only have stopped to think.
+- After a change from Whisperio's own server to another one, that server no longer gets the old model name ("ggml-…").
 - The theme can follow your system (Settings, General). New users start with that; if you update, yours stays.
 - The text in Settings and Recordings can be bigger: 110, 125 or 140 percent, in Settings, General, or with Ctrl and + or -.
 - Whisperio asks before it starts with your computer. Until you answer, it does not. If you update, nothing changes.
