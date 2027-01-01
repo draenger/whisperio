@@ -181,6 +181,7 @@ export function SettingsForm(): ReactElement {
 
   // General
   const [launchAtStartup, setLaunchAtStartup] = useState(true)
+  const [startupAsked, setStartupAsked] = useState(true)
   const [checkForUpdates, setCheckForUpdates] = useState(true)
   const [allowUrlControl, setAllowUrlControl] = useState(false)
   const [allowUrlStart, setAllowUrlStart] = useState(false)
@@ -294,6 +295,7 @@ export function SettingsForm(): ReactElement {
       setRemovedDefaultVocabulary(settings.removedDefaultVocabulary ?? [])
       setAiPostProcessing(settings.aiPostProcessing ?? false)
       setLaunchAtStartup(settings.launchAtStartup ?? true)
+      setStartupAsked(settings.startupAsked ?? true)
       setAllowUrlControl(settings.allowUrlControl === true)
       setAllowUrlStart(settings.allowUrlStart === true)
       setCheckForUpdates(settings.checkForUpdates ?? true)
@@ -404,6 +406,7 @@ export function SettingsForm(): ReactElement {
       removedDefaultVocabulary,
       aiPostProcessing,
       launchAtStartup,
+      startupAsked,
       allowUrlControl,
       allowUrlStart,
       checkForUpdates,
@@ -473,7 +476,7 @@ export function SettingsForm(): ReactElement {
     providerChain, apiKey, openaiBaseUrl, whisperModel, elevenlabsApiKey, replicateApiKey, sttReplicateModel,
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, sttApiKeyServer, transcriptionLanguage, prompt,
-    vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
+    vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, startupAsked, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
     dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, stopAfterSilence, summaryWish, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
@@ -804,7 +807,8 @@ export function SettingsForm(): ReactElement {
                     <GeneralTab
                       launchAtStartup={launchAtStartup}
                       notStarted={launchAtStartup && starts === false}
-                      setLaunchAtStartup={setLaunchAtStartup}
+                      setLaunchAtStartup={(on) => { setLaunchAtStartup(on); setStartupAsked(true) }}
+                      startupAsked={startupAsked}
                       checkForUpdates={checkForUpdates}
                       setCheckForUpdates={setCheckForUpdates}
                       restoreClipboard={restoreClipboard}

@@ -48,6 +48,7 @@ const THEME_MODE_OPTIONS: { value: ThemeChoice; label: string }[] = [
 export function GeneralTab({
   launchAtStartup,
   notStarted,
+  startupAsked = true,
   setLaunchAtStartup,
   checkForUpdates,
   setCheckForUpdates,
@@ -69,6 +70,8 @@ export function GeneralTab({
   launchAtStartup: boolean
   /** The switch is on, and Windows says no. */
   notStarted?: boolean
+  /** False until the person has decided; then the question is shown. */
+  startupAsked?: boolean
   setLaunchAtStartup: (v: boolean) => void
   checkForUpdates: boolean
   setCheckForUpdates: (v: boolean) => void
@@ -91,6 +94,18 @@ export function GeneralTab({
 
   return (
     <>
+      {!startupAsked && (
+        <div style={{ ...s.card, borderColor: tint(theme.accent, 33) }} role="group" aria-labelledby="startup-question">
+          <div id="startup-question" style={{ fontSize: 14, fontWeight: 600, color: theme.text }}>Start Whisperio when you log in?</div>
+          <div style={{ fontSize: 13, lineHeight: 1.6, color: theme.textSecondary }}>
+            It then waits in the background, so the hotkey always works. It does not listen until you press it. You can change this below.
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={() => setLaunchAtStartup(true)} style={s.button}>Yes, start it</button>
+            <button onClick={() => setLaunchAtStartup(false)} style={s.button}>No</button>
+          </div>
+        </div>
+      )}
       <div style={s.card}>
         <SectionHeader title="Startup" s={s} theme={theme} />
         <ToggleRow

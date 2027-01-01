@@ -154,6 +154,8 @@ export interface AppSettings {
   /** Providers whose key was pasted and not accepted yet (keyStates.ts). Never the keys. */
   uncheckedKeys: string[]
   launchAtStartup: boolean
+  /** The person has said whether the app may start with the system. Until then it does not. */
+  startupAsked: boolean
   // Allow whisperio://toggle|start|stop|cancel|send links to drive dictation (default OFF, fail closed).
   allowUrlControl: boolean
   // By URL, toggle/start (begin recording) additionally need this. `send` is never allowed by URL.
@@ -339,7 +341,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   aiModel: '',
   anthropicApiKey: '',
   uncheckedKeys: [],
-  launchAtStartup: true,
+  launchAtStartup: false,
+  startupAsked: false,
   allowUrlControl: false,
   allowUrlStart: false,
   checkForUpdates: true,
@@ -690,7 +693,7 @@ export function loadSettings(): LoadedSettings {
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(fromFile(parsed as FileSettings)))))
   // Who already uses the app keeps what it did before: an update must not change where the text goes, or how it looks.
-  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, theme: 'dark' as const, ...migrated }
+  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, theme: 'dark' as const, launchAtStartup: true, startupAsked: true, ...migrated }
   const aiModel = typeof merged.aiModel === 'string' ? merged.aiModel : ''
   merged.aiModel = merged.aiProvider === 'anthropic' ? currentClaudeModel(aiModel) : currentTextModel({ ...merged, aiModel }) ?? ''
   // Saved by a version that did not remember it: the key belongs to the address next to it.

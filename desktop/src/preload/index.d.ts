@@ -161,6 +161,7 @@ export interface AppSettings {
   /** Providers whose key was pasted and not accepted yet. */
   uncheckedKeys: string[]
   launchAtStartup: boolean
+  startupAsked: boolean
   allowUrlControl: boolean
   allowUrlStart: boolean
   checkForUpdates: boolean

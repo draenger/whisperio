@@ -12,6 +12,7 @@
   once, and the recording is only in memory until then. Dictations under 2 seconds are gone at once.
 - The theme can follow your system (Settings, General). New users start with that; if you update, yours stays.
 - The text in Settings and Recordings can be bigger: 110, 125 or 140 percent, in Settings, General, or with Ctrl and + or -.
+- Whisperio asks before it starts with your computer. Until you answer, it does not. If you update, nothing changes.
 
 ### Since 1.7.0
 - Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes

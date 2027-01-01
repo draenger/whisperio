@@ -77,6 +77,9 @@ const CONSUMER_ALLOWLIST: Record<string, string> = {
     "function is main-process-internal and not called from outside, so it's invisible " +
     'to this scan on purpose. Not a live control either (see CONTROL note below); kept ' +
     'purely so old settings.json files round-trip losslessly.',
+  startupAsked:
+    'Only remembers that the question in GeneralTab.tsx was answered, so that it is not asked again. What the answer ' +
+    'does is in launchAtStartup.',
   outputDeviceId:
     'The control was removed: system audio is captured as a loopback of the whole screen, so there is ' +
     'no output device to choose. The key stays so that old settings.json files round-trip losslessly.'
