@@ -16,8 +16,8 @@ export const OPENAI_SPEAKERS = { model: 'gpt-4o-transcribe-diarize', until: Date
 /** USD per minute of audio. */
 export const OPENAI_STT_PRICE: Record<string, number> = { 'gpt-transcribe': 0.0045, 'gpt-4o-transcribe': 0.006, 'gpt-4o-mini-transcribe': 0.003 }
 
-/** Gone already, or on 2027-01-14: gpt-4o, gpt-4o-mini, gpt-4.1 (mini, nano), gpt-5, gpt-5-mini, o4-mini, and their dated names. */
-const RETIRED_TEXT = /^(gpt-4o(-mini)?|gpt-4\.1(-mini|-nano)?|gpt-5(-mini)?|o4-mini)(-\d{4}-\d\d-\d\d)?$/
+/** Gone already, or on 2027-01-14, with their dated names. */
+const RETIRED_TEXT = /^(gpt-4o(-mini)?|gpt-4\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-4-turbo|gpt-3\.5-turbo|o3-mini|o4-mini)(-\d{4}-\d\d-\d\d)?$/
 
 /** OpenAI itself, not a server with the same interface at an address the user entered. */
 export function isOpenAiItself(baseUrl: string | undefined): boolean {
