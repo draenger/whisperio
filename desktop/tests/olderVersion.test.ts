@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -85,6 +85,26 @@ describe('going back to 1.6', () => {
     app.saveSettings({ settingsUnknown: null })
     expect(onDisk()).toMatchObject({ providerChain: ['openai'] })
     expect(onDisk()).not.toHaveProperty('thisVersion')
+  })
+
+  it.each([
+    ['the on-device model', only],
+    ['damaged settings', { providerChain: ['openai'], openaiBaseUrl: '', settingsUnknown: 'damaged' }]
+  ])('a file with %s, written before this rule, is written again at the start', async (_, before) => {
+    writeFileSync(file(), JSON.stringify(before))
+    const app = await start()
+    app.writeForOlderVersions()
+    expect(sentBy16()).toEqual([])
+    expect((await start()).loadSettings()).toMatchObject(before)
+  })
+
+  it('no other file is touched at the start', async () => {
+    const app = await start()
+    app.writeForOlderVersions()
+    expect(existsSync(file())).toBe(false)
+    writeFileSync(file(), '{"providerChain":["openai"]}')
+    app.writeForOlderVersions()
+    expect(readFileSync(file(), 'utf-8')).toBe('{"providerChain":["openai"]}')
   })
 
   it.each([[['openai']], [['selfhosted']], [['deepgram', 'openai']]])('%j is written as it is', async (providerChain) => {
