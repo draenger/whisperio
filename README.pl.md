@@ -23,7 +23,7 @@
 
 ![Historia nagrań z wyszukiwarką](docs/assets/screenshots/recordings.png)
 
-<sub>Zrzuty z działającej aplikacji na komputer (1.6.1, Linux) z przykładowymi danymi. Aplikacja na komputer jest po angielsku.</sub>
+<sub>Zrzuty z aplikacji na komputer (Linux) z przykładowymi danymi. Są starsze niż ta wersja, która wygląda trochę inaczej. Aplikacja na komputer jest po angielsku.</sub>
 
 <!-- Usunąć przy wydaniu następnej wersji na komputer. -->
 > Ten opis dotyczy następnej wersji, która jeszcze nie wyszła. Do pobrania jest teraz 1.6.0, więc części opisanych tu rzeczy w niej nie ma.
@@ -34,7 +34,7 @@
 - **Pozwala wybrać, kto przetwarza Twój głos.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate albo własny serwer zgodny z OpenAI. Ustawiasz kolejność: gdy jeden zawiedzie, aplikacja próbuje następnego.
 - **Działa bez internetu** z modelem lokalnym. Na Windows aplikacja sama pobiera i uruchamia whisper.cpp, a na macOS i Linux wskazujesz serwer, który masz włączony.
 - **Poprawia tekst, gdy o to poprosisz.** Model AI może wygładzić transkrypcję albo przerobić zaznaczony tekst na polecenie głosowe. Gdy się nie uda, zostaje surowa transkrypcja.
-- **Trzyma historię na Twoim komputerze**, z wyszukiwaniem, odsłuchem i opcją szyfrowania.
+- **Trzyma historię na Twoim komputerze**, z wyszukiwaniem, odsłuchem, kategoriami i opcją szyfrowania. Dzień można zapisać do pliku albo dać do podsumowania dostawcy AI, a stare nagrania mogą kasować się same.
 - **Nie ma konta ani telemetrii.** Nagranie trafia tylko do wybranego dostawcy.
 
 W repozytorium są też dwie aplikacje mobilne: [`mobile/`](mobile/) (iPhone, iPad, Apple Watch i natywna aplikacja na Maca, w Swift) oraz [`android/`](android/) (Kotlin, z własną klawiaturą do dyktowania). Nie ma ich jeszcze w sklepach, ale można je zbudować z kodu.
@@ -102,7 +102,7 @@ Okna działają w piaskownicy, z izolacją kontekstu i bez Node.js. Mikrofonu i 
 
 ## Co sprawdza CI
 
-Każdy push gałęzi i każda zmiana w `main` uruchamia kontrolę typów, testy jednostkowe z progami pokrycia i testy klikające prawdziwą aplikację ([pr-ci.yml](.github/workflows/pr-ci.yml)) oraz testy rdzenia Androida. Proces wydania ([build.yml](.github/workflows/build.yml)) powtarza kontrole aplikacji na komputer i buduje instalatory tylko wtedy, gdy przejdą. Testy aplikacji na iPhone'a uruchamia się ręcznie na Macu, nie w CI.
+Push do gałęzi lub do `main` uruchamia kontrolę typów, testy jednostkowe z progami pokrycia i testy klikające prawdziwą aplikację ([pr-ci.yml](.github/workflows/pr-ci.yml)) oraz testy rdzenia Androida. Pomijane są pushe, których ostatni commit ma `[skip ci]`, więc nie każdy commit ma własny przebieg. Proces wydania ([build.yml](.github/workflows/build.yml)) powtarza kontrole aplikacji na komputer i buduje instalatory tylko wtedy, gdy przejdą. Testy aplikacji na iPhone'a uruchamia się ręcznie na Macu, nie w CI.
 
 ## Licencja
 

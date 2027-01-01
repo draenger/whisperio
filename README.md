@@ -23,7 +23,7 @@
 
 ![Recording history with search](docs/assets/screenshots/recordings.png)
 
-<sub>Screenshots of the running desktop app (1.6.1, Linux) with sample data.</sub>
+<sub>Screenshots of the desktop app on Linux with sample data. They are older than this version, which looks a little different.</sub>
 
 <!-- Remove this note when the next desktop version is released. -->
 > This page describes the next version, which is not released yet. The version you can download now is 1.6.0, so some of what you read here is not in it.
@@ -34,7 +34,7 @@
 - **Lets you choose who hears you.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate, or any OpenAI-compatible server of your own. Put them in order: if one fails, the next one is tried.
 - **Works offline** with a local model. On Windows the app downloads and runs whisper.cpp for you; on macOS and Linux you point it at a server you started.
 - **Tidies text when you ask.** An AI model can clean up a transcript, or rewrite selected text by voice. If that fails, you still get the raw transcript.
-- **Keeps history on your computer**, with search, replay and an option to encrypt it.
+- **Keeps history on your computer**, with search, replay, categories and an option to encrypt it. You can save a day to a file, have your AI provider sum it up, or let old recordings be deleted by themselves.
 - **Has no account and no telemetry.** Audio goes only to the provider you picked. The app also looks for updates on GitHub (`github.com`, and `release-assets.githubusercontent.com`, where GitHub keeps the files); you can switch that off.
 
 The repository also holds two mobile apps: [`mobile/`](mobile/) (iPhone, iPad, Apple Watch and a native Mac app, in Swift) and [`android/`](android/) (Kotlin, with its own dictation keyboard). They are not in the stores yet; you can build them from source.
@@ -132,7 +132,7 @@ The windows run sandboxed, with context isolation and without Node.js. Only page
 
 ## What CI checks
 
-Every branch push and every change to `main` runs type checks, unit tests with coverage thresholds and click tests of the real app ([pr-ci.yml](.github/workflows/pr-ci.yml)), plus the Android core tests. The release workflow ([build.yml](.github/workflows/build.yml)) repeats the desktop checks and builds installers only if they pass. The tests of the iPhone app run on a Mac by hand, not in CI.
+A push to a branch or to `main` runs type checks, unit tests with coverage thresholds and click tests of the real app ([pr-ci.yml](.github/workflows/pr-ci.yml)), plus the Android core tests. Pushes whose last commit says `[skip ci]` are left out, so not every commit has a run of its own. The release workflow ([build.yml](.github/workflows/build.yml)) repeats the desktop checks and builds installers only if they pass. The tests of the iPhone app run on a Mac by hand, not in CI.
 
 ## Contributing
 
