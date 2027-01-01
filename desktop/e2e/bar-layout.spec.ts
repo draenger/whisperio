@@ -14,7 +14,11 @@ for (const scale of [1, 1.5]) {
     try {
       const bar = await overlayPage(l.app)
       await bar.waitForLoadState('load')
-      expect(await bar.evaluate(() => [devicePixelRatio, innerWidth])).toEqual([scale, 420])
+      const [ratio, width] = await bar.evaluate(() => [devicePixelRatio, innerWidth])
+      expect(ratio).toBe(scale)
+      // At 150 % the edges go to whole pixels, so on some screens the window is 1 or 2 wider. Never narrower.
+      expect(width).toBeGreaterThanOrEqual(420)
+      expect(width).toBeLessThanOrEqual(scale === 1 ? 420 : 422)
       for (const [i, info] of CASES.entries()) {
         for (const state of ['recording', 'command']) {
           await l.app.evaluate(({ BrowserWindow }, [s, o]) => {
