@@ -112,7 +112,10 @@ const CONTROL_ALLOWLIST: Record<string, string> = {
     'boundary in githubSync.ts, so the literal key never appears in renderer source.',
   githubBranch:
     'Same GitHub-tab OAuth flow as githubUser; renamed to `branch` across the IPC ' +
-    'boundary in githubSync.ts, so the literal key never appears in renderer source.'
+    'boundary in githubSync.ts, so the literal key never appears in renderer source.',
+  summaryRecipient:
+    'The "Send to ..." button under the header of a day (DaySummary.tsx) sets it through recordings:summarizeDay. ' +
+    'settings:save drops it on purpose, so no window can store a yes the user has not given.'
 }
 
 // ---------------------------------------------------------------------------

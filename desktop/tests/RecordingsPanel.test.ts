@@ -106,6 +106,9 @@ describe('RecordingsPanel — save to a file', () => {
     saveToFile.mockResolvedValue('failed')
     fireEvent.click(screen.getByText('Save to file'))
     expect((await screen.findByRole('alert')).textContent).toContain('The file was not saved')
+  })
+})
+
 describe('RecordingsPanel — re-transcribe with another engine', () => {
   it('offers the engines by name and sends the picked one', async () => {
     const reprocess = vi.fn().mockResolvedValue(null)
@@ -130,6 +133,19 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     await waitFor(() => expect(reprocess).toHaveBeenCalledWith('rec-1', null, 'groq'))
   })
 
+  it('opens to the left when there is no room on the right', async () => {
+    mockApi({ recordings: { engines: vi.fn().mockResolvedValue([{ id: 'openai', label: 'OpenAI', on: true }]) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    const arrow = screen.getByLabelText('Re-transcribe with another engine')
+    fireEvent.click(arrow)
+    expect((await screen.findByRole('menu')).style.left).toBe('0px')
+    fireEvent.click(arrow)
+    arrow.getBoundingClientRect = () => ({ left: window.innerWidth - 100 }) as DOMRect
+    fireEvent.click(arrow)
+    expect((await screen.findByRole('menu')).style.right).toBe('0px')
+  })
+
   it('says what to do when no engine is ready', async () => {
     mockApi({ recordings: { engines: vi.fn().mockResolvedValue([]) } })
     render(createElement(RecordingsView))
@@ -152,9 +168,14 @@ describe('RecordingsPanel — summary of a day', () => {
     const ask = await screen.findByRole('alertdialog')
     expect(ask.textContent).toContain('The text of 1 recording from this day will be sent to OpenAI')
     expect(document.activeElement).toBe(within(ask).getByText('Cancel'))
+    expect(document.getElementById(ask.getAttribute('aria-describedby')!)?.textContent).toContain('sent to OpenAI') // read out with the name
     fireEvent.click(within(ask).getByText('Cancel'))
     expect(screen.queryByTestId('day-summary')).toBeNull()
-    expect(summarizeDay).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Summarize day')))
+    fireEvent.click(screen.getByText('Summarize day'))
+    fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
+    expect(screen.queryByTestId('day-summary')).toBeNull()
+    expect(summarizeDay.mock.calls.every((call) => call[1] === undefined)).toBe(true)
 
     fireEvent.click(screen.getByText('Summarize day'))
     summarizeDay.mockResolvedValue({ status: 'done', digest })

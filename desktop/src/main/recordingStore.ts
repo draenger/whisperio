@@ -729,6 +729,7 @@ export function deleteOlderThan(days: number, what: 'audio' | 'all'): Promise<nu
     const now = Date.now()
     const cutoff = now - days * 86_400_000
     let changed = 0
+    const gone = new Set<string>()
     index.recordings = index.recordings.map((r) => {
       if (r.deletedAt || r.status === 'pending' || !(r.timestamp < cutoff)) return r
       if (what === 'audio' && (!r.filename || r.status !== 'completed' || !r.transcription?.trim())) return r
@@ -739,9 +740,12 @@ export function deleteOlderThan(days: number, what: 'audio' | 'all'): Promise<nu
         return r
       }
       changed++
-      return what === 'audio' ? copy : tombstone(copy, now, now)
+      if (what === 'audio') return copy
+      gone.add(r.id)
+      return tombstone(copy, now, now)
     })
     if (changed > 0) saveIndex(index)
+    if (gone.size > 0) rewriteBackups((text) => withoutRecordings(text, gone))
     return changed
   })
 }
@@ -780,6 +784,7 @@ export function deleteDigest(day: string): Promise<void> {
     if (!index.digests?.[day]) return
     delete index.digests[day]
     saveIndex(index)
+    rewriteBackups(withoutDigests)
   })
 }
 
@@ -848,14 +853,65 @@ export function forgetWindowTitles(): Promise<number> {
     const found = index.recordings.filter((r) => r.recordedWindowTitle !== undefined)
     for (const r of found) delete r.recordedWindowTitle
     if (found.length > 0) saveIndex(index)
-    return found.length + forgetTitlesInBackups()
+    return found.length + rewriteBackups((text) => text.replace(TITLE_RE, '$1'))
   })
 }
 
 /** Works on the text: a damaged backup may not be valid JSON, and may even end inside a title. */
 const TITLE_RE = /("recordedWindowTitle"\s*:\s*")(?:[^"\\]|\\[\s\S])*\\?/g
 
-function forgetTitlesInBackups(): number {
+const ENTRY_RE = /\{\s*"id"\s*:\s*"(rec-[^"\\]*)"/g
+
+const isJson = (text: string): boolean => {
+  try { JSON.parse(text); return true } catch { return false }
+}
+
+/** Where the object that opens at `start` ends, or -1 when the text is cut off before that. */
+function endOfJson(text: string, start: number): number {
+  let depth = 0
+  for (let i = start; i < text.length; i++) {
+    const c = text[i]
+    if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++
+    } else if (c === '{' || c === '[') depth++
+    else if ((c === '}' || c === ']') && --depth === 0) return i + 1
+  }
+  return -1
+}
+
+/** The summaries in a backup. They repeat what was said, and nobody can tell there which ones are still wanted. */
+function withoutDigests(text: string): string {
+  const found = /,?\s*"digests"\s*:\s*(?=\{)/.exec(text)
+  if (!found) return text
+  const end = endOfJson(text, found.index + found[0].length)
+  return text.slice(0, found.index) + (end === -1 ? '' : text.slice(end))
+}
+
+/**
+ * A backup without what was said in the deleted recordings; the others stay as they are. Works on the text, like
+ * TITLE_RE. In a damaged place the entry is taken to reach as far as the next one.
+ */
+function withoutRecordings(text: string, deleted: ReadonlySet<string>): string {
+  const starts = [...text.matchAll(ENTRY_RE)]
+  let out = ''
+  let at = 0
+  starts.forEach((entry, n) => {
+    const next = starts[n + 1]?.index
+    const limit = next ?? text.length
+    const found = endOfJson(text, entry.index)
+    const whole = found !== -1 && found <= limit && isJson(text.slice(entry.index, found))
+    const end = whole ? found : limit
+    const body = text.slice(entry.index, end)
+    const stub = `{"id":"${entry[1]}","deletedAt":1}`
+    if (body === stub || !(deleted.has(entry[1]) || /"deletedAt"\s*:\s*[1-9]/.test(body))) return
+    out += text.slice(at, entry.index) + stub + (whole || next === undefined ? '' : ',')
+    at = end
+  })
+  return at === 0 ? text : withoutDigests(out + text.slice(at))
+}
+
+/** Changes every backup of the history, sealed ones too, and removes what a crash left of an index write. */
+function rewriteBackups(change: (text: string) => string): number {
   let cleaned = 0
   const dir = getRecordingsDir()
   for (const name of readdirSync(dir)) {
@@ -874,7 +930,7 @@ function forgetTitlesInBackups(): number {
       const key = sealed ? getDataKeyForDecrypt() : null
       if (sealed && !key) continue // locked: the next start tries again
       const text = key ? openIndexPayload(key, JSON.parse(raw) as SecretEnvelope) : raw
-      const clean = text.replace(TITLE_RE, '$1')
+      const clean = change(text)
       if (clean === text) continue
       writeFileSync(tmp, key ? serializeEnvelope(sealIndexPayload(key, clean)) : clean, 'latin1')
       const pin = pinForWipe(path)
@@ -883,7 +939,7 @@ function forgetTitlesInBackups(): number {
       cleaned++
     } catch {
       try { unlinkSync(tmp) } catch { /* never created */ }
-      console.error('[Whisperio] A history backup could not be cleaned of window titles yet.')
+      console.error('[Whisperio] A history backup could not be cleaned yet.')
     }
   }
   return cleaned
@@ -909,7 +965,10 @@ function tombstone(r: RecordingEntry, deletedAt: number, updatedAt: number): Rec
   return { id, filename, filepath, timestamp, duration, status, provider, size: 0, deletedAt, updatedAt }
 }
 
-/** Until now the text of a deleted recording stayed in the index file. Returns how many were cleaned. */
+/**
+ * Until now the text of a deleted recording stayed in the index file and in its backups. Returns how many were cleaned.
+ * What 1.6 removed with "Delete this day" left no trace to recognise it by, so a backup from before that keeps it.
+ */
 export function forgetDeletedTexts(): Promise<number> {
   return enqueue(() => {
     const index = loadIndexForWrite()
@@ -921,9 +980,22 @@ export function forgetDeletedTexts(): Promise<number> {
       cleaned++
       return stub
     })
-    if (cleaned > 0) saveIndex(index)
-    return cleaned
+    // 1.6 does not know the summaries, and may have dropped a recording of one.
+    const summaries = Object.keys(index.digests ?? {}).length
+    if (cleaned > 0 || Object.keys(liveDigests(index)).length < summaries) saveIndex(index)
+    const deleted = new Set(index.recordings.filter((r) => r.deletedAt).map((r) => r.id))
+    return cleaned + rewriteBackups((text) => withoutRecordings(text, deleted))
   })
+}
+
+/** Deletes their audio. What another program holds open right now is deleted at the next start. */
+function deleteAudioOf(entries: RecordingEntry[]): void {
+  const stuck: string[] = []
+  for (const { filepath } of entries) {
+    if (!isInsideRecordingsDir(filepath) || !existsSync(filepath)) continue
+    try { unlinkWithRetry(filepath) } catch { stuck.push(basename(filepath)) }
+  }
+  if (stuck.length > 0) writeOrphans(Array.from(new Set([...readOrphans(), ...stuck.filter(isValidOrphanName)])))
 }
 
 export function deleteRecording(id: string): Promise<boolean> {
@@ -939,17 +1011,12 @@ export function deleteRecording(id: string): Promise<boolean> {
     // tracked size so the freed bytes no longer count against the disk quota.
     // A hard `splice` here could never converge — a stale device would resurrect
     // the row on the next merge (PT-offline-first-lww-sync).
-    if (isInsideRecordingsDir(entry.filepath) && existsSync(entry.filepath)) {
-      try {
-        unlinkSync(entry.filepath)
-      } catch {
-        /* best-effort: still tombstone the entry so the delete converges */
-      }
-    }
+    deleteAudioOf([entry])
 
     const now = Date.now()
     index.recordings[idx] = tombstone(entry, now, now)
     saveIndex(index)
+    rewriteBackups((text) => withoutRecordings(text, new Set([id])))
     return true
   })
 }
@@ -1079,6 +1146,7 @@ export function sweepShreddedOrphans(): ShredReport {
   const live = new Set<string>()
   if (!st.locked) {
     for (const r of st.index.recordings) {
+      if (r.deletedAt) continue
       if (r.filename) live.add(r.filename)
       if (r.filepath) live.add(basename(r.filepath))
     }
@@ -1254,17 +1322,10 @@ export function deleteRecordingsByDate(dateStr: string): Promise<void> {
       }
     }
 
-    for (const entry of toDelete) {
-      if (isInsideRecordingsDir(entry.filepath) && existsSync(entry.filepath)) {
-        try {
-          unlinkSync(entry.filepath)
-        } catch {
-          /* best-effort: still drop the index entry so the delete converges */
-        }
-      }
-    }
-
+    deleteAudioOf(toDelete)
     saveIndex({ ...index, recordings: toKeep })
+    const deleted = new Set(toDelete.map((r) => r.id))
+    rewriteBackups((text) => withoutRecordings(text, deleted))
   })
 }
 

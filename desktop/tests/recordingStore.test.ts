@@ -43,6 +43,7 @@ import {
   deleteAudio,
   deleteOlderThan,
   clearCategory,
+  sweepShreddedOrphans,
   deleteAllRecordings,
   deleteRecordingsByDate,
   getRecordingAudio,
@@ -56,6 +57,8 @@ import {
   setMaxDiskBytes,
   getMaxDiskBytes
 } from '../src/main/recordingStore'
+
+const today = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 describe('recordingStore', () => {
   beforeEach(() => {
@@ -181,7 +184,11 @@ describe('recordingStore', () => {
       const file = getRecording(old)!.filepath
       const pending = await made(31, { status: 'pending' })
       const fresh = await made(29)
+      const backup = join(getRecordingsDir(), 'index.filtered-1.json')
+      writeFileSync(backup, JSON.stringify(loadIndex()))
+      expect(readFileSync(backup, 'utf-8')).toContain('SECRET')
       expect(await deleteOlderThan(30, 'all')).toBe(1)
+      expect(readFileSync(backup, 'utf-8')).not.toContain('SECRET')
       expect(getRecordings().map((r) => r.id).sort()).toEqual([pending, fresh].sort())
       expect(existsSync(file)).toBe(false)
       expect(readFileSync(join(getRecordingsDir(), 'index.json'), 'utf-8')).not.toContain('SECRET')
@@ -451,6 +458,60 @@ describe('recordingStore', () => {
       const entry = await saveRecording(Buffer.from('data'), { duration: 5, provider: 'openai' })
       await deleteRecording(entry.id)
       expect(await updateRecording(entry.id, { status: 'completed' })).toBeNull()
+    })
+
+    /** A backup the way the app writes it: the whole history, indented, with a summary. */
+    const backupText = (): string => JSON.stringify({ ...loadIndex(), digests: { day: { text: 'SUMMARY', at: 1, by: 'x', from: [] } } }, null, 2)
+    const two = async (): Promise<[string, string]> => {
+      const made = [] as string[]
+      for (const text of ['GONE "x" } ] ą', 'KEPT { [ ż']) {
+        const r = await saveRecording(Buffer.from(text), { duration: 1, provider: 'openai', status: 'completed', transcription: text, segments: [{ speaker: 'a', start: 0, end: 1, text }] })
+        made.push(r.id)
+      }
+      return made as [string, string]
+    }
+
+    it.each([['one', (id: string) => deleteRecording(id)], ['a day', () => deleteRecordingsByDate(today())]])('deleting %s deletes its text in the backups of the history too', async (what, remove) => {
+      const [gone] = await two()
+      const files = {
+        'index.filtered-1.json': backupText(),
+        'index.corrupt-2.json': backupText().replace('"recordings": [', '"recordings": [,'),
+        'index.json.corrupt-3': backupText().slice(0, backupText().indexOf('KEPT') + 4), // cut off
+        'index.corrupt-4.json': backupText().replace('"duration": 1', '"duration": "1') // a quote too many
+      }
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(getRecordingsDir(), name), text)
+      await remove(gone)
+      for (const name of Object.keys(files)) {
+        const left = readFileSync(join(getRecordingsDir(), name), 'utf-8')
+        expect(left, name).not.toContain('GONE')
+        expect(left, name).not.toContain('SUMMARY')
+        if (what === 'one') expect(left, name).toContain('KEPT')
+      }
+      if (what === 'one') expect(JSON.parse(readFileSync(join(getRecordingsDir(), 'index.filtered-1.json'), 'utf-8')).recordings).toMatchObject([{ id: gone }, { transcription: 'KEPT { [ ż' }])
+    })
+
+    it('cleans the backups left by earlier versions once, and only of what was deleted', async () => {
+      const [gone] = await two()
+      const index = loadIndex()
+      Object.assign(index.recordings[0], { deletedAt: 5 }) // as 1.6 left it, text and all
+      saveIndex(index)
+      const path = join(getRecordingsDir(), 'index.filtered-1.json')
+      writeFileSync(path, backupText().replace(/"deletedAt": 5/, '"x": 0'))
+      expect(await forgetDeletedTexts()).toBe(2)
+      expect(readFileSync(path, 'utf-8')).not.toContain('GONE')
+      expect(readFileSync(path, 'utf-8')).toContain('KEPT')
+      expect(JSON.stringify(loadIndex())).not.toContain('GONE')
+      expect(await forgetDeletedTexts()).toBe(0)
+      expect(loadIndex().recordings[0].id).toBe(gone)
+    })
+
+    it('deletes audio that another program held open at the next start', async () => {
+      const entry = await saveRecording(Buffer.from('data'), { duration: 5, provider: 'openai' })
+      vi.mocked(unlinkSync).mockImplementationOnce(() => { throw new Error('EBUSY') })
+      await deleteRecording(entry.id)
+      expect(existsSync(entry.filepath)).toBe(true)
+      expect(sweepShreddedOrphans()).toEqual({ undeleted: 0 })
+      expect(existsSync(entry.filepath)).toBe(false)
     })
 
     // Regression: unlinkSync used to be bare (no try/catch) in this path, unlike

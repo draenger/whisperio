@@ -22,6 +22,8 @@ export type DaySortResult = { status: 'done'; sorted: number } | NotDone
 
 /** About 50 000 tokens. More than that no model here takes, and a part of a day would pass for the whole. */
 const MAX_CHARS = 200_000
+/** About 5 000 tokens: a small model may refuse that much. */
+const LONG_CHARS = 20_000
 const TIMEOUT_MS = 120_000
 
 /** Who gets the text, by a name the user knows. `onDevice` = it does not leave this computer. */
@@ -38,12 +40,16 @@ export function aiRecipient(settings: AppSettings): { name: string; onDevice: bo
 }
 
 const running = new Set<string>()
+/** Who the user was asked about, by job and day. A yes counts only as the answer to that question, and only once. */
+const asked = new Map<string, string>()
+/** Test hook. */
+export const __forgetQuestionsForTests = (): void => asked.clear()
 const error = (message: string): NotDone => ({ status: 'error', message })
 
 interface Job { settings: AppSettings; notes: RecordingEntry[]; to: { name: string; onDevice: boolean } }
 
 /** Everything that has to be true before the text of a day may leave. `agreed` counts only for the recipient it names. */
-function prepare(day: unknown, agreed: unknown, wanted: (r: RecordingEntry) => boolean, nothing: string): Job | NotDone {
+function prepare(kind: 'summary' | 'sort', day: unknown, agreed: unknown, wanted: (r: RecordingEntry) => boolean, nothing: string): Job | NotDone {
   if (typeof day !== 'string') return error('No day was chosen.')
   const settings = getEffectiveSettings()
   if (!settings.cleanupEnabled) return error('Turn on AI cleanup in Settings, Providers to use this.')
@@ -55,9 +61,15 @@ function prepare(day: unknown, agreed: unknown, wanted: (r: RecordingEntry) => b
   if (notes.reduce((sum, r) => sum + r.transcription!.length, 0) > MAX_CHARS) return error('There is too much text from this day to send at once.')
 
   const to = aiRecipient(settings)
-  if (!to.onDevice && settings.summaryRecipient !== to.name) {
-    if (agreed !== to.name) return { status: 'confirm', recipient: to.name, count: notes.length }
-    saveSettings({ summaryRecipient: to.name })
+  // The whole address, not the name on the button: https and http on one host are two recipients.
+  const recipient = ownAiServer(settings) || to.name
+  if (!to.onDevice && settings.summaryRecipient !== recipient) {
+    const question = `${kind} ${day}`
+    const answered = asked.get(question) === recipient && agreed === to.name
+    asked.set(question, recipient)
+    if (!answered) return { status: 'confirm', recipient: to.name, count: notes.length }
+    asked.delete(question)
+    saveSettings({ summaryRecipient: recipient })
   }
   return { settings, notes, to }
 }
@@ -76,18 +88,25 @@ async function once<T>(day: string, work: () => Promise<T | NotDone>): Promise<T
   }
 }
 
-const noAnswer = ({ settings, to }: Job): NotDone => error(`${to.onDevice ? 'The local model' : to.name} did not answer. ${hint(settings)}`)
+const noAnswer = ({ settings, to, notes }: Job, what: string): NotDone => {
+  const long = notes.reduce((sum, r) => sum + r.transcription!.length, 0) > LONG_CHARS
+  return error(`${to.onDevice ? 'The local model' : to.name} did not ${what}. ${hint(settings)}${long ? ' This day has a lot of text, which may be more than the model takes.' : ''}`)
+}
+
+/** By name: with none set the first one with a key would be taken, and that is not who the user agreed to. */
+const chosenProvider = (settings: AppSettings): ReturnType<typeof selectProvider> =>
+  selectProvider({ ...settings, aiProvider: settings.aiProvider || 'openai' }, buildCleanupCandidates(settings))
 
 /** `agreed` is the recipient the user has just agreed to. It is remembered. */
 export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DaySummaryResult> {
-  const job = prepare(day, agreed, () => true, 'There is no text from this day.')
+  const job = prepare('summary', day, agreed, () => true, 'There is no text from this day.')
   if ('status' in job) return job
   const { settings, notes, to } = job
   return once<DaySummaryResult>(day as string, async () => {
     const text = notes.map((r) => `[${timeOf(new Date(r.timestamp))}] ${r.transcription!.trim()}`).join('\n\n')
-    const provider = await selectProvider(settings, buildCleanupCandidates(settings))
+    const provider = await chosenProvider(settings)
     const result = await summarizeNotes(text, day as string, provider, AbortSignal.timeout(TIMEOUT_MS))
-    if (!provider || !result.ok) return noAnswer(job)
+    if (!provider || !result.ok) return noAnswer(job, 'give a summary')
     // The chosen one was away and the model on this computer answered.
     const by = provider.id === (settings.aiProvider || 'openai') ? to.name : 'this computer'
     const digest: DayDigest = { text: result.text, at: Date.now(), by, from: notes.map((r) => r.id) }
@@ -98,15 +117,15 @@ export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DayS
 
 /** Gives a category to the recordings of a day that have none. Never changes one that the user chose. */
 export async function sortDay(day: unknown, agreed?: unknown): Promise<DaySortResult> {
-  const job = prepare(day, agreed, (r) => !r.category, 'Every recording of this day has a category.')
+  const job = prepare('sort', day, agreed, (r) => !r.category, 'Every recording of this day has a category.')
   if ('status' in job) return job
   const { settings, notes } = job
   return once<DaySortResult>(day as string, async () => {
     const categories = allCategories(settings.customCategories)
     const text = notes.map((r, i) => `[${i + 1}] ${r.transcription!.trim()}`).join('\n\n')
-    const provider = await selectProvider(settings, buildCleanupCandidates(settings))
+    const provider = await chosenProvider(settings)
     const result = await sortNotes(text, categories.map((c) => c.label), provider, AbortSignal.timeout(TIMEOUT_MS))
-    if (!provider || !result.ok) return noAnswer(job)
+    if (!provider || !result.ok) return noAnswer(job, 'answer')
     const found = readSorting(result.text, notes.map((r) => r.id), settings.customCategories)
     if (!found) return error('The answer of the AI could not be read. Nothing was changed.')
     return { status: 'done', sorted: await fillCategories(found) }

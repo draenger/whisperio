@@ -773,6 +773,7 @@ export function RecordingsView(): ReactElement {
                         {shownCategory === null && <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                           {cleanupDefaults.cleanupEnabled && recordings.some((r) => r.status === 'completed' && r.transcription && !r.category && dayKeyOf(r.timestamp) === dayKey) && (
                             <button
+                              id={`sort-${dayKey}`}
                               onClick={() => handleSort(dayKey)}
                               disabled={summaries[dayKey]?.kind === 'busy'}
                               style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
@@ -783,6 +784,7 @@ export function RecordingsView(): ReactElement {
                           )}
                           {cleanupDefaults.cleanupEnabled && dayWithText.has(dayKey) && !digests[dayKey] && (
                             <button
+                              id={`summarize-${dayKey}`}
                               onClick={() => handleSummarize(dayKey)}
                               disabled={summaries[dayKey]?.kind === 'busy'}
                               style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
@@ -837,7 +839,12 @@ export function RecordingsView(): ReactElement {
                         newer={digests[dayKey] ? recordings.filter((r) => r.status === 'completed' && r.transcription && dayKeyOf(r.timestamp) === dayKey && !digests[dayKey].from.includes(r.id)).length : 0}
                         state={summaries[dayKey]}
                         onRun={(job, agreed) => (job === 'sort' ? handleSort : handleSummarize)(dayKey, agreed)}
-                        onClose={() => setSummary(dayKey)}
+                        onClose={() => {
+                          const state = summaries[dayKey]
+                          const from = state?.kind === 'note' || (state?.kind === 'ask' && state.job === 'sort') ? 'sort' : 'summarize'
+                          setSummary(dayKey)
+                          requestAnimationFrame(() => document.getElementById(`${from}-${dayKey}`)?.focus())
+                        }}
                         onRemove={() => handleRemoveSummary(dayKey)}
                       />
                     )}
