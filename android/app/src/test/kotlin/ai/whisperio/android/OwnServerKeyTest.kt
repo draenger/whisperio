@@ -64,7 +64,7 @@ class OwnServerKeyTest {
         }
 
         private fun answer(s: Socket) {
-            s.soTimeout = 2_000
+            s.soTimeout = 500
             val input = s.getInputStream()
             val text = StringBuilder()
             try {
