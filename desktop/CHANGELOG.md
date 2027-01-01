@@ -40,7 +40,8 @@
 - Summary of a day by your AI provider, when you press "Summarize day" and never by itself. Before the first one the app
   says who gets the text and waits for your yes; after a change of provider it asks again. The summary is encrypted like
   the history and is deleted together with any recording it was made from.
-- Save a note, or all notes of a day, as a Markdown or text file. The file is not encrypted, also when your history is.
+- Save a note, or all notes of a day, as a Markdown or text file. The file is not encrypted; if your history is, the app
+  says so before you save. If saving fails, a file that was there before stays as it was.
 - Re-transcribe a recording or a conversation with an engine you pick, next to "Re-transcribe". Only that one gets the audio.
 - Windows: the text can go to the window you started in, even if you go to another one while you speak. If that window
   is closed or cannot be reached, nothing is pasted, the text stays on the clipboard and the app says so. On for new

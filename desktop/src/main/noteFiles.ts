@@ -1,7 +1,9 @@
-import { writeFile } from 'fs/promises'
-import { join } from 'path'
-import { app, BrowserWindow, dialog } from 'electron'
-import { getDigests, getRecording, getRecordings, type RecordingEntry } from './recordingStore'
+import { randomBytes } from 'crypto'
+import { realpathSync } from 'fs'
+import { dirname, join } from 'path'
+import { app, BrowserWindow, dialog, type MessageBoxOptions, type SaveDialogOptions } from 'electron'
+import { atomicWriteFileSync } from './audioVault'
+import { getDigests, getRecording, getRecordings, historyIsSealed, type RecordingEntry } from './recordingStore'
 import { PROVIDER_LABELS } from './stt/chosen'
 
 /** What to save: one recording, or every one of a day (YYYY-MM-DD, local time). */
@@ -38,8 +40,38 @@ export function noteText(notes: RecordingEntry[], markdown: boolean, summary?: s
   return parts.join('\n\n') + '\n'
 }
 
-/** Asks where to save and writes the file. Only the main process picks the path: the window sends no path. */
+/**
+ * Names Windows keeps for devices, or cannot open again once they exist. Node can still create them, or send the
+ * text to a device or a hidden stream, and report success.
+ */
+export function isUnusableOnWindows(path: string): boolean {
+  const name = path.split(/[\\/]/).pop() ?? ''
+  return /[<>:"|?*\x00-\x1f]|[. ]$/.test(name) || /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.|$)/i.test(name)
+}
+
+/** Puts the whole text in place at once, so a write that fails halfway leaves the file that was there. */
+function writeNoteFile(path: string, text: string): void {
+  if (process.platform === 'win32' && isUnusableOnWindows(path)) throw Object.assign(new Error(), { code: 'EINVAL' })
+  let target = path
+  try { target = realpathSync(path) } catch { /* a new file */ }
+  atomicWriteFileSync(target, join(dirname(target), `whisperio-${randomBytes(6).toString('hex')}.tmp`), Buffer.from(text, 'utf8'))
+}
+
+let asking = false
+
+/** One save at a time: a second click must not open a second dialog. */
 export async function saveNotes(scope: unknown, win: BrowserWindow | null): Promise<NoteFileResult> {
+  if (asking) return 'cancelled'
+  asking = true
+  try {
+    return await askAndSave(scope, win)
+  } finally {
+    asking = false
+  }
+}
+
+/** Asks where to save and writes the file. Only the main process picks the path: the window sends no path. */
+async function askAndSave(scope: unknown, win: BrowserWindow | null): Promise<NoteFileResult> {
   const { id, day } = (scope ?? {}) as { id?: unknown; day?: unknown }
   let notes: RecordingEntry[] = []
   if (typeof id === 'string') notes = [getRecording(id)].filter((r) => r !== null)
@@ -47,17 +79,34 @@ export async function saveNotes(scope: unknown, win: BrowserWindow | null): Prom
   notes = notes.filter(hasText)
   if (notes.length === 0) return 'empty'
 
+  if (historyIsSealed()) {
+    const warning: MessageBoxOptions = {
+      type: 'warning',
+      title: 'Whisperio',
+      message: 'This file will not be encrypted',
+      detail: 'Your history is encrypted, but anyone who can open this file can read it.',
+      buttons: ['Choose where to save', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true
+    }
+    const { response } = await (win ? dialog.showMessageBox(win, warning) : dialog.showMessageBox(warning))
+    if (response !== 0) return 'cancelled'
+  }
+
   const first = new Date(Math.min(...notes.map((r) => r.timestamp)))
   const name = typeof id === 'string' ? `Whisperio ${dayOf(first)} ${timeOf(first, '-')}` : `Whisperio ${dayOf(first)}`
-  const options = {
+  const options: SaveDialogOptions = {
     title: notes.length === 1 ? 'Save note' : `Save ${notes.length} notes`,
     defaultPath: join(app.getPath('documents'), `${name}.md`),
-    filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Plain text', extensions: ['txt'] }]
+    filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Plain text', extensions: ['txt'] }],
+    // Windows and macOS always ask before replacing a file, Linux only with this.
+    properties: ['showOverwriteConfirmation']
   }
   const { canceled, filePath } = await (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options))
   if (canceled || !filePath) return 'cancelled'
   try {
-    await writeFile(filePath, noteText(notes, /\.(md|markdown)$/i.test(filePath), typeof day === 'string' ? getDigests()[day]?.text : undefined), 'utf8')
+    writeNoteFile(filePath, noteText(notes, /\.(md|markdown)$/i.test(filePath), typeof day === 'string' ? getDigests()[day]?.text : undefined))
     return 'saved'
   } catch (err) {
     console.error('[Whisperio] The notes were not saved:', (err as NodeJS.ErrnoException).code ?? 'unknown')
