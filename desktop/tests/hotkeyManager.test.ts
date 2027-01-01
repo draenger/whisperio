@@ -258,6 +258,32 @@ describe('hotkeyManager', () => {
       expect(mod.getState()).toBe('recording')
     })
 
+    it('the question of the last dictation does not count for the next one', async () => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      await result('Hello')
+      vi.advanceTimersByTime(800)
+      await press()
+      vi.advanceTimersByTime(800)
+      await press()
+      vi.advanceTimersByTime(800)
+      await press() // 2.4 s after the question, but in another dictation
+      vi.advanceTimersByTime(400)
+      expect(mod.getState()).toBe('transcribing')
+      expect(notices()).toHaveLength(2)
+    })
+
+    it('a second press for a text that is already there does not cancel the next recording', async () => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(1000)
+      await press()
+      await result('Hello')
+      await mod.cliStart()
+      vi.advanceTimersByTime(400)
+      expect(mod.getState()).toBe('recording')
+    })
+
     it('a cancelled dictate-and-send presses no Enter', async () => {
       let pasted = (): void => {}
       mockAutoPaste.mockReturnValueOnce(new Promise<void>((resolve) => { pasted = resolve }))
@@ -274,9 +300,10 @@ describe('hotkeyManager', () => {
       expect(mockSendEnter).not.toHaveBeenCalled()
     })
 
-    it.each([true, false])('a cancelled command: the late answer (good: %s) changes nothing', async (ok) => {
+    it.each(['good', 'bad', 'error'])('a cancelled command: the late answer (%s) changes nothing', async (kind) => {
       let answer = (_: unknown): void => {}
-      mockRewriteClipboardForCommand.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+      let fail = (_: Error): void => {}
+      mockRewriteClipboardForCommand.mockReturnValue(new Promise((resolve, reject) => { answer = resolve; fail = reject }))
       mockClipboardReadText.mockReturnValue('old text')
       mod.cliCancel()
       mockSettings.commandHotkey = 'F8'
@@ -293,7 +320,8 @@ describe('hotkeyManager', () => {
       expect(mod.getState()).toBe('idle')
       await press()
       expect(mod.getState()).toBe('recording')
-      answer(ok ? { ok, text: 'new text' } : { ok })
+      if (kind === 'error') fail(new Error('no provider'))
+      else answer({ ok: kind === 'good', text: 'new text' })
       await rewriting
       expect(mockAutoPaste).not.toHaveBeenCalled()
       expect(mockHandleCommandError).not.toHaveBeenCalled()

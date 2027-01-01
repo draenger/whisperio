@@ -54,6 +54,19 @@ describe('the recording bar', () => {
     await waitFor(() => expect(screen.queryByText('on-device')).toBeNull())
   })
 
+  it('has room for the notice: "on-device" waits until it is gone', async () => {
+    load.mockResolvedValue({ providerChain: ['selfhosted'], openaiBaseUrl: 'http://localhost:8178' })
+    render(createElement(DictationOverlay))
+    tell('onStateChanged', 'transcribing')
+    tell('onOverlayInfo', info)
+    tell('onActivate', 1)
+    await waitFor(() => expect(screen.getByText('on-device')).toBeTruthy())
+    tell('onOverlayInfo', { notice: 'Still transcribing. Press again to cancel.' })
+    expect(screen.queryByText('on-device')).toBeNull()
+    tell('onOverlayInfo', { notice: null })
+    expect(screen.getByText('on-device')).toBeTruthy()
+  })
+
   it('shows the notice while it is transcribing, and goes back to the usual text', () => {
     load.mockResolvedValue({})
     render(createElement(DictationOverlay))
