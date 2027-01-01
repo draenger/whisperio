@@ -7,7 +7,7 @@ import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { launchApp, closeApp, openSettingsWindow, type LaunchedApp } from './helpers'
 
-// The settings window can read the user's API keys over IPC, so a page that is
+// The settings window can change the user's API keys over IPC, so a page that is
 // not part of the app must never end up in it. Dropping an .html file on an
 // Electron window navigates there, exactly like the location change below.
 
@@ -51,6 +51,20 @@ test('IPC refuses a page from outside the app even if it is loaded in our window
     window.api.settings.load().then(() => 'settings returned', (err: Error) => err.message)
   )
   expect(outcome).toContain('untrusted sender')
+})
+
+test('a stored API key never comes to a window, and stays when something else is saved', async () => {
+  const page = await openSettingsWindow(launched.app)
+  const seen = await page.evaluate(async () => {
+    const before = await window.api.settings.load()
+    const saved = await window.api.settings.save({ ...before, recordingSounds: false })
+    const after = await window.api.settings.load()
+    return { all: JSON.stringify([before, saved, after]), key: after.openaiApiKey }
+  })
+  expect(seen.all).not.toContain('not-a-real-key')
+  expect(seen.key).toContain('saved:openaiApiKey')
+  const fields = await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.value).join('|'))
+  expect(fields).not.toContain('not-a-real-key')
 })
 
 test('every window runs sandboxed, isolated from Node and from the preload', async () => {

@@ -150,12 +150,8 @@ function writeKeyField(field: ProviderKeyField, value: string): boolean {
  * before the settings.json copy is cleared — same rule as migration). Every
  * other field saves exactly as before via settingsManager.saveSettings.
  *
- * This is a deliberate design choice, not an oversight: the renderer <->
- * main IPC channel is local, same-trust-boundary process communication
- * (contextIsolation still applies, but there is no network hop) — so the
- * renderer keeps sending/receiving plaintext key values over IPC exactly as
- * it always has (AppSettings' shape is unchanged); only the value's resting
- * place on disk changes.
+ * A window sends a key only right after it was typed there. Stored keys do not
+ * go back to the windows (keysForWindows.ts).
  */
 export function saveSettingsWithKeys(partial: Partial<LoadedSettings>): LoadedSettings {
   // Refuse BEFORE touching the key store: if settings.json is locked the save below would be
