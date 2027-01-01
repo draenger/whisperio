@@ -694,7 +694,13 @@ function cancel(): void {
 
 // Kept in a variable because removeListener() needs the same function again.
 const guardedCancel = guardOn(cancel)
-const guardedStop = guardOn(stopRecording)
+const guardedStop = guardOn((_event, why?: unknown) => {
+  if (why !== 'silence') return stopRecording()
+  // While the key is held, the person decides when it ends.
+  if (isConversation() || (holdCancel && !holdDegraded)) return
+  if (capture) capture.alwaysSend = false // maybe only a pause to think: the text comes, but Enter does not
+  stopRecording()
+})
 /** The overlay reports when its stream opens and closes. Every display shows it. */
 const guardedMicLive = guardOn((_event, live: unknown, name: unknown) => {
   micLive = live === true

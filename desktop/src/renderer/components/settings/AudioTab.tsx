@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
 import { DELETE_AFTER_DAYS } from '../../../shared/retention'
+import { STOP_AFTER_SILENCE } from '../../../shared/stopAfterSilence'
 import { makeStyles } from './styles'
 import { ToggleRow, SectionHeader } from './controls'
 
@@ -19,6 +20,7 @@ export function AudioTab({
   silenceGate, setSilenceGate,
   silenceGateThresholdDbfs, setSilenceGateThresholdDbfs,
   trimSilence, setTrimSilence,
+  stopAfterSilence, setStopAfterSilence,
   inputDevices, onShowDeviceNames, noMicrophone,
   s, theme
 }: {
@@ -40,6 +42,8 @@ export function AudioTab({
   setSilenceGateThresholdDbfs: (v: number) => void
   trimSilence: boolean
   setTrimSilence: (v: boolean) => void
+  stopAfterSilence: number
+  setStopAfterSilence: (v: number) => void
   inputDevices: MediaDeviceOption[]
   /** Set only when the system hides the names until access is granted. */
   onShowDeviceNames?: () => void
@@ -114,6 +118,18 @@ export function AudioTab({
           <span style={s.hint}>
             {deleteAfterWhat === 'all' ? 'Recordings, conversations included,' : 'The audio of recordings that have a text, conversations included,'} will be deleted for good
             when they are older than {deleteAfterDays} days. It starts the next time Whisperio starts, so you can still change it. The notepad stays.
+          </span>
+        )}
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', padding: '8px 0 4px' }}>
+          <label htmlFor="stop-after-silence" style={{ fontSize: '14px', color: theme.text }}>End a dictation after silence</label>
+          <select id="stop-after-silence" value={stopAfterSilence} onChange={(e) => setStopAfterSilence(Number(e.target.value))} style={{ ...s.select, width: 'auto' }}>
+            {STOP_AFTER_SILENCE.map((n) => <option key={n} value={n}>{n === 0 ? 'Never' : `After ${n} seconds`}</option>)}
+          </select>
+        </div>
+        {stopAfterSilence > 0 && (
+          <span style={s.hint}>
+            It waits until you have spoken. With music or much noise around you it may not notice the silence; then end it yourself.
+            Not for conversations, and not while you hold the key. &quot;Always press Enter&quot; does not press it then.
           </span>
         )}
         <ToggleRow

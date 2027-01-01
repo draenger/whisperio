@@ -246,6 +246,7 @@ export function SettingsForm(): ReactElement {
   const [silenceGate, setSilenceGate] = useState(false)
   const [silenceGateThresholdDbfs, setSilenceGateThresholdDbfs] = useState(-50)
   const [trimSilence, setTrimSilence] = useState(false)
+  const [stopAfterSilence, setStopAfterSilence] = useState(0)
   const [restoreClipboard, setRestoreClipboard] = useState(false)
   const [lockTargetWindow, setLockTargetWindow] = useState(true)
   const [dictateAlwaysSends, setDictateAlwaysSends] = useState(false)
@@ -306,6 +307,7 @@ export function SettingsForm(): ReactElement {
       setSilenceGate(settings.silenceGate ?? false)
       setSilenceGateThresholdDbfs(settings.silenceGateThresholdDbfs ?? -50)
       setTrimSilence(settings.trimSilence ?? false)
+      setStopAfterSilence(settings.stopAfterSilence ?? 0)
       setRestoreClipboard(settings.restoreClipboard ?? false)
       setLockTargetWindow(settings.lockTargetWindow ?? false)
       setDictateAlwaysSends(settings.dictateAlwaysSends ?? false)
@@ -414,6 +416,7 @@ export function SettingsForm(): ReactElement {
       silenceGate,
       silenceGateThresholdDbfs,
       trimSilence,
+      stopAfterSilence,
       restoreClipboard,
       lockTargetWindow,
       dictateAlwaysSends,
@@ -465,7 +468,7 @@ export function SettingsForm(): ReactElement {
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, sttApiKeyServer, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
-    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
+    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, stopAfterSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets, askWindows
@@ -876,6 +879,8 @@ export function SettingsForm(): ReactElement {
                       silenceGateThresholdDbfs={silenceGateThresholdDbfs}
                       setSilenceGateThresholdDbfs={setSilenceGateThresholdDbfs}
                       trimSilence={trimSilence}
+                      stopAfterSilence={stopAfterSilence}
+                      setStopAfterSilence={setStopAfterSilence}
                       setTrimSilence={setTrimSilence}
                       setSaveRecordings={setSaveRecordings}
                       inputDevices={inputDevices}
