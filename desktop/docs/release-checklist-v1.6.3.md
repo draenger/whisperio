@@ -15,18 +15,30 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 
 ## What was checked, and on which commit
 
-- Last change to the program and its tests: `b51301540cfbbf76a179da90d9108fa2707bd842`. Later commits may change only `.md` files.
-- On Linux: typecheck, 2043 tests with coverage above the limits, build and 6 click tests passed. The tests include
+- Last change to the program: `01dbee1a0a1c1736a643ac9b5a5a8457798b501e`.
+- Last change to its tests: `b71c66b0b3996b6aabe787fff634d09bcc373c0a`. Later commits may change only `.md` files.
+- On Linux: typecheck, 2058 tests with coverage above the limits, build and 6 click tests passed. The tests include
   stand-ins for OpenAI, Anthropic, Mistral and AssemblyAI that accept only documented fields, and the dates around
   2027-01-14 and 2027-02-26. A profile with encrypted history went from 1.6.0 and 1.6.2 to this version and back with
-  its settings and history whole (tried on `670445b3`; the history code did not change after it).
+  its settings and history whole (tried again after the change to unknown settings).
 - API keys, on Linux with a real keyring. The started program of 1.6.2, and of this version before the fix, lost the
   stored keys when Settings opened while the key file was locked and another setting was changed later. Now they stay. Keys
   went whole from 1.6.0 and 1.6.2 to this version and back. 8 times the program was killed while saving: no key was lost.
 - 1000 random runs of the key code on real files (locked, cut off, damaged, full disk, encryption off and back, killed
   while writing, GitHub sync both ways, with a stand-in for GitHub): a key went away only when its field was cleared, or
   when the file itself was damaged from outside. No key in logs, `settings.json` or, readable, in the synced copy.
-- Known limits: a key removed while system encryption is off can come back when it is on again. After the key file was
+- Settings that cannot be read, on Linux with a real keyring and a stand-in for every server. A stored OpenAI key, another
+  provider or a local model chosen, and `settings.json` locked, cut off, empty, filled with zeros or deleted, before the start
+  and while the program runs: 20 cases, each with dictation, a conversation, Reprocess, **Clean up**, Command Mode, GitHub
+  sync and update checks. 1.6.2 sent audio or text to OpenAI in all 20. This version sent nothing to OpenAI in any of them,
+  kept every recording, and worked again after the lock was gone, without a restart.
+- 3000 random runs of the settings code on real files (locked, full disk, cut off, emptied, deleted, killed while writing):
+  the chosen settings were never replaced by the defaults without the button **Use these settings**, and no key was lost.
+- Known limits: when the settings were locked at the start, the Settings window is dark after **Retry**, also for those who
+  chose the light theme, until the window is opened again. In Recordings, the reason for a failed recording starts with a
+  technical "Error invoking remote method", as in 1.6.2. The windows load fonts from Google, and Chromium may ask Google for
+  a component, as in earlier versions, whatever the settings say. No audio, text or key goes there.
+- Known limits of keys: a key removed while system encryption is off can come back when it is on again. After the key file was
   damaged, saving a new key replaces the file, so the other keys have to be typed again.
 - Not checked: Windows (also how another program locks the key file there), the signed installer, and any request to a real provider.
 - After going back to 1.6.2 the new model names stay in the settings, and AI cleanup with them may leave the text as it
@@ -41,7 +53,7 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 
 1. Review the diff from `v1.6.2` and accept it. Put the release day in `CHANGELOG.md` in place of "unreleased". Then
    `git push origin SHA:fix/release-1.6.3`. Check that only texts changed after the tested commit; this must list only
-   `.md` files: `git diff --name-only b51301540cfbbf76a179da90d9108fa2707bd842 SHA`.
+   `.md` files: `git diff --name-only b71c66b0b3996b6aabe787fff634d09bcc373c0a SHA`.
 2. Linux build: `gh workflow run build.yml --ref BRANCH`. A manual run tests and builds, and never creates a release.
    The Windows runner is switched off on purpose, so the run as a whole does not finish. Wait until `test` and the Linux
    job are green, then `gh run download RUN_ID -n Whisperio-linux-1.6.3 -D dist-linux`.
