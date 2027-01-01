@@ -49,7 +49,9 @@
     var ctaLabel = document.getElementById('cta-dl-label');
     var ctaBtn = document.getElementById('cta-dl-btn');
     var platform = 'windows';
-    if (/Mac/i.test(ua)) platform = 'mac';
+    // There is no file for phones and tablets, and an iPad calls itself a Mac: keep the link to all releases there.
+    if (/Android|iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(ua) && navigator.maxTouchPoints > 1)) platform = '';
+    else if (/Mac/i.test(ua)) platform = 'mac';
     else if (/Linux/i.test(ua)) platform = 'linux';
 
     try {
@@ -76,16 +78,20 @@
         });
       });
 
+      // Chrome and Edge tell an Intel Mac from an Apple Silicon one. Safari and Firefox do not.
+      var cpu = {};
+      try { cpu = await navigator.userAgentData.getHighEntropyValues(['architecture']); } catch (_) {}
+
       var primary = null;
       for (var k = 0; k < platforms.length; k++)
-        if (platforms[k].plat === platform && platforms[k].match) { primary = platforms[k]; break; }
+        if (platforms[k].plat === platform && platforms[k].match && !(platforms[k].ext === '-arm64.dmg' && cpu.architecture === 'x86')) { primary = platforms[k]; break; }
 
       var tag = primary ? primary.tag : releases[0] && releases[0].tag_name;
       if (tag && badge) { badge.textContent = tag; badge.classList.add('show'); }
       if (primary) {
         if (btn) btn.href = primary.match.browser_download_url;
         if (ctaBtn) ctaBtn.href = primary.match.browser_download_url;
-        if (label) label.textContent = 'Download for ' + primary.label;
+        if (label) { label.textContent = 'Download for ' + primary.label; label.closest('a').href = primary.match.browser_download_url; }
         if (ctaLabel) ctaLabel.textContent = 'Download for ' + primary.label;
       }
       var links = [];

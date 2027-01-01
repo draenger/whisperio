@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/draenger/whisperio/releases/latest">Download</a> &middot;
+  <a href="https://github.com/draenger/whisperio/releases">Download</a> &middot;
   <a href="https://whisperio.danielkasprzyk.com">Website</a> &middot;
   <a href="https://github.com/sponsors/draenger">Sponsor</a>
 </p>
