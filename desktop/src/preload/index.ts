@@ -311,6 +311,8 @@ export interface RecordingsAPI {
   // handler) and is NOT added here; wiring it up is a follow-up outside this
   // package's assigned files.
   cleanup: (id: string, options: CleanupRequestOptions) => Promise<CleanupRequestResult>
+  /** Asks where to save the text of one recording, or of a day (YYYY-MM-DD), and writes the file. */
+  saveToFile: (scope: { id: string } | { day: string }) => Promise<'saved' | 'cancelled' | 'empty' | 'failed'>
   // Group-conversation mode: rename a raw speaker id ("speaker_0", …) to a
   // user-chosen display name — persists to RecordingEntry.speakerNames and
   // recomputes the labeled `transcription` text server-side. Returns the
@@ -675,6 +677,7 @@ const recordingsApi: RecordingsAPI = {
   getAudio: (id) => ipcRenderer.invoke('recordings:getAudio', id),
   reprocess: (id, wav) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null),
   cleanup: (id, options) => ipcRenderer.invoke('recordings:cleanup', id, options),
+  saveToFile: (scope) => ipcRenderer.invoke('recordings:saveToFile', scope),
   renameSpeaker: (id, speakerId, name) => ipcRenderer.invoke('recordings:renameSpeaker', id, speakerId, name),
   search: (query) => ipcRenderer.invoke('recordings:search', query)
 }

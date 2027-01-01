@@ -89,6 +89,26 @@ afterEach(() => {
   delete window.api
 })
 
+describe('RecordingsPanel — save to a file', () => {
+  it('saves one note or a whole day, and says when it did not work', async () => {
+    const saveToFile = vi.fn().mockResolvedValue('saved')
+    mockApi({ recordings: { saveToFile } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Save this day'))
+    expect(saveToFile.mock.calls[0][0]).toEqual({ day: expect.stringMatching(/^2024-03-\d\d$/) })
+    await screen.findByText('Saved')
+    await openDetail()
+    saveToFile.mockResolvedValue('cancelled')
+    fireEvent.click(screen.getByText('Save to file'))
+    expect(saveToFile).toHaveBeenLastCalledWith({ id: 'rec-1' })
+    await act(async () => {})
+    expect(screen.queryByRole('alert')).toBeNull()
+    saveToFile.mockResolvedValue('failed')
+    fireEvent.click(screen.getByText('Save to file'))
+    expect((await screen.findByRole('alert')).textContent).toContain('The file was not saved')
+  })
+})
+
 describe('RecordingsPanel — on-demand Clean up action', () => {
   it('renders a Clean up trigger for a completed recording with a transcript, opening a menu with mode/templates/custom', async () => {
     mockApi()

@@ -15,6 +15,8 @@ export function RecordingDetail({
   onBack,
   onCopy,
   copied,
+  onSaveToFile,
+  savedToFile,
   onReprocess,
   reprocessing,
   onDelete,
@@ -38,6 +40,9 @@ export function RecordingDetail({
   onBack: () => void
   onCopy: () => void
   copied: boolean
+  onSaveToFile: () => void
+  /** It was saved a moment ago. */
+  savedToFile: boolean
   onReprocess: () => void
   reprocessing: boolean
   onDelete: () => void
@@ -265,6 +270,23 @@ export function RecordingDetail({
               <>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
                 Copy
+              </>
+            )}
+          </button>
+        )}
+        {!failed && rec.transcription && (
+          <button
+            onClick={onSaveToFile}
+            style={ghostBtn}
+            onMouseEnter={(e) => { e.currentTarget.style.borderColor = theme.accent; e.currentTarget.style.color = theme.text }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderColor = theme.border; e.currentTarget.style.color = theme.textSecondary }}
+          >
+            {savedToFile ? (
+              <span style={{ color: theme.success }}>{'✓'} Saved</span>
+            ) : (
+              <>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                Save to file
               </>
             )}
           </button>

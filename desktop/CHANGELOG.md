@@ -23,6 +23,7 @@
 - Updated build tools with known vulnerabilities.
 
 ### New
+- Save a note, or all notes of a day, as a Markdown or text file. The file is not encrypted, also when your history is.
 - Windows: the text can go to the window you started in, even if you go to another one while you speak. If that window
   is closed or cannot be reached, nothing is pasted, the text stays on the clipboard and the app says so. On for new
   users; if you update, turn it on in Settings, General.

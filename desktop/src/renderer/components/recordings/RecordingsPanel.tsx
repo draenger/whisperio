@@ -350,6 +350,17 @@ export function RecordingsView(): ReactElement {
     setTimeout(() => setCopiedId(null), 1500)
   }, [])
 
+  /** What was saved last, for a moment: a recording id or a day. */
+  const [savedKey, setSavedKey] = useState<string | null>(null)
+  const handleSaveToFile = useCallback(async (scope: { id: string } | { day: string }) => {
+    setActionError(null)
+    const result = await window.api.recordings.saveToFile(scope).catch(() => 'failed' as const)
+    if (result === 'failed') setActionError('The file was not saved. Choose another folder and try again.')
+    if (result !== 'saved') return
+    setSavedKey('id' in scope ? scope.id : scope.day)
+    setTimeout(() => setSavedKey(null), 1500)
+  }, [setActionError])
+
   const startConversation = useCallback(async () => {
     setActionError(null)
     try {
@@ -422,6 +433,8 @@ export function RecordingsView(): ReactElement {
           }}
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
+            onSaveToFile={() => handleSaveToFile({ id: selectedRec.id })}
+            savedToFile={savedKey === selectedRec.id}
             onReprocess={() => handleReprocess(selectedRec.id)}
             reprocessing={workingIds.includes(selectedRec.id)}
             deleteConfirm={deleteConfirmId === selectedRec.id}
@@ -649,6 +662,7 @@ export function RecordingsView(): ReactElement {
                 acc[k] = (acc[k] ?? 0) + 1
                 return acc
               }, {})
+              const dayWithText = new Set(recordings.filter((r) => r.status === 'completed' && r.transcription).map((r) => dayKeyOf(r.timestamp)))
               let lastDayKey: string | null = null
 
               return recordings.map((rec) => {
@@ -665,32 +679,43 @@ export function RecordingsView(): ReactElement {
                           <span style={s.dayHeaderDate}>{dayKey}</span>
                           <span style={s.recordingMeta}>{dayCounts[dayKey]} recording{dayCounts[dayKey] !== 1 ? 's' : ''}</span>
                         </div>
-                        <button
-                          onClick={() => handleDeleteDay(dayKey)}
-                          style={{
-                            ...s.toolbarButton,
-                            padding: '4px 10px',
-                            fontSize: '11px',
-                            color: dayConfirming ? theme.bg : theme.danger,
-                            background: dayConfirming ? theme.danger : theme.bgSecondary,
-                            borderColor: dayConfirming ? theme.danger : theme.border
-                          }}
-                          title="Delete all recordings from this day"
-                          onMouseEnter={(e) => {
-                            if (!dayConfirming) {
-                              e.currentTarget.style.background = tint(theme.danger, 15)
-                              e.currentTarget.style.borderColor = theme.danger
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!dayConfirming) {
-                              e.currentTarget.style.background = theme.bgSecondary
-                              e.currentTarget.style.borderColor = theme.border
-                            }
-                          }}
-                        >
-                          {dayConfirming ? 'Confirm?' : 'Delete this day'}
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          {dayWithText.has(dayKey) && (
+                            <button
+                              onClick={() => handleSaveToFile({ day: dayKey })}
+                              style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
+                              title="Save the text of this day's recordings to a file"
+                            >
+                              {savedKey === dayKey ? 'Saved' : 'Save this day'}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeleteDay(dayKey)}
+                            style={{
+                              ...s.toolbarButton,
+                              padding: '4px 10px',
+                              fontSize: '11px',
+                              color: dayConfirming ? theme.bg : theme.danger,
+                              background: dayConfirming ? theme.danger : theme.bgSecondary,
+                              borderColor: dayConfirming ? theme.danger : theme.border
+                            }}
+                            title="Delete all recordings from this day"
+                            onMouseEnter={(e) => {
+                              if (!dayConfirming) {
+                                e.currentTarget.style.background = tint(theme.danger, 15)
+                                e.currentTarget.style.borderColor = theme.danger
+                              }
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!dayConfirming) {
+                                e.currentTarget.style.background = theme.bgSecondary
+                                e.currentTarget.style.borderColor = theme.border
+                              }
+                            }}
+                          >
+                            {dayConfirming ? 'Confirm?' : 'Delete this day'}
+                          </button>
+                        </div>
                       </div>
                     )}
                     <RecordingRow

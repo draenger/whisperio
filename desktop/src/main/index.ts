@@ -8,6 +8,7 @@ import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener } from
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
+import { saveNotes } from './noteFiles'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -567,6 +568,8 @@ app.whenReady().then(() => {
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)
   ))
+
+  ipcMain.handle('recordings:saveToFile', guard((event, scope: unknown) => saveNotes(scope, BrowserWindow.fromWebContents(event.sender))))
 
   // Full-text search across every saved transcript (searchService.ts). The
   // payload is a QUERY STRING and nothing else — no path, no id, no record

@@ -304,6 +304,8 @@ export interface RecordingsAPI {
   // handler) and is NOT added here; wiring it up is a follow-up outside this
   // package's assigned files.
   cleanup: (id: string, options: CleanupRequestOptions) => Promise<CleanupRequestResult>
+  /** Asks where to save the text of one recording, or of a day (YYYY-MM-DD), and writes the file. */
+  saveToFile: (scope: { id: string } | { day: string }) => Promise<'saved' | 'cancelled' | 'empty' | 'failed'>
   // Group-conversation mode: rename a raw speaker id to a user-chosen
   // display name — persists to RecordingEntry.speakerNames and recomputes
   // the labeled `transcription` text server-side.
