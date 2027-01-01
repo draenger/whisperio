@@ -25,6 +25,8 @@
   and is back gets the whole check once.
 - A media key, for example the button of a headset, can be the dictation hotkey. Whisperio then adds one from the keyboard that
   does the same, because some headsets stop sending the button while their microphone is on. Hold to talk does not work with it.
+- A hotkey that another program had when Whisperio started works again once that program lets go of it: choose it again in
+  Settings, Hotkeys. Before, Whisperio had to be started again.
 - Windows: when you switch off the start of Whisperio in the Task Manager or in the Windows settings, it stays off. Before,
   Whisperio switched it on again at its next start. Settings, General says that it is off in Windows and has a button that
   takes you there.

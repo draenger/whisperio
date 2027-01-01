@@ -9,7 +9,7 @@ import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
 import { undecidedAiServer } from '../../../shared/aiServer'
 import { keysOf, withoutUnchangedKeys } from '../../../shared/providerKeyFields'
-import { LEGACY_COMMAND_HOTKEY } from '../../../shared/hotkey'
+import { isMediaKey, LEGACY_COMMAND_HOTKEY } from '../../../shared/hotkey'
 import { serverOrigin } from '../../../shared/serverOrigin'
 import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
@@ -677,7 +677,7 @@ export function SettingsForm(): ReactElement {
   }, [])
   const keysNotStored = !canStoreKeys && Object.entries(credentials).some(([id, key]) => id !== 'selfhosted' && !!key?.trim())
 
-  const hold = hotkeyMode === 'hold' && HOLD_WORKS
+  const hold = hotkeyMode === 'hold' && HOLD_WORKS && !isMediaKey(workingHotkey)
   const tryCard = tryIt && canTry ? <TryItCard hotkey={workingHotkey} hold={hold} noMicrophone={noMicrophone} onDone={() => setTryIt(false)} s={s} theme={theme} /> : null
 
   if (loading) {

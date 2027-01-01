@@ -688,7 +688,7 @@ async function beginCapture(
     stopHotkey: stopHotkey ?? '',
     canCancel,
     sends: send || alwaysSend,
-    hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform) && !isMediaKey(activeHotkey),
+    hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform) && !isMediaKey(activeHotkey) && !(send && isMediaKey(activeSendHotkey)),
     recordingType: kind === 'output' ? 'output' : 'input',
     conversation: kind === 'conversation',
     command: kind === 'command',
@@ -1487,13 +1487,8 @@ export function listenForMediaKeys(pressed: (key: string) => void): void {
 }
 
 export function resumeHotkeys(): void {
-  for (const key of MEDIA_KEYS) globalShortcut.unregister(key)
-  if (activeHotkey) globalShortcut.register(activeHotkey, onDictate)
-  if (backupHotkey) globalShortcut.register(backupHotkey, onBackup)
-  if (activeSendHotkey) globalShortcut.register(activeSendHotkey, onSend)
-  if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, onOutput)
-  if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, onCommand)
-  updateBarKey()
+  // All of them from the start: another program may have let go of a key since, or taken one.
+  reRegisterHotkeys()
   console.log('[Whisperio] Hotkeys resumed')
 }
 
