@@ -6,12 +6,28 @@
   ReadRegStr $R0 SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "UninstallString"
   ${If} $R0 != ""
     ReadRegStr $R1 SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
-    ReadRegStr $INSTDIR SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "InstallLocation"
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Whisperio $R1 is already installed.$\r$\n$\r$\nClick OK to update to the latest version." IDOK doUpdate
-    Abort
+    ; $INSTDIR is the folder of the old version already (initMultiUser). It was read here once more from a key where
+    ; nobody writes it, which left it empty: harmless with pages, but a silent install would have used the empty name.
+    ; Not when the program updates itself: the person has just agreed to it there. A silent install takes OK,
+    ; or it would wait for ever behind a question that nobody expects.
+    ${IfNot} ${isUpdated}
+      MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Whisperio $R1 is already installed.$\r$\n$\r$\nClick OK to update to the latest version." /SD IDOK IDOK doUpdate
+      Abort
+    ${EndIf}
     doUpdate:
       StrCpy $R9 "1"
   ${EndIf}
+!macroend
+
+; An update from the program goes where the old version is, without the page that asks for whom to install.
+!macro customInstallMode
+  !ifndef BUILD_UNINSTALLER
+    ${If} ${isUpdated}
+    ${AndIf} $hasPerUserInstallation == "1"
+    ${AndIf} $hasPerMachineInstallation == "0"
+      StrCpy $isForceCurrentInstall "1"
+    ${EndIf}
+  !endif
 !macroend
 
 !macro customInstall
