@@ -71,9 +71,12 @@ test('the question, Cancel, and the choices after a failed dictation fit on the 
       return inside && outer.left >= 0 && outer.right <= innerWidth && outer.top >= 0
     }, id)
 
-    await send('dictation:state-changed', 'transcribing')
-    await send('dictation:overlay-info', { sourceName: NAME, stopHotkey: 'F9', recordingType: 'input' })
-    await expect(bar.getByText('Cancel')).toBeVisible()
+    // The page listens only once it is drawn; what is sent before that is lost.
+    await expect(async () => {
+      await send('dictation:state-changed', 'transcribing')
+      await send('dictation:overlay-info', { sourceName: NAME, stopHotkey: 'F9', recordingType: 'input' })
+      await expect(bar.getByText('Cancel')).toBeVisible({ timeout: 500 })
+    }).toPass({ timeout: 10_000 })
     expect(await fits('overlay-pill')).toBe(true)
     await send('dictation:overlay-info', { notice: 'Still transcribing. Press again to cancel.' })
     await expect(bar.getByText('Press again')).toBeVisible()
