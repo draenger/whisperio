@@ -4,7 +4,7 @@
 
 ## v1.6.2 — 2027-01-01
 
-Privacy fix for conversation recordings. Built on 1.6.0; it does not contain the 1.6.1 changes, which were never
+Privacy fixes for conversation recordings and for the OpenAI key. Built on 1.6.0; it does not contain the 1.6.1 changes, which were never
 published. Release notes: docs/release-notes-v1.6.2.md (EN), docs/release-notes-v1.6.2.pl.md (PL).
 Platforms: Windows + Linux (macOS separately).
 
@@ -13,6 +13,8 @@ Platforms: Windows + Linux (macOS separately).
   enough: a new conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that
   provider off. If no provider that can tell speakers apart is turned on, nothing is sent and the app says so.
   Ordinary dictation was not affected.
+- AI cleanup and Command Mode: when the address in "AI Base URL" belonged to another provider than OpenAI, for example a
+  local model, and that one did not answer, a second try sent the saved OpenAI key to the same address. It no longer does.
 
 ### macOS
 - The app can be packaged for macOS again (`plist` gets the 0.8 line of `@xmldom/xmldom`).
