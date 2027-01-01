@@ -31,7 +31,8 @@ OpenAI lists lower prices for both new models than for the default ones they rep
 
 ## Privacy
 
-- If the settings file could not be read or was damaged, Whisperio could send audio or text to OpenAI, when an OpenAI key
-  was stored, although you had chosen another provider. Now nothing is sent then, and the app says why.
+- If the settings file could not be read, was damaged or was deleted, Whisperio could send audio or text to OpenAI, when an
+  OpenAI key was stored, although you had chosen another provider. Now it keeps to the settings it read last. If it has
+  none, it sends nothing and says why.
 
 Your settings, history and keys stay as they are.

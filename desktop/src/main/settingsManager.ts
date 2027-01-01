@@ -445,7 +445,7 @@ function migrateToneMap(parsed: Partial<AppSettings>): Partial<AppSettings> {
 /** What loadSettings gives. The mark is not a setting, so it is not a part of AppSettings. */
 export interface LoadedSettings extends AppSettings {
   // Set when these are not the settings the person chose: the file cannot be read ('unreadable', never stored) or was
-  // damaged ('damaged', stored until the person confirms the new ones by saving null). Nothing is sent then.
+  // damaged or lost ('damaged', stored until the person confirms the new ones by saving null). Nothing is sent then.
   settingsUnknown?: 'unreadable' | 'damaged' | null
 }
 
@@ -490,6 +490,8 @@ export function areSettingsUnavailable(): boolean {
 let last: { path: string; settings: LoadedSettings } | null = null
 // The file was there in this session, but could not be read, and nothing was read before.
 let unreadSince = ''
+// This session began without any file. The first key is stored a moment before the first settings.
+let firstStart = ''
 
 /** True when something in this session had to do without the settings. */
 export const wereSettingsUnreadable = (): boolean => unreadSince !== ''
@@ -514,14 +516,19 @@ function isMissing(path: string): boolean {
   }
 }
 
-/** There is no file. False when there was one: it went away in this session, or a damaged one was moved aside. */
+/**
+ * There is no file. False when there was one: it went away in this session, a damaged one was moved aside, or API keys
+ * are stored. A stored OpenAI key with the default settings would send audio to OpenAI.
+ */
 function isFirstStart(path: string): boolean {
   if (last?.path === path || unreadSince === path) return false
+  if (firstStart === path) return true
   try {
-    return !readdirSync(dirname(path)).some((name) => name.startsWith('settings.corrupt-'))
-  } catch {
-    return true // No folder yet.
-  }
+    const names = readdirSync(dirname(path))
+    if (names.some((name) => name.startsWith('settings.corrupt-') || name === 'provider-keys.enc.json')) return false
+  } catch { /* no folder yet */ }
+  firstStart = path
+  return true
 }
 
 function remember(path: string, settings: LoadedSettings): void {
@@ -548,6 +555,7 @@ function writeAgain(path: string): LoadedSettings {
 export function forgetSettingsForTests(): void {
   last = null
   unreadSince = ''
+  firstStart = ''
 }
 
 class SettingsUnavailableError extends Error {

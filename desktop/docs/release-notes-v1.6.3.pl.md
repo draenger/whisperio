@@ -30,7 +30,8 @@ Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastę
 
 ## Prywatność
 
-- Gdy pliku ustawień nie dało się odczytać albo był uszkodzony, Whisperio mogło wysłać dźwięk lub tekst do OpenAI, jeśli
-  klucz OpenAI był zapisany, mimo że wybrany był inny dostawca. Teraz nic wtedy nie wychodzi, a aplikacja mówi dlaczego.
+- Gdy pliku ustawień nie dało się odczytać, był uszkodzony albo skasowany, Whisperio mogło wysłać dźwięk lub tekst do
+  OpenAI, jeśli klucz OpenAI był zapisany, mimo że wybrany był inny dostawca. Teraz trzyma się ustawień, które odczytało
+  ostatnio. Jeśli ich nie ma, nic nie wysyła i mówi dlaczego.
 
 Ustawienia, historia i klucze zostają bez zmian.

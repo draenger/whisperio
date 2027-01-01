@@ -988,8 +988,8 @@ export function SettingsForm(): ReactElement {
 
                   {settingsDamaged && (
                     <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
-                      The settings file was damaged. A copy was kept, and these are the default settings. Nothing is sent to any
-                      provider until you check Providers and confirm.
+                      The settings file was damaged or is missing, so these are the default settings. A damaged file is kept as a
+                      copy. Nothing is sent to any provider until you check Providers and confirm.
                       <div style={{ marginTop: 8 }}>
                         <button onClick={() => void confirmSettings()} style={s.button as React.CSSProperties}>Use these settings</button>
                       </div>

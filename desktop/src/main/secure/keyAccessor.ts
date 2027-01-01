@@ -60,7 +60,7 @@ export function _resetSessionKeysForTests(): void {
 }
 
 const SETTINGS_UNREADABLE = 'Your settings cannot be read right now, so nothing was sent. Try again in a moment.'
-const SETTINGS_DAMAGED = 'The settings file was damaged, so nothing was sent. Open Settings and check your providers.'
+const SETTINGS_DAMAGED = 'The settings file was damaged or is missing, so nothing was sent. Open Settings and check your providers.'
 
 /**
  * Read the effective settings: settings.json with the key store overlaid on

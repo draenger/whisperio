@@ -38,10 +38,11 @@ API keys:
   not delete the one on this computer.
 
 Settings that cannot be read:
-- When the settings file was held by another program or damaged, the app used the default settings. Their provider is
-  OpenAI, so with a stored OpenAI key the audio or text could go there although you had chosen another provider. Now the
+- When the settings file was held by another program, damaged or deleted, the app used the default settings. Their provider
+  is OpenAI, so with a stored OpenAI key the audio or text could go there although you had chosen another provider. Now the
   settings read last stay in force. When there are none, nothing is sent, the recording stays in Recordings and the app
   says why. A damaged file is kept as a copy, and nothing is sent until you confirm the new settings.
+- When the file was held at the start, hotkeys and update checks come back by themselves once it is free.
 
 ## v1.6.2 — 2027-01-01
 
