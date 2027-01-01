@@ -26,6 +26,8 @@ export interface UpdaterState {
   error?: string
   /** Set when the update cannot be installed automatically; the UI offers a Releases-page link. */
   manualDownloadUrl?: string
+  /** The newest release has no file for this system; the releases are not published for every system at once. */
+  noFileForThisSystem?: boolean
 }
 
 let state: UpdaterState = {
@@ -53,7 +55,7 @@ function broadcast(): void {
 }
 
 function setState(patch: Partial<UpdaterState>): void {
-  state = { ...state, ...patch }
+  state = { ...state, noFileForThisSystem: undefined, ...patch }
   broadcast()
 }
 
@@ -108,7 +110,10 @@ function handleUpdaterError(err: unknown): void {
   // A failed re-check must not take away an installer that is already downloaded.
   if (state.status === 'downloaded' && checkPending) return
   // Fail soft for everything else (404 / missing artifact / offline): show "no update".
-  setState({ status: 'not-available', version: undefined, percent: undefined, error: undefined, manualDownloadUrl: undefined })
+  setState({
+    status: 'not-available', version: undefined, percent: undefined, error: undefined, manualDownloadUrl: undefined,
+    noFileForThisSystem: e?.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' || undefined
+  })
 }
 
 let unavailableLogged = false

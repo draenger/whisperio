@@ -666,7 +666,7 @@ export function SettingsForm(): ReactElement {
               width: 6, height: 6, borderRadius: '50%',
               background: updater?.status === 'downloaded' || updater?.status === 'downloading' || updater?.status === 'checking'
                 ? theme.accent
-                : updater?.status === 'not-available' ? theme.success : theme.textMuted
+                : updater?.status === 'not-available' && !updater.noFileForThisSystem ? theme.success : theme.textMuted
             }} />
             {(updater?.currentVersion ?? appVersion) ? `v${updater?.currentVersion ?? appVersion}` : ''}
             {updater?.status === 'downloaded' && ' · update ready'}

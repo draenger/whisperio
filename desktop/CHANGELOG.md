@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Updates
+- When the newest release has no file for your system, which happens on a Mac when Windows comes first, the app says so
+  instead of "You're up to date".
+
 ### OpenAI switches off the models this app used (also in 1.6.3)
 - AI cleanup and Command Mode with OpenAI use `gpt-6-luna`. `gpt-4o-mini`, `gpt-4o` and `gpt-4.1` stop working on
   2027-01-14; if you had chosen one of them, the app now uses the new one. A server at your own address is not changed.

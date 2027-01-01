@@ -104,7 +104,7 @@ export function UpdatesTab({ state, s, theme, automatic }: {
 
   const dotColor = ready ? theme.accent
     : downloading || checking ? theme.accent
-    : failed || status === 'idle' ? theme.textMuted
+    : failed || status === 'idle' || state?.noFileForThisSystem ? theme.textMuted
     : theme.success
 
   let headline: string
@@ -134,6 +134,10 @@ export function UpdatesTab({ state, s, theme, automatic }: {
   } else if (status === 'idle') {
     headline = 'Not checked yet'
     detail = 'Choose Check now to look for a newer version.'
+  } else if (state?.noFileForThisSystem) {
+    const system = /Mac/i.test(navigator.platform) ? 'Mac' : 'this system'
+    headline = `No newer version for ${system} yet`
+    detail = `The newest Whisperio release has no file for ${system}. You can keep using this version.`
   } else {
     headline = "You're up to date"
     detail = 'Whisperio is running the latest available version.'

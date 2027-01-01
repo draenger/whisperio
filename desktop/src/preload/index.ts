@@ -468,6 +468,8 @@ export interface UpdaterState {
   bytesPerSecond?: number
   error?: string
   manualDownloadUrl?: string
+  /** The newest release has no file for this system; the releases are not published for every system at once. */
+  noFileForThisSystem?: boolean
 }
 
 export interface UpdaterAPI {

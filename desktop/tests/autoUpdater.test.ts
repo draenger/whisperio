@@ -772,6 +772,19 @@ describe('autoUpdater', () => {
       expect(state.error).toBeUndefined()
     })
 
+    it('says when the newest release has no file for this system, until the next result', async () => {
+      const { initAutoUpdater, getUpdateState } = await loadModule()
+      initAutoUpdater()
+
+      h.fire('error', Object.assign(new Error('Cannot find latest-mac.yml'), { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' }))
+      expect(getUpdateState()).toMatchObject({ status: 'not-available', noFileForThisSystem: true })
+
+      h.fire('update-not-available')
+      expect(getUpdateState().noFileForThisSystem).toBeUndefined()
+      h.fire('error', new Error('ENOTFOUND github.com'))
+      expect(getUpdateState().noFileForThisSystem).toBeUndefined()
+    })
+
     it("'error' with a non-Error value still fails soft", async () => {
       const { initAutoUpdater, getUpdateState } = await loadModule()
       initAutoUpdater()

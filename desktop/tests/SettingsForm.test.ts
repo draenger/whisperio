@@ -637,6 +637,18 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText("You're up to date")).toBeNull()
   })
 
+  it('does not claim to be up to date when the newest release has no file for this system', async () => {
+    mockCoreApi()
+    window.api.updater.getStatus = vi.fn().mockResolvedValue({ status: 'not-available', currentVersion: '1.6.0', noFileForThisSystem: true })
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Updates'))
+    expect(await screen.findByText('No newer version for Mac yet')).toBeTruthy()
+    expect(screen.queryByText("You're up to date")).toBeNull()
+    platform.mockRestore()
+  })
+
   it('says that there is no microphone, without opening one', async () => {
     const getUserMedia = vi.fn()
     Object.defineProperty(navigator, 'mediaDevices', { value: { enumerateDevices: async () => [{ kind: 'audiooutput', deviceId: 'x', label: 'Speaker' }], getUserMedia }, configurable: true })
