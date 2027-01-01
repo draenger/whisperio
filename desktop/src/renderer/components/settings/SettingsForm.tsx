@@ -554,12 +554,13 @@ export function SettingsForm(): ReactElement {
   /** The key that goes to the server at the address in the field. */
   const serverKey = sttApiKeyServer === serverOrigin(openaiBaseUrl) ? sttApiKey : ''
   const [serverSaid, setServerSaid] = useState<ServerAnswer | null>(null)
-  const checkServer = (address: string, model = whisperModel): void => {
+  /** `quietly` = the last answer stays on the screen until the new one is there. */
+  const checkServer = (address: string, model = whisperModel, quietly = false): void => {
     if (!address.trim()) return
     const asked = { address, key: sttApiKeyServer === serverOrigin(address) ? sttApiKey : '' }
     const note = (said: Partial<ServerAnswer>): void =>
       setServerSaid((now) => (now?.address === address && now.key === asked.key ? { ...asked, ...said } : now))
-    setServerSaid({ ...asked, asking: true })
+    if (!quietly) setServerSaid({ ...asked, asking: true })
     void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model))
       .then((said) => note(said ?? { ok: false, message: 'The server could not be checked.' }))
       .catch(() => note({ ok: false, message: 'The server could not be checked.' }))
@@ -572,14 +573,14 @@ export function SettingsForm(): ReactElement {
   const checkServerNow = useRef(checkServer)
   checkServerNow.current = checkServer
   useEffect(() => { if (askSaved) checkServerNow.current(openaiBaseUrl) }, [askSaved, openaiBaseUrl])
-  // Back from starting the server.
-  const serverFailed = ownServer && serverAnswer?.ok === false
+  // Back from starting the server, or it has stopped in the meantime.
+  const serverSpoke = ownServer && serverAnswer?.ok !== undefined
   useEffect(() => {
-    if (!serverFailed) return undefined
-    const again = (): void => checkServerNow.current(openaiBaseUrl)
+    if (!serverSpoke) return undefined
+    const again = (): void => checkServerNow.current(openaiBaseUrl, undefined, true)
     window.addEventListener('focus', again)
     return () => window.removeEventListener('focus', again)
-  }, [serverFailed, openaiBaseUrl])
+  }, [serverSpoke, openaiBaseUrl])
   const keyOf = (id: string): string => (credentials as Record<string, string>)[id] ?? ''
   const works = (id: string): boolean => id === 'parakeet' ||
     (id === 'selfhosted' ? serverAnswer?.ok === true : !!keyOf(id).trim() && (!states || states[id] === 'known' || states[id] === 'accepted'))
@@ -601,7 +602,7 @@ export function SettingsForm(): ReactElement {
   const trouble = hotkeyTrouble(hotkeys?.dictation, savedHotkey)
   const serverProblem = !ownServer ? null
     : askingServer ? { label: 'Checking server', detail: 'Asking your server whether it can turn speech into text.' }
-      : serverAnswer ? { label: 'Server not ready', detail: `${serverAnswer.message ?? ''} Open Providers.` }
+      : serverAnswer ? { label: serverAnswer.late ? 'No answer yet' : 'Server not ready', detail: `${serverAnswer.message ?? ''} Open Providers.` }
         : { label: 'Server not checked', detail: 'It is not known yet whether your server works. Open Providers and press Check server.' }
   const problem: { label: string; detail: string; tab: TabId } | null = !ready
     ? serverProblem

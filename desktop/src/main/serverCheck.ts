@@ -10,6 +10,8 @@ export interface ServerCheck {
   message: string
   /** An address that would work, or that is probably meant. */
   suggestion?: string
+  /** It took the request and has not answered yet: busy, or stuck. Nobody can tell which. */
+  late?: boolean
 }
 
 const TIMEOUT_MS = 8000
@@ -110,7 +112,7 @@ export async function checkOwnServer(address: unknown, key: unknown, keyServer: 
       return { ok: false, message: `${host} sends the request on to another address. Whisperio does not follow, so that your key and your voice go only where you say. Enter the address it leads to.` }
     }
     return (err as Error | null)?.name === 'TimeoutError'
-      ? { ok: false, message: `${host} did not answer in time. It may be busy or still loading its model. Try again in a moment.` }
+      ? { ok: false, late: true, message: `${host} did not answer in time. It may be busy or still loading its model. Try again in a moment.` }
       : { ok: false, message: `No answer from ${host}. Start the server, and check the address and the port.` }
   }
 }

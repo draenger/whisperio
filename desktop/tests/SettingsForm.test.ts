@@ -321,8 +321,19 @@ describe('SettingsForm — settings.load() failure handling', () => {
       expect(line.closest('button')!.title).toContain('Start the server')
       act(() => { window.dispatchEvent(new Event('focus')) })
       expect(await screen.findByText('Ready')).toBeTruthy()
+    })
+
+    it('one that has stopped or is busy in the meantime is not "Ready" any more when the person comes back', async () => {
+      const check = vi.fn().mockResolvedValueOnce({ ok: true, message: 'ok' })
+        .mockResolvedValueOnce({ ok: false, late: true, message: 'It may be busy.' })
+        .mockResolvedValue({ ok: false, message: 'No answer from nas:9000.' })
+      await open(check)
+      await screen.findByText('Ready')
       act(() => { window.dispatchEvent(new Event('focus')) })
-      expect(check).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Ready')).toBeTruthy() // nothing flickers while it is asked
+      expect(await screen.findByText('No answer yet')).toBeTruthy()
+      act(() => { window.dispatchEvent(new Event('focus')) })
+      expect(await screen.findByText('Server not ready')).toBeTruthy()
     })
 
     it('an address that is being typed is not asked; leaving the field completes it, and the button asks', async () => {

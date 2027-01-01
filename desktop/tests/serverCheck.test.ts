@@ -94,7 +94,7 @@ describe('checking an own server', () => {
     server({ '/inference': new TypeError('net::ERR_CONNECTION_REFUSED') })
     expect(await checkOwnServer('http://localhost:8080', '', '', '')).toEqual({ ok: false, message: 'No answer from localhost:8080. Start the server, and check the address and the port.' })
     server({ '/inference': Object.assign(new Error('late'), { name: 'TimeoutError' }) })
-    expect((await checkOwnServer('http://localhost:8080', '', '', '')).message).toContain('did not answer in time')
+    expect(await checkOwnServer('http://localhost:8080', '', '', '')).toMatchObject({ ok: false, late: true, message: expect.stringContaining('did not answer in time') })
   })
 
   it('a wrong path: offers the right one on the same server, or explains both', async () => {
