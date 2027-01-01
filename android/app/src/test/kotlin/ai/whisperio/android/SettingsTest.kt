@@ -144,6 +144,17 @@ class SettingsRepositoryTest {
         assertEquals("whisper-1", r.current().order.first().model)
     }
 
+    @Test fun anUpdateLeavesAnOwnServerAndItsModelAlone() = runBlocking {
+        val r = repo()
+        r.setBaseUrl(ProviderId.OPENAI, "https://proxy.example/v1")
+        r.setOrder(listOf(ProviderSlot(ProviderId.OPENAI, "gpt-4o-transcribe"), ProviderSlot(ProviderId.SELFHOSTED, "whisper-1")))
+        val s = r.current()
+        assertEquals(listOf("gpt-4o-transcribe", "whisper-1"), s.order.take(2).map { it.model })
+        assertEquals("https://proxy.example/v1", s.baseUrls[ProviderId.OPENAI])
+        r.setBaseUrl(ProviderId.OPENAI, "https://eu.api.openai.com/v1") // OpenAI itself, in Europe
+        assertEquals("gpt-transcribe", r.current().order.first().model)
+    }
+
     @Test fun anotherServerDoesNotInheritTheDefaultOfOpenAi() = runBlocking {
         val r = repo()
         r.setOrder(listOf(ProviderSlot(ProviderId.OPENAI, "gpt-transcribe")))

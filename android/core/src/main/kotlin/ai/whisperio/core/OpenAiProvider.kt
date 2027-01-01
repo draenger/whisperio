@@ -26,8 +26,8 @@ class OpenAiProvider(
         val url = baseUrlOrThrow(id, base).child("audio/transcriptions")
         ProviderCatalog.info(id).maxUploadBytes?.let { checkUploadSize(request.audio, it) }
         suspend fun ask(model: String): TranscriptionResult {
-            // The new model takes a list, and refuses both fields together.
-            val languageField = if (atOpenAi && model == OpenAiModels.SPEECH) "languages[]" else "language"
+            // The new model takes a list instead, also when another server passes it on.
+            val languageField = if (model == OpenAiModels.SPEECH) "languages[]" else "language"
             return TranscriptionResult(client.postOpenAiStyle(id, url, key, model, request, sendPrompt = true, languageField), id, model)
         }
         val wanted = OpenAiModels.current(model, atOpenAi)

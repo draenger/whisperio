@@ -101,6 +101,12 @@ class OpenAiStyleProvidersTest {
         assertEquals(1, server.requestCount)
     }
 
+    @Test fun theNewModelGetsItsOwnLanguageFieldOnAnyServer() = runBlocking<Unit> {
+        server.enqueueJson("""{"text":"x"}""")
+        OpenAiProvider("k", "gpt-transcribe", server.base("/v1"), client).transcribe(req("pl"))
+        assertEquals(mapOf("model" to "gpt-transcribe", "languages[]" to "pl"), server.takeRequest().fields())
+    }
+
     @Test fun openAiTrailingSlashBase() = runBlocking<Unit> {
         server.enqueueJson("""{"text":"x"}""")
         OpenAiProvider("k", "m", server.base("/v1") + "/", client).transcribe(req())

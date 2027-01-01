@@ -23,9 +23,12 @@ object OpenAiModels {
 
     private val retired = Regex("""(whisper-1|gpt-4o(-mini)?-transcribe(-diarize)?)(-\d{4}-\d\d-\d\d)?""")
 
-    /** OpenAI itself, not another server the user entered. */
+    /**
+     * OpenAI itself, not another server the user entered. Also by region, as in eu.api.openai.com:
+     * https://developers.openai.com/api/docs/guides/data-residency (read on 2027-01-01).
+     */
     fun isOpenAi(baseUrl: String?): Boolean =
-        baseUrl.isNullOrBlank() || baseUrl.trim().toHttpUrlOrNull()?.host == "api.openai.com"
+        baseUrl.isNullOrBlank() || ".${baseUrl.trim().toHttpUrlOrNull()?.host}".endsWith(".api.openai.com")
 
     /** The saved model, its replacement when OpenAI retires it, or the default. On another server the name stays. */
     fun current(saved: String, atOpenAi: Boolean): String {

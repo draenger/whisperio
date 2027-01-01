@@ -37,8 +37,8 @@ class ProviderCatalogTest {
     }
 
     @Test fun onlyOpenAiItselfIsOpenAi() {
-        for (url in listOf(null, "", "https://api.openai.com/v1", "https://API.OpenAI.com")) assertTrue(OpenAiModels.isOpenAi(url), url)
-        for (url in listOf("https://api.openai.com.example.com", "http://192.168.1.2:8080/v1", "nonsense")) assertFalse(OpenAiModels.isOpenAi(url), url)
+        for (url in listOf(null, "", "https://api.openai.com/v1", "https://API.OpenAI.com", "https://eu.api.openai.com/v1")) assertTrue(OpenAiModels.isOpenAi(url), url)
+        for (url in listOf("https://api.openai.com.example.com", "https://myapi.openai.com.example.com", "https://notapi.openai.com", "http://192.168.1.2:8080/v1", "nonsense")) assertFalse(OpenAiModels.isOpenAi(url), url)
     }
 
     @Test fun vocabularyFlagMatchesWhatProvidersSend() {
