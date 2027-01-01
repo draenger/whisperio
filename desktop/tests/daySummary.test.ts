@@ -34,7 +34,9 @@ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   return new Response(JSON.stringify({ data: [], choices: [{ message: { content: h.answer } }] }))
 })
 
-import { __forgetQuestionsForTests, aiRecipient, readSorting, sortDay, summarizeDay } from '../src/main/daySummary'
+import { __forgetQuestionsForTests, readSorting, sortDay, summarizeDay } from '../src/main/daySummary'
+import { aiRecipient } from '../src/shared/aiServer'
+import { writeTemplate } from '../src/main/templateWriter'
 import { __resetCleanupCandidatesCacheForTests } from '../src/main/cleanup'
 
 const DAY = '2027-01-02'
@@ -197,5 +199,23 @@ describe('sortDay', () => {
     expect([...readSorting('{"1":"Work","0":"Work","-1":"Work","x":"Work","2":5}', ['a', 'b'], [])!]).toEqual([['a', 'work']])
     expect(readSorting('["Work"]', ['a'], [])).toBeNull()
     expect(readSorting('', ['a'], [])).toBeNull()
+  })
+})
+
+describe('writeTemplate', () => {
+  it('sends only the description, and only to the recipient the screen named', async () => {
+    h.answer = 'Turn it into a haiku.'
+    expect(await writeTemplate('a haiku', 'Anthropic')).toMatchObject({ ok: false })
+    expect(await writeTemplate(' ', 'OpenAI')).toMatchObject({ ok: false })
+    expect(await writeTemplate('x'.repeat(2001), 'OpenAI')).toMatchObject({ ok: false })
+    expect(h.sent).toEqual([])
+    expect(await writeTemplate('a haiku', 'OpenAI')).toEqual({ ok: true, prompt: 'Turn it into a haiku.' })
+    expect(h.sent.map((s) => s.host)).toEqual(['api.openai.com'])
+    expect(h.sent[0].body).not.toContain('first note')
+  })
+  it('does nothing while AI cleanup is off', async () => {
+    h.settings.cleanupEnabled = false
+    expect(await writeTemplate('a haiku', 'OpenAI')).toMatchObject({ ok: false })
+    expect(h.sent).toEqual([])
   })
 })

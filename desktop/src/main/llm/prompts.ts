@@ -203,3 +203,19 @@ export function buildSortMessages({ notes, categories }: { notes: string; catego
     { role: 'user', content: wrapData('transcript', notes) }
   ]
 }
+
+/** The user describes a style; the answer is an instruction that buildFormatMessages() can use on any text later. */
+export function buildTemplateMessages(description: string): LLMMessage[] {
+  return [
+    {
+      role: 'system',
+      content:
+        'The user describes, in plain words, a format they want their dictated notes turned into. Write one reusable ' +
+        'instruction that another model can follow to turn any dictated text into that format. Address that model ' +
+        'directly. Tell it to return only the resulting text, to keep the language of the text unless the format needs ' +
+        'a certain language, and not to invent facts. Write the instruction in the language of the description. ' +
+        'Output only the instruction: no preamble, no quotes, no commentary.'
+    },
+    { role: 'user', content: description }
+  ]
+}

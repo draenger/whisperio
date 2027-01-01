@@ -1,7 +1,5 @@
-import { aiServerKeyFor, hostOf, ownAiServer, undecidedAiServer } from '../shared/aiServer'
+import { aiRecipient, aiServerKeyFor, hostOf, ownAiServer, undecidedAiServer } from '../shared/aiServer'
 import { allCategories, categoryNamed, type CustomCategory } from '../shared/categories'
-import { isOnDeviceBaseUrl } from '../shared/onDevice'
-import { serverOrigin } from '../shared/serverOrigin'
 import { daysIn, isWeek } from '../shared/week'
 import { buildCleanupCandidates } from './cleanup'
 import { selectProvider } from './llm/provider'
@@ -26,19 +24,6 @@ const MAX_CHARS = 200_000
 /** About 5 000 tokens: a small model may refuse that much. */
 const LONG_CHARS = 20_000
 const TIMEOUT_MS = 120_000
-
-/** Who gets the text, by a name the user knows. `onDevice` = it does not leave this computer. */
-export function aiRecipient(settings: AppSettings): { name: string; onDevice: boolean } {
-  if (settings.aiProvider === 'anthropic') return { name: 'Anthropic', onDevice: false }
-  if (settings.aiProvider === 'replicate') return { name: 'Replicate', onDevice: false }
-  const server = ownAiServer(settings)
-  if (server) return { name: hostOf(server), onDevice: isOnDeviceBaseUrl(server) }
-  if (settings.aiProvider !== 'local') return { name: 'OpenAI', onDevice: false }
-  // No address: the app's own server on this computer. One that cannot be read is never used.
-  return serverOrigin(settings.aiBaseUrl)
-    ? { name: hostOf(serverOrigin(settings.aiBaseUrl)), onDevice: false }
-    : { name: 'this computer', onDevice: true }
-}
 
 const running = new Set<string>()
 /** Who the user was asked about, by job and day. A yes counts only as the answer to that question, and only once. */
@@ -97,7 +82,7 @@ const noAnswer = ({ settings, to, notes, period }: Job, what: string): NotDone =
 }
 
 /** By name: with none set the first one with a key would be taken, and that is not who the user agreed to. */
-const chosenProvider = (settings: AppSettings): ReturnType<typeof selectProvider> =>
+export const chosenProvider = (settings: AppSettings): ReturnType<typeof selectProvider> =>
   selectProvider({ ...settings, aiProvider: settings.aiProvider || 'openai' }, buildCleanupCandidates(settings))
 
 /** `agreed` is the recipient the user has just agreed to. It is remembered. */
@@ -155,7 +140,7 @@ export function readSorting(answer: string, ids: string[], custom: CustomCategor
   return found
 }
 
-function hint(s: AppSettings): string {
+export function hint(s: AppSettings): string {
   if (ownAiServer(s) || s.aiProvider === 'local') return aiServerKeyFor(s) ? 'Check that it is running and that its key is right.' : 'Check that it is running.'
   return 'Check the connection and the key in Settings, Providers.'
 }

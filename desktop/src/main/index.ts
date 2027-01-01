@@ -11,6 +11,7 @@ import { reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
+import { writeTemplate } from './templateWriter'
 import { chosenProviders, enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
@@ -426,6 +427,7 @@ app.whenReady().then(() => {
     const url = keyPageUrl(provider)
     if (url) await shell.openExternal(url)
   }))
+  ipcMain.handle('cleanup:writeTemplate', guard((_e, description: unknown, goesTo: unknown) => writeTemplate(description, goesTo)))
   ipcMain.handle('hotkeys:status', guard(() => getHotkeyStatus()))
   setHotkeyListener((st) => sendToAllWindows('hotkeys:changed', st))
   ipcMain.handle('settings:keyStorageAvailable', guard(() => isKeyStoreAvailable()))

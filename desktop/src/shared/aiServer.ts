@@ -1,3 +1,4 @@
+import { isOnDeviceBaseUrl } from './onDevice'
 import { serverOrigin } from './serverOrigin'
 
 const OPENAI = 'https://api.openai.com'
@@ -36,3 +37,16 @@ export function aiServerKeyFor(s: AiSettings): string {
 
 /** "nas.local:9000", for a sentence. */
 export const hostOf = (origin: string): string => origin.replace(/^https?:\/\//, '')
+
+/** Who gets the text, by a name the user knows. `onDevice` = it does not leave this computer. */
+export function aiRecipient(settings: AiSettings): { name: string; onDevice: boolean } {
+  if (settings.aiProvider === 'anthropic') return { name: 'Anthropic', onDevice: false }
+  if (settings.aiProvider === 'replicate') return { name: 'Replicate', onDevice: false }
+  const server = ownAiServer(settings)
+  if (server) return { name: hostOf(server), onDevice: isOnDeviceBaseUrl(server) }
+  if (settings.aiProvider !== 'local') return { name: 'OpenAI', onDevice: false }
+  // No address: the app's own server on this computer. One that cannot be read is never used.
+  return serverOrigin(settings.aiBaseUrl)
+    ? { name: hostOf(serverOrigin(settings.aiBaseUrl)), onDevice: false }
+    : { name: 'this computer', onDevice: true }
+}

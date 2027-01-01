@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement, type CSSProperties } from 'react'
-import { render, cleanup, fireEvent, screen } from '@testing-library/react'
+import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import {
   CleanupPanel,
   type CleanupPanelProps,
@@ -277,6 +277,42 @@ describe('CleanupPanel', () => {
 
       fireEvent.click(screen.getByTitle('Remove "Email"'))
       expect(setCleanupTemplates).toHaveBeenCalledWith([])
+    })
+
+    it('offers the ready-made ones that are not on the list, and adds them only on a click', () => {
+      const setCleanupTemplates = vi.fn()
+      render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, cleanupTemplates: templates, setCleanupTemplates })))
+      expect(screen.queryByText('+ Email')).toBeNull()
+      expect(setCleanupTemplates).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByText('+ Summary'))
+      expect(setCleanupTemplates).toHaveBeenCalledWith([templates[0], expect.objectContaining({ id: 'summary' })])
+    })
+
+    it('writes a style from a description, says who gets it, and keeps what the user typed meanwhile', async () => {
+      let answer = (_: unknown): void => {}
+      const writeTemplate = vi.fn(() => new Promise((done) => { answer = done }))
+      // @ts-expect-error only what this editor calls
+      window.api = { settings: { writeTemplate } }
+      const setCleanupTemplates = vi.fn()
+      const props = makeProps({ cleanupEnabled: true, aiProvider: 'anthropic', cleanupTemplates: templates, setCleanupTemplates })
+      const { rerender } = render(createElement(CleanupPanel, props))
+      expect(screen.getByText(/Only this description goes to Anthropic\./)).toBeTruthy()
+      expect((screen.getByText('Write it with AI') as HTMLButtonElement).disabled).toBe(true)
+      const box = screen.getByLabelText('Describe your own style') as HTMLTextAreaElement
+      fireEvent.change(box, { target: { value: 'a haiku' } })
+      fireEvent.click(screen.getByText('Write it with AI'))
+      expect(writeTemplate).toHaveBeenCalledWith('a haiku', 'Anthropic')
+      const edited = [{ ...templates[0], name: 'Renamed' }]
+      rerender(createElement(CleanupPanel, { ...props, cleanupTemplates: edited }))
+      answer({ ok: true, prompt: 'Turn it into a haiku.' })
+      await waitFor(() => expect(setCleanupTemplates).toHaveBeenCalledWith([edited[0], expect.objectContaining({ prompt: 'Turn it into a haiku.' })]))
+      expect(box.value).toBe('')
+
+      fireEvent.change(box, { target: { value: 'a poem' } })
+      fireEvent.click(screen.getByText('Write it with AI'))
+      answer({ ok: false, message: 'Anthropic did not write an instruction.' })
+      expect((await screen.findByRole('alert')).textContent).toContain('Anthropic did not write')
+      expect(box.value).toBe('a poem') // nothing typed is lost
     })
 
     it('does not crash when cleanupTemplates/setCleanupTemplates are omitted (pre-wiring callers)', () => {

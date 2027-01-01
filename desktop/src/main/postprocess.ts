@@ -12,7 +12,7 @@
 // enforced here, not by callers remembering to catch.
 
 import type { LLMProvider, LLMMessage } from './llm/provider'
-import { buildCleanupMessages, buildFormatMessages, buildCommandMessages, type CleanupMode as PromptCleanupMode, buildDaySummaryMessages, buildSortMessages } from './llm/prompts'
+import { buildCleanupMessages, buildFormatMessages, buildCommandMessages, type CleanupMode as PromptCleanupMode, buildDaySummaryMessages, buildTemplateMessages, buildSortMessages } from './llm/prompts'
 import { recordLLM } from './usageTracker'
 
 export type CleanupMode = 'off' | PromptCleanupMode
@@ -243,4 +243,9 @@ export function summarizeNotes(notes: string, day: string, period: 'day' | 'week
 /** The answer of the model about the categories of numbered notes, as it came. */
 export function sortNotes(notes: string, categories: string[], provider: LLMProvider | null, signal?: AbortSignal): Promise<CleanupResult> {
   return runCleanupCore(notes, buildSortMessages({ notes, categories }), provider, signal, 'lenient')
+}
+
+/** An instruction for a cleanup template, written from the user's description of the style. */
+export function writeInstruction(description: string, provider: LLMProvider | null, signal?: AbortSignal): Promise<CleanupResult> {
+  return runCleanupCore(description, buildTemplateMessages(description), provider, signal, 'lenient')
 }

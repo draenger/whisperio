@@ -209,6 +209,8 @@ export interface SettingsAPI {
   /** What is known about these keys (provider id -> key): in use before, accepted, refused, or new. */
   keyStates: (keys: Record<string, string>) => Promise<Record<string, 'known' | 'accepted' | 'refused' | 'new'>>
   onKeyStates: (callback: () => void) => () => void
+  /** Asks the AI provider for cleanup to write a template from a description. Sends nothing unless the saved provider is `goesTo`. */
+  writeTemplate: (description: string, goesTo: string) => Promise<{ ok: true; prompt: string } | { ok: false; message: string }>
   /** Opens the provider's page for making a key, in the browser. */
   openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
@@ -681,6 +683,7 @@ const settingsApi: SettingsAPI = {
   checkKey: (provider, key) => ipcRenderer.invoke('providers:checkKey', provider, key),
   keyStates: (keys) => ipcRenderer.invoke('providers:keyStates', keys),
   onKeyStates: (callback) => listen('providers:key-states', callback),
+  writeTemplate: (description, goesTo) => ipcRenderer.invoke('cleanup:writeTemplate', description, goesTo),
   openKeyPage: (provider) => ipcRenderer.invoke('providers:openKeyPage', provider),
   askMicrophoneAccess: () => ipcRenderer.invoke('settings:askMicrophoneAccess'),
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),

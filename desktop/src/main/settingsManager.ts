@@ -10,6 +10,8 @@ import { join } from 'path'
 // ToneProfileId + its human-readable descriptions (Work Item B).
 import type { ToneProfileId } from './llm/prompts'
 import { sanitizeSnippets, type Snippet } from './snippets'
+import { DEFAULT_CLEANUP_TEMPLATES, type CleanupTemplate } from '../shared/cleanupTemplates'
+export { DEFAULT_CLEANUP_TEMPLATES }
 
 export type ProviderId =
   | 'openai'
@@ -36,11 +38,7 @@ export type AiProvider = 'openai' | 'anthropic' | 'replicate' | 'local'
 // these — or a one-off custom instruction — from RecordingsPanel afterward).
 // `prompt` is handed to llm/prompts.ts's buildFormatMessages() verbatim as
 // the transform instruction.
-export interface CleanupTemplate {
-  id: string
-  name: string
-  prompt: string
-}
+export type { CleanupTemplate }
 
 export interface AppSettings {
   sttProvider: 'openai' | 'elevenlabs'
@@ -230,42 +228,6 @@ export const DEFAULT_VOCABULARY_TERMS: string[] = [
   'PostgreSQL', 'MongoDB', 'Redis', 'AWS', 'Azure', 'Terraform', 'CI/CD', 'DevOps',
   'localhost', 'regex', 'boolean', 'middleware', 'endpoint', 'repository', 'README',
   'Vite', 'Vitest', 'Electron', 'Python', 'FastAPI', 'Whisper', 'OpenAI'
-]
-
-// Seed presets for the on-demand cleanup template picker (RecordingsPanel).
-// Prompts are written in English but are language-agnostic in effect: each
-// one explicitly tells the model to keep the input's language and never
-// translate — see buildFormatMessages() in llm/prompts.ts, which also adds
-// its own "keep the language" instruction on top of these regardless.
-export const DEFAULT_CLEANUP_TEMPLATES: CleanupTemplate[] = [
-  {
-    id: 'email',
-    name: 'Email',
-    prompt:
-      'Reformat this text into a polite, well-structured email. Keep the original language — do not translate. ' +
-      'Add a brief greeting and sign-off if none are present. Preserve the meaning; do not invent details.'
-  },
-  {
-    id: 'notes',
-    name: 'Notes',
-    prompt:
-      'Reformat this text into concise, well-organized bullet-point notes. Keep the original language — do not ' +
-      'translate. Group related points together and drop filler, but never drop meaningful content.'
-  },
-  {
-    id: 'tasks',
-    name: 'Task list',
-    prompt:
-      'Reformat this text into a checklist of concrete action items, one per line. Keep the original language — ' +
-      'do not translate. Extract only actionable tasks; drop filler and commentary that isn\'t a task.'
-  },
-  {
-    id: 'message',
-    name: 'Message',
-    prompt:
-      'Reformat this text into a short, casual chat message, as if sending it to a colleague or friend. Keep the ' +
-      'original language — do not translate. Keep it brief and natural.'
-  }
 ]
 
 // Seed for the app -> tone profile map (Context-aware tone, v1.5 Work Item
