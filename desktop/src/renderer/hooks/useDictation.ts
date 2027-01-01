@@ -9,6 +9,7 @@ import { webmToWav } from '../audio/webmToWav'
 import { micErrorMessage } from '../audio/micError'
 import { micLabel } from '../audio/micLabel'
 import { watchLevel } from '../audio/level'
+import { watchForSilence } from '../audio/silenceStop'
 import { StartGuard, decideAfterGetUserMediaFailure } from '../audio/startGuard'
 
 /** Decode a recording and report whether it contains speech. Fails OPEN:
@@ -241,7 +242,15 @@ export function useDictation(): UseDictationReturn {
         console.error('[Whisperio] MediaRecorder error:', e)
       }
       recorder.start(250)
-      capture.stopLevel = watchLevel(recorder.stream, (level) => window.api.dictation.reportLevel?.(level))
+      // Only for what the person says themselves. A conversation has long pauses, and so has a film.
+      let silence: ((framesDb: number[]) => void) | null = null
+      if (source === 'input') {
+        void readSettings().then((settings) => {
+          const seconds = settings?.stopAfterSilence ?? 0
+          if (seconds > 0) silence = watchForSilence(seconds, () => { if (captureRef.current === capture) window.api.dictation.requestStop?.('silence') })
+        })
+      }
+      capture.stopLevel = watchLevel(recorder.stream, (level) => window.api.dictation.reportLevel?.(level), source === 'input' ? (frames) => silence?.(frames) : undefined)
     } catch (err) {
       console.error('[Whisperio] Failed to start recording:', err)
       if (isCurrent()) {

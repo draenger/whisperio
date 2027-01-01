@@ -41,7 +41,8 @@ export interface DictationAPI {
   /** ... and it has been painted: the microphone opens at once. */
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
-  requestStop: () => void
+  /** 'silence' = nobody pressed anything. */
+  requestStop: (why?: 'silence') => void
   /** Gives up on the session, like Escape. */
   requestCancel: () => void
   /** How many dictations without a text wait for a decision; they are in memory only. */
@@ -174,6 +175,8 @@ export interface AppSettings {
   silenceGate: boolean
   silenceGateThresholdDbfs: number
   trimSilence: boolean
+  /** Seconds of silence after which a dictation ends by itself. 0 = never. */
+  stopAfterSilence: number
   restoreClipboard: boolean
   /** Windows: paste into the window the dictation started in, or nowhere. */
   lockTargetWindow: boolean

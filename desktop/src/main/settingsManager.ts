@@ -12,6 +12,7 @@ import type { ToneProfileId } from './llm/prompts'
 import { sanitizeSnippets, type Snippet } from './snippets'
 import { DEFAULT_CLEANUP_TEMPLATES, type CleanupTemplate } from '../shared/cleanupTemplates'
 import { currentTextModel } from '../shared/openaiModels'
+import { STOP_AFTER_SILENCE } from '../shared/stopAfterSilence'
 import { currentClaudeModel } from '../shared/claudeModels'
 export { DEFAULT_CLEANUP_TEMPLATES }
 
@@ -195,6 +196,8 @@ export interface AppSettings {
   /** Voiced-frame threshold in dBFS, clamped to -70..-30 (lower = more sensitive). */
   silenceGateThresholdDbfs: number
   trimSilence: boolean
+  /** Seconds of silence after which a dictation ends by itself. 0 = never. */
+  stopAfterSilence: number
   // Opt-in: after auto-paste, put the user's previous clipboard back (only if
   // the clipboard still holds the dictated text). See dictation/clipboardRestore.ts.
   restoreClipboard: boolean
@@ -352,6 +355,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   silenceGate: false,
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
+  stopAfterSilence: 0,
   restoreClipboard: false,
   lockTargetWindow: true,
   dictateAlwaysSends: false,
@@ -665,6 +669,7 @@ export function loadSettings(): LoadedSettings {
   merged.snippets = sanitizeSnippets(merged.snippets)
   // Anything that is not one of the choices means never: a typing error in the file must not delete a history.
   if (!DELETE_AFTER_DAYS.includes(merged.deleteAfterDays)) merged.deleteAfterDays = 0
+  if (!STOP_AFTER_SILENCE.includes(merged.stopAfterSilence)) merged.stopAfterSilence = 0
   if (merged.deleteAfterWhat !== 'all') merged.deleteAfterWhat = 'audio'
   if (!Array.isArray(merged.uncheckedKeys)) merged.uncheckedKeys = []
   merged.customCategories = sanitizeCategories(merged.customCategories)
