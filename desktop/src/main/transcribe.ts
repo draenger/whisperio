@@ -44,6 +44,8 @@ import { buildSpeakerSegments, openAISegments, type SpeakerSegment, type Diarize
 // True only in unpackaged (development) builds. Used to gate logging of
 // privacy-sensitive transcript content so it never reaches production stdout.
 // Guarded so it degrades to `false` (no logging) if `app` is unavailable.
+import { isModelMissing, isOpenAiItself, OPENAI_SPEAKERS, OPENAI_STT_MODEL, OPENAI_STT_OLD, OPENAI_TEXT_MODEL } from '../shared/openaiModels'
+
 function isDev(): boolean {
   try {
     return !app.isPackaged
@@ -71,7 +73,6 @@ function sanitizeMultipartField(value: string): string {
 const DEFAULT_OPENAI_BASE = 'https://api.openai.com/v1'
 const ELEVENLABS_STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 const DEFAULT_PROMPT = ''
-const DEFAULT_MODEL = 'gpt-4o-transcribe'
 const SELFHOSTED_MODEL = 'whisper-1'
 
 // STT+ (v1.5): Replicate-hosted STT. `openai/whisper` is Replicate's official
@@ -105,7 +106,8 @@ interface TranscribeResult {
 // Default models used when the user leaves `aiModel` blank — one sensible
 // choice per provider flavor rather than a single global default, since
 // OpenAI/Anthropic/local-server model namespaces don't overlap.
-const DEFAULT_CLEANUP_MODEL = 'gpt-4o-mini'
+/** For a server with OpenAI's interface at the user's own address. OpenAI itself gets OPENAI_TEXT_MODEL. */
+const DEFAULT_COMPATIBLE_CLEANUP_MODEL = 'gpt-4o-mini'
 const DEFAULT_ANTHROPIC_CLEANUP_MODEL = 'claude-3-5-haiku-20241022'
 const DEFAULT_LOCAL_CLEANUP_MODEL = 'local-model'
 // LLM cleanup candidate on Replicate — distinct from DEFAULT_REPLICATE_MODEL
@@ -185,7 +187,7 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
         // The address belongs to the chosen provider. With another one, the OpenAI key must not go there.
         baseUrl: (!settings.aiProvider || settings.aiProvider === 'openai' ? baseUrl : '') || 'https://api.openai.com',
         apiKey: settings.openaiApiKey || undefined,
-        model: model || DEFAULT_CLEANUP_MODEL
+        model: model || (isOpenAiItself(!settings.aiProvider || settings.aiProvider === 'openai' ? baseUrl : '') ? OPENAI_TEXT_MODEL : DEFAULT_COMPATIBLE_CLEANUP_MODEL)
       })
     )
   }
@@ -543,6 +545,7 @@ export async function transcribeAudio(
         audioSeconds: wavAudio
           ? estimateAudioSeconds(wavAudio.buffer, wavAudio.filename)
           : estimateAudioSeconds(audio.buffer, audio.filename),
+        ...(provider === 'openai' ? { model: openAiSttUsed } : {}),
         isLocal: provider === 'selfhosted'
       })
       if (firstError) {
@@ -749,16 +752,47 @@ async function transcribeWithProvider(
     throw err
   }
 
-  const baseUrl = DEFAULT_OPENAI_BASE
-  const model = DEFAULT_MODEL
-
   const prompt = buildVocabPrompt(settings)
 
   const lang = settings.transcriptionLanguage?.trim() || 'auto'
   // AI cleanup (settings.cleanupEnabled/cleanupMode) is applied uniformly to
   // whichever STT provider produced the transcript — see applyCleanup() in
   // transcribeAudio(), not per-provider here.
-  return whisperTranscribe(apiKey, audioBuffer, filename, prompt, baseUrl, model, false, lang)
+  return openAiTranscribe(apiKey, audioBuffer, filename, prompt, lang, onActivity)
+}
+
+/** OpenAI did not take the request as it was. `missing` = because of the model. */
+class OpenAiRefusal extends Error {
+  constructor(message: string, readonly missing: boolean) {
+    super(message)
+  }
+}
+
+/** What the last transcription by OpenAI was made with, for the cost. */
+let openAiSttUsed = OPENAI_STT_MODEL
+/** The key for which the new model does not exist, so that not every dictation is sent twice. Until the next start. */
+let keyWithoutNewModel: string | null = null
+
+/** With the new model; once more with the old one when OpenAI refuses, as long as the old one exists. */
+async function openAiTranscribe(apiKey: string, audio: Buffer, filename: string, prompt: string, language: string, onActivity?: () => void): Promise<string> {
+  const models = [OPENAI_STT_MODEL]
+  if (Date.now() < OPENAI_STT_OLD.until) models.push(OPENAI_STT_OLD.model)
+  if (models.length > 1 && keyWithoutNewModel === apiKey) models.reverse()
+  let first: unknown
+  for (const model of models) {
+    try {
+      onActivity?.()
+      const text = await whisperTranscribe(apiKey, audio, filename, prompt, DEFAULT_OPENAI_BASE, model, false, language)
+      openAiSttUsed = model
+      if (model === OPENAI_STT_MODEL) keyWithoutNewModel = null
+      else if (first instanceof OpenAiRefusal && first.missing) keyWithoutNewModel = apiKey
+      return text
+    } catch (err) {
+      first ??= err
+      if (!(err instanceof OpenAiRefusal)) break
+    }
+  }
+  throw first
 }
 
 function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, prompt: string, baseUrl: string, model: string, directUrl = false, language = 'auto'): Promise<string> {
@@ -801,8 +835,10 @@ function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string
   }
 
   if (language && language !== 'auto') {
+    // The new model takes a list, and not both fields at once.
+    const field = !directUrl && model === OPENAI_STT_MODEL ? 'languages[]' : 'language'
     parts.push(Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n${safeLanguage}\r\n`
+      `--${boundary}\r\nContent-Disposition: form-data; name="${field}"\r\n\r\n${safeLanguage}\r\n`
     ))
   }
 
@@ -858,7 +894,9 @@ function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string
         if (response.statusCode !== 200) {
           // Keep the raw provider body out of the user-facing Error message.
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = new Error(`${errLabel} API error ${response.statusCode}`)
+          const message = `${errLabel} API error ${response.statusCode}`
+          const missing = isModelMissing(response.statusCode, responseBody)
+          const err = !directUrl && (missing || response.statusCode === 400) ? new OpenAiRefusal(message, missing) : new Error(message)
           recordTranscriptionError(err, errProvider)
           settle(reject)(err)
           return
@@ -1182,6 +1220,9 @@ function elevenLabsTranscribeDiarized(
   })
 }
 
+const NO_SPEAKERS_MESSAGE =
+  'OpenAI has no model for this key that can tell speakers apart. Turn on ElevenLabs, Deepgram or AssemblyAI in Settings, Providers, and turn OpenAI off or move it below.'
+
 interface OpenAIDiarizedResponse {
   text?: string
   segments?: OpenAIDiarizedSegment[]
@@ -1214,7 +1255,7 @@ function openAITranscribeDiarized(
   parts.push(Buffer.from('\r\n'))
 
   parts.push(Buffer.from(
-    `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\ngpt-4o-transcribe-diarize\r\n`
+    `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${OPENAI_SPEAKERS.model}\r\n`
   ))
   parts.push(Buffer.from(
     `--${boundary}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\ndiarized_json\r\n`
@@ -1270,7 +1311,8 @@ function openAITranscribeDiarized(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = new Error(`OpenAI API error ${response.statusCode}`)
+          const gone = isModelMissing(response.statusCode, responseBody) || (response.statusCode === 400 && Date.now() >= OPENAI_SPEAKERS.until)
+          const err = new Error(gone ? NO_SPEAKERS_MESSAGE : `OpenAI API error ${response.statusCode}`)
           recordTranscriptionError(err, 'openai')
           settle(reject)(err)
           return

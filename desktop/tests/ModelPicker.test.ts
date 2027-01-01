@@ -63,13 +63,13 @@ describe('ModelPicker', () => {
   it('selecting a catalog model emits that model id', () => {
     const setAiModel = vi.fn()
     render(createElement(ModelPicker, makeProps({ aiProvider: 'openai', setAiModel })))
-    fireEvent.change(screen.getByTestId('model-select'), { target: { value: 'gpt-4o' } })
-    expect(setAiModel).toHaveBeenCalledWith('gpt-4o')
+    fireEvent.change(screen.getByTestId('model-select'), { target: { value: 'gpt-6-luna' } })
+    expect(setAiModel).toHaveBeenCalledWith('gpt-6-luna')
   })
 
   it('selecting "Custom…" switches to a free-text field and clears the model', () => {
     const setAiModel = vi.fn()
-    render(createElement(ModelPicker, makeProps({ aiProvider: 'openai', aiModel: 'gpt-4o', setAiModel })))
+    render(createElement(ModelPicker, makeProps({ aiProvider: 'openai', aiModel: 'gpt-6-luna', setAiModel })))
     fireEvent.change(screen.getByTestId('model-select'), { target: { value: '__custom__' } })
     expect(setAiModel).toHaveBeenCalledWith('')
     expect(screen.getByTestId('model-freetext')).toBeTruthy()

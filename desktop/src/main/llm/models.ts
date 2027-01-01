@@ -15,6 +15,8 @@
 // catalog) has no entry here — the UI falls back to a free-text field and
 // cost is reported as unknown/0, never guessed.
 
+import { OPENAI_TEXT_MODEL, OPENAI_TEXT_PRICE } from '../../shared/openaiModels'
+
 export type LLMCatalogProviderId = 'openai' | 'anthropic' | 'replicate'
 
 export interface LLMCatalogModel {
@@ -34,25 +36,11 @@ export interface LLMCatalogModel {
 const OPENAI_MODELS: LLMCatalogModel[] = [
   {
     provider: 'openai',
-    id: 'gpt-4o-mini',
-    label: 'GPT-4o mini (fast, cost-effective)',
-    pricePerMTokIn: 0.15,
-    pricePerMTokOut: 0.6,
+    id: OPENAI_TEXT_MODEL,
+    label: 'GPT-6 Luna (fast, cost-effective)',
+    pricePerMTokIn: OPENAI_TEXT_PRICE.in,
+    pricePerMTokOut: OPENAI_TEXT_PRICE.out,
     default: true
-  },
-  {
-    provider: 'openai',
-    id: 'gpt-4o',
-    label: 'GPT-4o',
-    pricePerMTokIn: 2.5,
-    pricePerMTokOut: 10
-  },
-  {
-    provider: 'openai',
-    id: 'gpt-4.1',
-    label: 'GPT-4.1',
-    pricePerMTokIn: 2,
-    pricePerMTokOut: 8
   }
 ]
 

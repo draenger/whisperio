@@ -551,6 +551,20 @@ describe('settingsManager', () => {
     })
   })
 
+  it.each([
+    [{ aiModel: 'gpt-4o-mini' }, 'gpt-6-luna'],
+    [{ aiModel: 'gpt-4.1-2025-04-14', aiProvider: 'openai', aiBaseUrl: 'https://api.openai.com' }, 'gpt-6-luna'],
+    [{ aiModel: '' }, ''],
+    [{ aiModel: 'gpt-4o-mine' }, 'gpt-4o-mine'],
+    [{ aiModel: 'gpt-4o-mini', aiBaseUrl: 'http://192.168.1.5:1234' }, 'gpt-4o-mini'],
+    [{ aiModel: 'gpt-4o', aiProvider: 'local' }, 'gpt-4o'],
+    [{ aiModel: 'claude-haiku-4-5', aiProvider: 'anthropic' }, 'claude-haiku-4-5']
+  ])('a model that OpenAI retires is replaced, and only at OpenAI: %j', (saved, model) => {
+    mockExistsSync.mockReturnValue(true)
+    mockReadFileSync.mockReturnValue(JSON.stringify(saved))
+    expect(loadSettings().aiModel).toBe(model)
+  })
+
   describe('context-aware tone additive settings + toneMap seeding (v1.5 Work Item B)', () => {
     it('seeds toneMap from DEFAULT_TONE_MAP on a file predating it', () => {
       mockExistsSync.mockReturnValue(true)

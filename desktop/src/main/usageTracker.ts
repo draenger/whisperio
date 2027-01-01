@@ -33,6 +33,7 @@ import {
   estimateCostUsd,
   type LLMCatalogProviderId
 } from './llm/models'
+import { OPENAI_STT_MODEL, OPENAI_STT_PRICE } from '../shared/openaiModels'
 
 export interface ProviderMonthlyUsage {
   requests: number
@@ -309,16 +310,6 @@ export interface RecordSTTOptions {
   isLocal?: boolean
 }
 
-// OpenAI STT pricing (openai.com/api/pricing, verified 2026-07-13): whisper-1
-// and gpt-4o-transcribe are both $0.006/min; gpt-4o-mini-transcribe is
-// $0.003/min. This app's transcribe.ts DEFAULT_MODEL is gpt-4o-transcribe (so
-// the default rate below is what's actually used today) — the mini rate is
-// kept in case a future model picker exposes it.
-const OPENAI_STT_PRICE_PER_MIN: Record<string, number> = {
-  'gpt-4o-mini-transcribe': 0.003
-}
-const OPENAI_STT_DEFAULT_PRICE_PER_MIN = 0.006
-
 // ElevenLabs Scribe STT: 330 credits/minute (elevenlabs.io/pricing, verified
 // 2026-07-13). ElevenLabs bills in credits, NOT USD — estimatedCostUsd stays
 // 0 for this provider always; credits are tracked in their own field.
@@ -331,8 +322,7 @@ function estimateSTTCost(opts: RecordSTTOptions): { costUsd: number; credits: nu
   const minutes = Math.max(0, opts.audioSeconds || 0) / 60
 
   if (provider === 'openai') {
-    const configuredPrice = opts.model ? OPENAI_STT_PRICE_PER_MIN[opts.model] : undefined
-    const perMinute = configuredPrice ?? OPENAI_STT_DEFAULT_PRICE_PER_MIN
+    const perMinute = OPENAI_STT_PRICE[opts.model ?? ''] ?? OPENAI_STT_PRICE[OPENAI_STT_MODEL]
     return { costUsd: minutes * perMinute, credits: 0 }
   }
 

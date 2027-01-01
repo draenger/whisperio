@@ -6,6 +6,7 @@ import { join } from 'path'
 // pattern postprocess.ts already uses for CleanupMode). prompts.ts owns
 // ToneProfileId + its human-readable descriptions (Work Item B).
 import type { ToneProfileId } from './llm/prompts'
+import { currentTextModel } from '../shared/openaiModels'
 
 export type ProviderId =
   | 'openai'
@@ -553,6 +554,7 @@ export function loadSettings(): AppSettings {
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
   const merged = { ...DEFAULT_SETTINGS, ...migrated }
+  merged.aiModel = currentTextModel(merged) ?? ''
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)

@@ -12,6 +12,8 @@
 // calls `selectProvider(cfg, candidates)`. That keeps this file trivially
 // unit-testable without mocking Electron or the settings store.
 
+import { isOpenAiItself } from '../../shared/openaiModels'
+
 export interface LLMMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
@@ -255,15 +257,24 @@ export class OpenAICompatibleProvider implements LLMProvider {
       model: this.model,
       messages: req.messages
     }
-    if (req.temperature !== undefined) body.temperature = req.temperature
+    // These think before they answer unless told not to, which takes seconds. Their page does not mention temperature.
+    const thinks = /^gpt-6/.test(this.model) && isOpenAiItself(this.baseUrl)
+    if (thinks) body.reasoning_effort = 'none'
+    else if (req.temperature !== undefined) body.temperature = req.temperature
     if (req.maxTokens !== undefined) body.max_tokens = req.maxTokens
 
-    const response = await fetchNoRedirect(`${this.baseUrl}/v1/chat/completions`, {
+    const send = (): Promise<Response> => fetchNoRedirect(`${this.baseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
       signal: req.signal
     })
+    let response = await send()
+    // Not every model of the family can be told not to think.
+    if (thinks && response.status === 400 && /reasoning_effort|(unsupported|unknown)_parameter/.test(await response.text())) {
+      delete body.reasoning_effort
+      response = await send()
+    }
 
     if (!response.ok) {
       throw new Error(`${this.id} chat completion failed: HTTP ${response.status}`)
