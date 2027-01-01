@@ -23,6 +23,8 @@ enum class ProviderFailure {
         /** A limit that refills by itself is not an empty account. */
         private val rateLimit = Regex("(per|this) (second|minute|hour|day)|requests? limit|rate limit", RegexOption.IGNORE_CASE)
         private val someLimit = Regex("quotas?(?![a-z])", RegexOption.IGNORE_CASE)
+        /** A refusal about the model, not about the recording: sending the same again cannot help. */
+        private val unknownModel = Regex("(invalid|unknown|unsupported|deprecated) model|model .{0,80}(not exist|not found|not supported|deprecated|decommissioned|retired)", RegexOption.IGNORE_CASE)
         private val retryAfter = Regex("\\(retry after (\\d+) s\\)$")
         private val badAnswer = Regex("^Unexpected response from |^\\S.* returned no (transcript|upload URL|job id)\\.$")
         private val ownServer = ProviderId.SELFHOSTED.displayName
@@ -49,7 +51,7 @@ enum class ProviderFailure {
                 code in setOf(401, 403, 429) && someLimit.containsMatchIn(message) -> LIMIT
                 code == 401 -> if (message.startsWith("$ownServer error")) OWN_SERVER_KEY_REJECTED else KEY_REJECTED
                 code == 403 -> NO_ACCESS
-                code == 404 -> NOT_FOUND
+                code == 404 || (code == 400 && unknownModel.containsMatchIn(message)) -> NOT_FOUND
                 code == 413 -> TOO_LARGE
                 code == 429 -> TOO_MANY_REQUESTS
                 code == 408 || code >= 500 -> if (message.startsWith("$ownServer error")) OWN_SERVER_FAILED else SERVER_DOWN

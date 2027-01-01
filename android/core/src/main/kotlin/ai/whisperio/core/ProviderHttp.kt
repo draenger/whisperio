@@ -17,8 +17,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -91,7 +93,7 @@ internal suspend fun OkHttpClient.executeText(
     step: String? = null,
 ): String =
     try {
-        newCall(request).await().use { response ->
+        newCall(request.sentTwiceAtMost()).await().use { response ->
             val body = withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
             if (!response.isSuccessful) {
                 throw ProviderError.http(provider, response.code, body, step, response.retryAfterSeconds(), request.sentKey(provider))
@@ -101,6 +103,25 @@ internal suspend fun OkHttpClient.executeText(
     } catch (e: IOException) {
         throw ProviderError.Network(provider, ProviderError.redactSecrets(e.message ?: e.javaClass.simpleName))
     }
+
+/**
+ * After a broken connection OkHttp sends the whole recording again to every other address of the host. Each of them may
+ * be charged for, so here it does that once.
+ */
+private fun Request.sentTwiceAtMost(): Request {
+    val original = body ?: return this
+    val counted = object : RequestBody() {
+        private var sent = 0
+        override fun contentType() = original.contentType()
+        override fun contentLength() = original.contentLength()
+        override fun isOneShot() = sent >= 2
+        override fun writeTo(sink: BufferedSink) {
+            sent++
+            original.writeTo(sink)
+        }
+    }
+    return newBuilder().method(method, counted).build()
+}
 
 /** The key this request was sent with; the generic patterns of [ProviderError.redactSecrets] miss a short password. */
 private fun Request.sentKey(provider: ProviderId): String? {
