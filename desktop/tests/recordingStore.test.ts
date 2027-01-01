@@ -36,6 +36,7 @@ import {
   getRecordings,
   getRecording,
   deleteRecording,
+  forgetDeletedTexts,
   deleteAllRecordings,
   deleteRecordingsByDate,
   getRecordingAudio,
@@ -103,6 +104,40 @@ describe('recordingStore', () => {
       await deleteRecording(b)
       expect(await saveDigest('2027-01-03', digest([b]))).toBe(false)
       expect(Object.keys(getDigests())).toEqual(['2027-01-02'])
+    })
+  })
+
+  describe('the text of a deleted recording', () => {
+    const SECRET = { transcription: 'SECRET said', cleanedText: 'SECRET tidy', error: 'SECRET', recordedProcessName: 'SECRET.exe', speakerNames: { a: 'SECRET' }, segments: [{ speaker: 'a', start: 0, end: 1, text: 'SECRET' }] }
+    const onDisk = (): string => readFileSync(join(getRecordingsDir(), 'index.json'), 'utf-8')
+
+    it('is gone from the disk, and the recording stays deleted', async () => {
+      const a = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      const b = await saveRecording(Buffer.from('b'), { duration: 1, provider: 'openai' })
+      await updateRecording(a.id, SECRET)
+      await updateRecording(b.id, { transcription: 'stays' })
+      expect(onDisk()).toContain('SECRET')
+      expect(await deleteRecording(a.id)).toBe(true)
+      expect(onDisk()).not.toContain('SECRET')
+      expect(getRecordings().map((r) => r.transcription)).toEqual(['stays'])
+      expect(await deleteRecording(a.id)).toBe(false)
+    })
+
+    it('left by an earlier version is removed once, and nothing else changes', async () => {
+      const a = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      const b = await saveRecording(Buffer.from('b'), { duration: 1, provider: 'openai' })
+      await updateRecording(b.id, { transcription: 'stays' })
+      const index = loadIndex()
+      const old = index.recordings.find((r) => r.id === a.id)!
+      Object.assign(old, SECRET, { deletedAt: 5, updatedAt: 6, size: 0 })
+      saveIndex(index)
+      const kept = getRecordings()
+      expect(onDisk()).toContain('SECRET')
+      expect(await forgetDeletedTexts()).toBe(1)
+      expect(onDisk()).not.toContain('SECRET')
+      expect(loadIndex().recordings.find((r) => r.id === a.id)).toMatchObject({ deletedAt: 5, updatedAt: 6 })
+      expect(getRecordings()).toEqual(kept)
+      expect(await forgetDeletedTexts()).toBe(0)
     })
   })
 

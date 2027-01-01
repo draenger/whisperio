@@ -41,6 +41,7 @@ import { getRecentErrors, notifyError, notifyInfo, setErrorClickHandler } from '
 import { openRecordingsWindow } from './recordingsWindow'
 import {
   deleteDigest,
+  forgetDeletedTexts,
   getDigests,
   getRecordings,
   getRecording,
@@ -215,6 +216,7 @@ async function recoverLastRun(): Promise<void> {
   try {
     const stuck = await failInterruptedRecordings(INTERRUPTED_MESSAGE)
     await forgetWindowTitles()
+    await forgetDeletedTexts()
     const recovered = await recoverLeftoverDrafts()
     if (recovered > 0) announceRecovered()
     else if (stuck > 0) sendToAllWindows('recordings:changed')

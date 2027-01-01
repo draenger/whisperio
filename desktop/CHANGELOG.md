@@ -8,6 +8,9 @@
   address, AI cleanup waits until you choose its key** in Settings, Providers; one click brings the old way back.
 - The key of your own server is sent only to the server it was entered for. Before, changing the address, also by a
   typing mistake, sent the old key to the new address.
+- Deleting one recording now deletes its text as well. Before, the recording disappeared from the app and its audio was
+  deleted, but the text stayed in the history file on this computer. **Texts left there by earlier versions are removed at
+  the first start of this version.** "Delete All" and "Delete this day" always removed them.
 - Conversations are sent only to a provider that is turned on in Providers. Before, a stored key was enough: a
   conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that provider off. If none
   of the providers you turned on can tell speakers apart, nothing is sent and the app says so.

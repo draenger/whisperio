@@ -797,6 +797,29 @@ export function getRecording(id: string): RecordingEntry | null {
   return index.recordings.find((r) => r.id === id && !r.deletedAt) || null
 }
 
+/** What stays of a deleted recording: that it was there and is gone. Nothing of what was said, by whom, or where. */
+function tombstone(r: RecordingEntry, deletedAt: number, updatedAt: number): RecordingEntry {
+  const { id, filename, filepath, timestamp, duration, status, provider } = r
+  return { id, filename, filepath, timestamp, duration, status, provider, size: 0, deletedAt, updatedAt }
+}
+
+/** Until now the text of a deleted recording stayed in the index file. Returns how many were cleaned. */
+export function forgetDeletedTexts(): Promise<number> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    let cleaned = 0
+    index.recordings = index.recordings.map((r) => {
+      if (!r.deletedAt) return r
+      const stub = tombstone(r, r.deletedAt, r.updatedAt ?? r.deletedAt)
+      if (Object.keys(r).every((key) => key in stub)) return r
+      cleaned++
+      return stub
+    })
+    if (cleaned > 0) saveIndex(index)
+    return cleaned
+  })
+}
+
 export function deleteRecording(id: string): Promise<boolean> {
   return enqueue(() => {
     const index = loadIndexForWrite()
@@ -819,7 +842,7 @@ export function deleteRecording(id: string): Promise<boolean> {
     }
 
     const now = Date.now()
-    index.recordings[idx] = { ...entry, deletedAt: now, updatedAt: now, size: 0 }
+    index.recordings[idx] = tombstone(entry, now, now)
     saveIndex(index)
     return true
   })
