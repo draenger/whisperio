@@ -349,7 +349,7 @@ export interface RecordingsAPI {
   removeCategory: (id: string) => Promise<void>
   /** The AI summaries of days, by YYYY-MM-DD. */
   digests: () => Promise<Record<string, DayDigest>>
-  /** Summarizes a day with the AI provider for cleanup. Asks first ('confirm') until `agreed` names the recipient. */
+  /** Summarizes a day, or a week ("week-" and its Monday), with the AI provider for cleanup. Asks first ('confirm') until `agreed` names the recipient. */
   summarizeDay: (day: string, agreed?: string) => Promise<DaySummaryResult>
   deleteDigest: (day: string) => Promise<void>
   /** Lets the AI give a category to the recordings of a day that have none. Asks first, like summarizeDay. */

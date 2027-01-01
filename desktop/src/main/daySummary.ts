@@ -2,6 +2,7 @@ import { aiServerKeyFor, hostOf, ownAiServer, undecidedAiServer } from '../share
 import { allCategories, categoryNamed, type CustomCategory } from '../shared/categories'
 import { isOnDeviceBaseUrl } from '../shared/onDevice'
 import { serverOrigin } from '../shared/serverOrigin'
+import { daysIn, isWeek } from '../shared/week'
 import { buildCleanupCandidates } from './cleanup'
 import { selectProvider } from './llm/provider'
 import { dayOf, hasText, timeOf } from './noteFiles'
@@ -10,7 +11,7 @@ import { fillCategories, getRecordings, saveDigest, type DayDigest, type Recordi
 import { getEffectiveSettings } from './secure/keyAccessor'
 import { saveSettings, type AppSettings } from './settingsManager'
 
-/** What the AI provider for cleanup does with the text of a day. Only when the user asks for it, never by itself. */
+/** What the AI provider for cleanup does with the text of a day or a week (shared/week.ts). Only when the user asks for it, never by itself. */
 
 type NotDone =
   /** The user has not agreed yet that the text goes to this recipient. Nothing was sent. */
@@ -46,19 +47,21 @@ const asked = new Map<string, string>()
 export const __forgetQuestionsForTests = (): void => asked.clear()
 const error = (message: string): NotDone => ({ status: 'error', message })
 
-interface Job { settings: AppSettings; notes: RecordingEntry[]; to: { name: string; onDevice: boolean } }
+interface Job { settings: AppSettings; notes: RecordingEntry[]; to: { name: string; onDevice: boolean }; period: 'day' | 'week' }
 
 /** Everything that has to be true before the text of a day may leave. `agreed` counts only for the recipient it names. */
 function prepare(kind: 'summary' | 'sort', day: unknown, agreed: unknown, wanted: (r: RecordingEntry) => boolean, nothing: string): Job | NotDone {
-  if (typeof day !== 'string') return error('No day was chosen.')
+  const days = daysIn(day)
+  if (!days) return error('No day was chosen.')
+  const period = isWeek(day as string) ? 'week' : 'day'
   const settings = getEffectiveSettings()
   if (!settings.cleanupEnabled) return error('Turn on AI cleanup in Settings, Providers to use this.')
   const undecided = undecidedAiServer(settings)
   if (undecided) return error(`Choose in Settings, Providers, which key ${hostOf(undecided)} gets. Until then nothing is sent there.`)
 
-  const notes = getRecordings().filter((r) => hasText(r) && dayOf(new Date(r.timestamp)) === day && wanted(r)).reverse()
+  const notes = getRecordings().filter((r) => hasText(r) && days.includes(dayOf(new Date(r.timestamp))) && wanted(r)).reverse()
   if (notes.length === 0) return error(nothing)
-  if (notes.reduce((sum, r) => sum + r.transcription!.length, 0) > MAX_CHARS) return error('There is too much text from this day to send at once.')
+  if (notes.reduce((sum, r) => sum + r.transcription!.length, 0) > MAX_CHARS) return error(`There is too much text from this ${period} to send at once.`)
 
   const to = aiRecipient(settings)
   // The whole address, not the name on the button: https and http on one host are two recipients.
@@ -71,12 +74,12 @@ function prepare(kind: 'summary' | 'sort', day: unknown, agreed: unknown, wanted
     asked.delete(question)
     saveSettings({ summaryRecipient: recipient })
   }
-  return { settings, notes, to }
+  return { settings, notes, to, period }
 }
 
 /** One thing at a time per day, whichever window asks. */
 async function once<T>(day: string, work: () => Promise<T | NotDone>): Promise<T | NotDone> {
-  if (running.has(day)) return error('The AI is working on this day already.')
+  if (running.has(day)) return error('The AI is working on this already.')
   running.add(day)
   try {
     return await work()
@@ -88,9 +91,9 @@ async function once<T>(day: string, work: () => Promise<T | NotDone>): Promise<T
   }
 }
 
-const noAnswer = ({ settings, to, notes }: Job, what: string): NotDone => {
+const noAnswer = ({ settings, to, notes, period }: Job, what: string): NotDone => {
   const long = notes.reduce((sum, r) => sum + r.transcription!.length, 0) > LONG_CHARS
-  return error(`${to.onDevice ? 'The local model' : to.name} did not ${what}. ${hint(settings)}${long ? ' This day has a lot of text, which may be more than the model takes.' : ''}`)
+  return error(`${to.onDevice ? 'The local model' : to.name} did not ${what}. ${hint(settings)}${long ? ` This ${period} has a lot of text, which may be more than the model takes.` : ''}`)
 }
 
 /** By name: with none set the first one with a key would be taken, and that is not who the user agreed to. */
@@ -99,18 +102,19 @@ const chosenProvider = (settings: AppSettings): ReturnType<typeof selectProvider
 
 /** `agreed` is the recipient the user has just agreed to. It is remembered. */
 export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DaySummaryResult> {
-  const job = prepare('summary', day, agreed, () => true, 'There is no text from this day.')
+  const job = prepare('summary', day, agreed, () => true, 'There is no text from this time.')
   if ('status' in job) return job
-  const { settings, notes, to } = job
+  const { settings, notes, to, period } = job
   return once<DaySummaryResult>(day as string, async () => {
-    const text = notes.map((r) => `[${timeOf(new Date(r.timestamp))}] ${r.transcription!.trim()}`).join('\n\n')
+    const when = (d: Date): string => (period === 'week' ? `${dayOf(d)} ${timeOf(d)}` : timeOf(d))
+    const text = notes.map((r) => `[${when(new Date(r.timestamp))}] ${r.transcription!.trim()}`).join('\n\n')
     const provider = await chosenProvider(settings)
-    const result = await summarizeNotes(text, day as string, provider, AbortSignal.timeout(TIMEOUT_MS))
+    const result = await summarizeNotes(text, (day as string).replace('week-', ''), period, provider, AbortSignal.timeout(TIMEOUT_MS))
     if (!provider || !result.ok) return noAnswer(job, 'give a summary')
     // The chosen one was away and the model on this computer answered.
     const by = provider.id === (settings.aiProvider || 'openai') ? to.name : 'this computer'
     const digest: DayDigest = { text: result.text, at: Date.now(), by, from: notes.map((r) => r.id) }
-    if (!(await saveDigest(day as string, digest))) return error('A recording of this day was deleted meanwhile. Please try again.')
+    if (!(await saveDigest(day as string, digest))) return error(`A recording of this ${period} was deleted meanwhile. Please try again.`)
     return { status: 'done', digest }
   })
 }
@@ -119,6 +123,7 @@ export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DayS
 export async function sortDay(day: unknown, agreed?: unknown): Promise<DaySortResult> {
   const job = prepare('sort', day, agreed, (r) => !r.category, 'Every recording of this day has a category.')
   if ('status' in job) return job
+  if (job.period !== 'day') return error('No day was chosen.')
   const { settings, notes } = job
   return once<DaySortResult>(day as string, async () => {
     const categories = allCategories(settings.customCategories)

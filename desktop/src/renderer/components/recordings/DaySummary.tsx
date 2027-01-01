@@ -13,12 +13,13 @@ export type SummaryState =
   /** The sorting is done. */
   | { kind: 'note'; message: string }
 
-/** The summary under the header of a day: the question before the first one, and the text. */
-export function DaySummary({ theme, button, digest, newer, state, onRun, onClose, onRemove }: {
+/** The summary under the header of a day or a week: the question before the first one, and the text. */
+export function DaySummary({ theme, button, period = 'day', digest, newer, state, onRun, onClose, onRemove }: {
   theme: Theme
   button: CSSProperties
+  period?: 'day' | 'week'
   digest: DayDigest | undefined
-  /** Recordings of that day with a text that the summary does not know. */
+  /** Recordings of that time with a text that the summary does not know. */
   newer: number
   state: SummaryState | undefined
   onRun: (job: DayJob, agreed?: string) => void
@@ -43,7 +44,7 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
     <div
       ref={box}
       tabIndex={-1}
-      data-testid="day-summary"
+      data-testid={`${period}-summary`}
       style={{
         outline: 'none', display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px', borderRadius: '14px',
         background: theme.bgSecondary, border: `1px solid ${theme.border}`, borderLeft: `3px solid ${theme.accent}`
@@ -58,7 +59,7 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
           style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
         >
           <span id={question} style={{ fontSize: 13, lineHeight: 1.5, color: theme.text }}>
-            The text of {state.count} recording{state.count !== 1 ? 's' : ''} from this day will be sent to <b>{state.recipient}</b>, the AI
+            The text of {state.count} recording{state.count !== 1 ? 's' : ''} from this {period} will be sent to <b>{state.recipient}</b>, the AI
             provider from your settings. The audio is not sent. Next time it goes there without asking.
           </span>
           <div style={row}>

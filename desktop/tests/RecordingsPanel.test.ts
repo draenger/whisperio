@@ -268,6 +268,26 @@ describe('RecordingsPanel — summary of a day', () => {
   })
 })
 
+describe('RecordingsPanel — a week', () => {
+  it('shows its numbers without asking anybody, and asks before the text leaves', async () => {
+    const summarizeDay = vi.fn().mockResolvedValue({ status: 'confirm', recipient: 'OpenAI', count: 1 })
+    mockApi({ recordings: { summarizeDay, list: vi.fn().mockResolvedValue([{ ...RECORDING, timestamp: Date.now() }]), digests: vi.fn().mockResolvedValue({}) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Week'))
+    const box = screen.getByTestId('week-recap')
+    expect(box.textContent).toContain('This week')
+    expect(box.textContent).toMatch(/\d+ words in 1 recording/)
+    expect((within(box).getByText('Next week') as HTMLButtonElement).disabled).toBe(true)
+    expect(summarizeDay).not.toHaveBeenCalled()
+    fireEvent.click(within(box).getByText('Summarize week'))
+    expect((await within(box).findByRole('alertdialog')).textContent).toContain('The text of 1 recording from this week will be sent to OpenAI')
+    expect(summarizeDay.mock.calls[0][0]).toMatch(/^week-\d{4}-\d\d-\d\d$/)
+    fireEvent.click(within(box).getByText('Week before'))
+    expect(box.textContent).toContain('No text was dictated in this week.')
+    expect(within(box).queryByText('Summarize week')).toBeNull()
+  })
+})
+
 describe('RecordingsPanel — text without audio', () => {
   it('deletes the audio only after a second click', async () => {
     const deleteAudio = vi.fn().mockResolvedValue(true)

@@ -16,6 +16,8 @@ import { CategoryFilter } from './Categories'
 import { allCategories, type CustomCategory } from '../../../shared/categories'
 import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
+import { WeekRecap } from './WeekRecap'
+import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
 const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
@@ -192,6 +194,8 @@ export function RecordingsView(): ReactElement {
       setSummary(day, { kind: 'error', message: 'The summary was not made. Please try again.' })
     }
   }, [setSummary])
+  /** The Monday of the week that is shown above the list; null = none. */
+  const [week, setWeek] = useState<Date | null>(null)
   const handleSort = useCallback(async (day: string, agreed?: string) => {
     setSummary(day, { kind: 'busy', job: 'sort' })
     try {
@@ -608,6 +612,16 @@ export function RecordingsView(): ReactElement {
             />
             {isCapturing ? `Stop · ${formatClock(captureElapsed)}` : 'New Conversation'}
           </button>
+          {recordings.length > 0 && (
+            <button
+              onClick={() => setWeek((w) => (w ? null : mondayOf(new Date())))}
+              aria-expanded={week !== null}
+              style={{ ...s.toolbarButton, ...(week ? { borderColor: theme.accent, color: theme.text } : {}) }}
+              title="Numbers and a summary of a week"
+            >
+              Week
+            </button>
+          )}
           <button
             onClick={loadRecordings}
             style={s.toolbarButton}
@@ -705,6 +719,24 @@ export function RecordingsView(): ReactElement {
             query={searchQuery}
             onQueryChange={setSearchQuery}
           />
+          {!searchActive && week && (
+            <WeekRecap
+              theme={theme}
+              button={s.toolbarButton}
+              recordings={recordings}
+              monday={week}
+              onMove={(weeks) => setWeek(mondayOf(week, weeks))}
+              aiOn={cleanupDefaults.cleanupEnabled}
+              digest={digests[weekKey(week)]}
+              state={summaries[weekKey(week)]}
+              onRun={(agreed) => handleSummarize(weekKey(week), agreed)}
+              onClose={() => {
+                setSummary(weekKey(week))
+                requestAnimationFrame(() => document.getElementById(`summarize-${weekKey(week)}`)?.focus())
+              }}
+              onRemove={() => handleRemoveSummary(weekKey(week))}
+            />
+          )}
           {!searchActive && <CategoryFilter theme={theme} categories={categories} counts={categoryCounts} value={shownCategory} onChange={setCategory} />}
           {historyUnreadable && (
             <div

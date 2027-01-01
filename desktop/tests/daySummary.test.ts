@@ -139,6 +139,30 @@ describe('summarizeDay', () => {
   })
 })
 
+describe('the summary of a week', () => {
+  const WEEK = 'week-2026-12-28' // ends on 2027-01-03
+  it('takes the whole week in order, says which day each note is from, and is kept apart from the day', async () => {
+    h.notes.unshift(note('later', at(4, 9), 'next week'))
+    expect(await summarizeDay(WEEK)).toEqual({ status: 'confirm', recipient: 'OpenAI', count: 3 })
+    expect(h.sent).toEqual([])
+    expect(await summarizeDay(WEEK, 'OpenAI')).toMatchObject({ status: 'done', digest: { from: ['a', 'b', 'c'] } })
+    expect(h.sent[0].body).toMatch(/\[2027-01-02 09:05\] first note.*\[2027-01-02 14:05\] second note.*\[2027-01-03 09:05\] another day/)
+    expect(h.sent[0].body).not.toContain('next week')
+    expect(h.saved).toMatchObject([{ day: WEEK }])
+  })
+  it('a yes about a day is not the answer about the week', async () => {
+    await summarizeDay(DAY)
+    expect(await summarizeDay(WEEK, 'OpenAI')).toMatchObject({ status: 'confirm' })
+    expect(h.sent).toEqual([])
+  })
+  it('only starts on a Monday, and a week is never sorted', async () => {
+    h.settings.summaryRecipient = 'OpenAI'
+    expect(await summarizeDay('week-2027-01-02')).toMatchObject({ status: 'error' })
+    expect(await sortDay(WEEK)).toMatchObject({ status: 'error' })
+    expect(h.sent).toEqual([])
+  })
+})
+
 describe('sortDay', () => {
   it('asks like the summary does, and sends nothing before', async () => {
     expect(await sortDay(DAY)).toEqual({ status: 'confirm', recipient: 'OpenAI', count: 2 })
