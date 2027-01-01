@@ -85,6 +85,13 @@ test('a conversation of more than ten hours, its pause, and the end after silenc
     await send('dictation:overlay-info', { bySilence: true })
     await send('dictation:state-changed', 'transcribing')
     await fits('Silence. Transcribing...')
+    await send('dictation:state-changed', 'idle')
+    await send('dictation:undo-offer', 'rest')
+    await expect(bar.getByText('The last words are not pasted')).toBeVisible()
+    expect(await bar.getByTestId('overlay-undo').evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= Math.ceil(r.width) })).toBe(true)
+    await send('dictation:undo-offer', false)
+    await send('dictation:state-changed', 'transcribing')
+    await send('dictation:overlay-info', { sourceName: NAME, stopHotkey: 'F9', recordingType: 'input', bySilence: true })
     await send('dictation:overlay-info', { enterLeftOut: true })
     await fits('You pressed nothing, so Enter is left out')
   } finally {

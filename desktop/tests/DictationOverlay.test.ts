@@ -96,6 +96,15 @@ describe('the recording bar', () => {
     expect(screen.queryByText('Undo')).toBeNull()
   })
 
+  it('offers only the last words when the rest is pasted already', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onUndoOffer', 'rest')
+    expect(screen.getByText('The last words are not pasted')).toBeTruthy()
+    fireEvent.click(screen.getByText('Paste them'))
+    expect(requestUndo).toHaveBeenCalledTimes(1)
+  })
+
   it('offers what can be done with a recording that gave no text and is not saved', () => {
     load.mockResolvedValue({})
     render(createElement(DictationOverlay))

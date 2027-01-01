@@ -320,6 +320,165 @@ describe('hotkeyManager', () => {
     })
   })
 
+  describe('"Paste while I speak"', () => {
+    const START = { hwnd: 7, pid: 70 }
+    const ELSEWHERE = { hwnd: 9, pid: 90 }
+    const on = (name: string): ((e: unknown, ...a: unknown[]) => unknown) =>
+      (mockIpcOn.mock.calls.findLast((c) => c[0] === name) ?? mockIpcHandle.mock.calls.findLast((c) => c[0] === name))![1] as never
+    const activated = (): unknown[] => mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:activate').at(-1)!
+    const session = (): number => activated()[1] as number
+    const piece = (text: string): Promise<string> => mod.acceptPiece(session(), async ({ onAsk }) => { onAsk('groq'); return text })
+    const pastes = (): unknown[] => mockAutoPaste.mock.calls.map((c) => c[0])
+    const finish = (text: string, reason?: string, id = session()): Promise<unknown> => on('dictation:result')(OWN_FRAME, text, id, reason) as Promise<unknown>
+    let press: () => Promise<void>
+    const begin = async (): Promise<void> => {
+      mod.registerHotkey()
+      press = mockRegister.mock.calls.findLast((c) => typeof c[1] === 'function')![1] as () => Promise<void>
+      await press()
+      on('dictation:mic-live')(OWN_FRAME, true)
+    }
+    const settled = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(10) }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      mockSettings.dictateAndSendHotkey = mockSettings.outputRecordingHotkey = mockSettings.commandHotkey = ''
+      Object.assign(mockSettings, { livePaste: true })
+      mockCaptureTargetWindow.mockReset().mockReturnValue(START)
+      mockAutoPaste.mockReset().mockResolvedValue(true)
+      mockSendEnter.mockReset().mockReturnValue(true)
+    })
+    afterEach(() => { mockCaptureTargetWindow.mockReset() })
+
+    it('pastes each piece only into the window where it began, and the last one at the end', async () => {
+      await begin()
+      expect(activated()[2]).toBe(true)
+      expect(await piece('One.')).toBe('One.')
+      await settled()
+      expect(mockAutoPaste).toHaveBeenLastCalledWith('One. ', expect.objectContaining({ target: START, onlyInTarget: true, stayInFront: true }))
+      vi.advanceTimersByTime(4000)
+      await press()
+      await finish('Two.')
+      expect(pastes()).toEqual(['One. ', 'Two.'])
+      expect(mockAutoPaste.mock.calls[1][1]).toMatchObject({ target: START, onlyInTarget: true })
+      expect(mockBroadcastToOverlays).toHaveBeenCalledWith('dictation:pasted', 2)
+    })
+
+    it('waits while the person is in another window, and nothing is missing at the end', async () => {
+      await begin()
+      mockCaptureTargetWindow.mockReturnValue(ELSEWHERE)
+      await piece('One.')
+      await piece('Two.')
+      await settled()
+      expect(pastes()).toEqual([])
+      vi.advanceTimersByTime(4000)
+      await press()
+      await finish('', 'said')
+      expect(pastes()).toEqual(['One. Two.'])
+    })
+
+    it('pastes what waited as soon as there is more and the person is back', async () => {
+      await begin()
+      mockCaptureTargetWindow.mockReturnValue(ELSEWHERE)
+      await piece('One.')
+      await settled()
+      mockCaptureTargetWindow.mockReturnValue(START)
+      await piece('Two.')
+      await settled()
+      expect(pastes()).toEqual(['One. Two. '])
+    })
+
+    it('a window that takes no text is not asked again until the end', async () => {
+      await begin()
+      mockAutoPaste.mockResolvedValue(false)
+      await piece('One.')
+      await settled()
+      await piece('Two.')
+      await settled()
+      expect(pastes()).toEqual(['One. '])
+      vi.advanceTimersByTime(4000)
+      await press()
+      await finish('Three.')
+      expect(pastes()).toEqual(['One. ', 'One. Two. Three.'])
+    })
+
+    it('Enter comes only at the end, and not when a part has no text', async () => {
+      Object.assign(mockSettings, { dictateAlwaysSends: true })
+      await begin()
+      await piece('One.')
+      await settled()
+      expect(mockSendEnter).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(4000)
+      await press()
+      const done = finish('', 'said')
+      await vi.advanceTimersByTimeAsync(200)
+      await done
+      expect(pastes()).toEqual(['One. '])
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(2000)
+      await press()
+      await piece('Again.')
+      await settled()
+      vi.advanceTimersByTime(4000)
+      await press()
+      const failed = finish('')
+      await vi.advanceTimersByTimeAsync(200)
+      await failed
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
+    })
+
+    it('a piece that comes after the end is not taken: its audio is still with the recording', async () => {
+      await begin()
+      let give = (_text: string): void => {}
+      const late = mod.acceptPiece(session(), () => new Promise((r) => { give = r }))
+      const refused = expect(late).rejects.toThrow('over')
+      vi.advanceTimersByTime(4000)
+      await press()
+      await refused
+      give('too late')
+      await settled()
+      expect(pastes()).toEqual([])
+      await expect(piece('later')).rejects.toThrow('over')
+    })
+
+    it('after Escape what is pasted stays, and "Paste them" brings the last words', async () => {
+      await begin()
+      await piece('One.')
+      await settled()
+      vi.advanceTimersByTime(5000)
+      on('dictation:cancel')(OWN_FRAME)
+      expect(mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:undo-offer').at(-1)![1]).toBe('rest')
+      on('dictation:undo-cancel')(OWN_FRAME)
+      const id = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:undo').at(-1)![1] as number
+      expect(mod.saidLive(id)).toEqual({ text: 'One.', places: ['groq'] })
+      await finish('Two.', undefined, id)
+      expect(pastes()).toEqual(['One. ', 'Two.'])
+    })
+
+    it('tells what was said when no last request was needed', async () => {
+      const told = vi.fn()
+      mod.setAllSaidListener(told)
+      await begin()
+      await piece('One.')
+      await settled()
+      vi.advanceTimersByTime(4000)
+      await press()
+      await finish('', 'said')
+      expect(told).toHaveBeenCalledWith('One.', ['groq'], expect.closeTo(4, 0))
+    })
+
+    it.each([
+      ['it is off', () => { Object.assign(mockSettings, { livePaste: false }) }],
+      ['a key is held while speaking', () => { mockSettings.hotkeyMode = 'hold'; mockWatchKeyRelease.mockReturnValue(() => {}) }],
+      ['the system does not name windows', () => { mockCaptureTargetWindow.mockReturnValue(null) }]
+    ])('everything is as before when %s', async (_, arrange) => {
+      arrange()
+      await begin()
+      expect(activated()).toHaveLength(2)
+      await expect(piece('One.')).rejects.toThrow('over')
+    })
+  })
+
   describe('a dictation without a copy in the history that gives no text', () => {
     const clip = (): { audio: { buffer: Buffer; filename: string }; wav: null; context: null; at: number; seconds: number; wentTo: string[] } =>
       ({ audio: { buffer: Buffer.from('speech'), filename: 'audio.webm' }, wav: null, context: null, at: 1, seconds: 0, wentTo: ['openai'] })

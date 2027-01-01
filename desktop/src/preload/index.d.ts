@@ -17,7 +17,8 @@ export interface OverlayInfo {
 }
 
 export interface DictationAPI {
-  onActivate: (callback: (sessionId?: number) => void) => () => void
+  /** `live` = give one piece after the other while the recording goes on (sendPiece). */
+  onActivate: (callback: (sessionId?: number, live?: boolean) => void) => () => void
   onActivateOutput: (callback: (sessionId?: number) => void) => () => void
   onActivateConversation: (callback: (sessionId?: number) => void) => () => void
   onDeactivate: (callback: (sessionId: number) => void) => () => void
@@ -67,11 +68,14 @@ export interface DictationAPI {
   onUndo: (callback: (sessionId: number) => void) => () => void
   onForget: (callback: () => void) => () => void
   /** Whether the dictation that was just cancelled can be brought back. */
-  onUndoOffer: (callback: (offered: boolean) => void) => () => void
+  /** 'rest' = a part is pasted already. */
+  onUndoOffer: (callback: (offered: boolean | 'rest') => void) => () => void
+  /** One piece of a dictation that goes on. Gives its text, or fails when main did not take it. */
+  sendPiece?: (sessionId: number, audio: ArrayBuffer, wav: ArrayBuffer | null) => Promise<string>
   requestUndo: () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
-  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
+  sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing' | 'said') => Promise<void>
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, recordingId?: string | null, sessionId?: number) => Promise<string>
   reportError?: (title: string, body: string) => Promise<void>
 }
@@ -204,6 +208,8 @@ export interface AppSettings {
   lockTargetWindow: boolean
   /** Windows: press Enter after every dictation that was pasted into the window it started in. */
   dictateAlwaysSends: boolean
+  /** Windows: paste the text while the person still speaks, in the window the dictation started in. */
+  livePaste: boolean
   clipboardRestoreDelayMs: number
   outputRecordingHotkey: string
   fallbackEnabled: boolean

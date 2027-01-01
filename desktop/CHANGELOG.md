@@ -20,6 +20,9 @@
 - After a change from Whisperio's own server to another one, that server no longer gets the old model name ("ggml-…").
 - Settings no longer gets your stored API keys. It sees that there is a key and how it ends, for example "ends in a1b2". You
   can check, change and remove it as before. A key you have just typed stays in the field until the window is closed.
+- "Paste while I speak" (Settings, General, on Windows). After each pause of about a second the text so far is pasted in the
+  window where you started. It is off until you turn it on. While you are in another window the text waits for the end. Esc
+  keeps what is pasted and offers the last words for 6 seconds. When a provider fails, the rest comes at the end.
 - The theme can follow your system (Settings, General). New users start with that; if you update, yours stays.
 - The text in Settings and Recordings can be bigger: 110, 125 or 140 percent, in Settings, General, or with Ctrl and + or -.
 - Whisperio asks before it starts with your computer. Until you answer, it does not. If you update, nothing changes.

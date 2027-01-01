@@ -81,13 +81,13 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void } = {}
+  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void; /** A failure is no news yet: the same audio is sent once more at the end. */ quiet?: boolean } = {}
 ): Promise<string> {
   let settings: AppSettings
   try {
     settings = getEffectiveSettings()
   } catch (err) {
-    notifyTranscriptionFailure([recordTranscriptionError(err as Error, 'settings')], options.kept)
+    if (!options.quiet) notifyTranscriptionFailure([recordTranscriptionError(err as Error, 'settings')], options.kept)
     throw err
   }
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
@@ -96,7 +96,7 @@ export async function transcribeAudio(
   if (chain.length === 0) {
     const err = new Error('The on-device model is switched off, and no other provider is turned on. Open Settings to choose one.')
     recordTranscriptionError(err, 'parakeet')
-    notifyTranscriptionFailure([describeTranscriptionError(err, 'parakeet')], options.kept)
+    if (!options.quiet) notifyTranscriptionFailure([describeTranscriptionError(err, 'parakeet')], options.kept)
     throw err
   }
 
@@ -177,7 +177,7 @@ export async function transcribeAudio(
 
   if (text === null) {
     const finalError = firstError || new Error('No providers configured. Open Settings to set up a provider.')
-    notifyTranscriptionFailure(failures.length ? failures : [describeTranscriptionError(finalError, configuredChain[0] ?? 'unknown')], options.kept)
+    if (!options.quiet) notifyTranscriptionFailure(failures.length ? failures : [describeTranscriptionError(finalError, configuredChain[0] ?? 'unknown')], options.kept)
     throw finalError
   }
 

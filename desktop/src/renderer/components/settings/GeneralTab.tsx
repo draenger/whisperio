@@ -57,6 +57,8 @@ export function GeneralTab({
   setLockTargetWindow,
   dictateAlwaysSends,
   setDictateAlwaysSends,
+  livePaste,
+  setLivePaste,
   setRestoreClipboard,
   clipboardRestoreDelayMs,
   setClipboardRestoreDelayMs,
@@ -80,6 +82,8 @@ export function GeneralTab({
   setLockTargetWindow: (v: boolean) => void
   dictateAlwaysSends: boolean
   setDictateAlwaysSends: (v: boolean) => void
+  livePaste: boolean
+  setLivePaste: (v: boolean) => void
   setRestoreClipboard: (v: boolean) => void
   clipboardRestoreDelayMs: number
   setClipboardRestoreDelayMs: (v: number) => void
@@ -164,6 +168,19 @@ export function GeneralTab({
               onChange={setDictateAlwaysSends}
               theme={theme}
             />
+            <ToggleRow
+              label="Paste while I speak"
+              description="After each pause of about a second, what you have said so far is pasted in the window where you started. While you are in another window the text waits. Not with Hold to talk."
+              checked={livePaste}
+              onChange={setLivePaste}
+              theme={theme}
+            />
+            {livePaste && (
+              <div style={{ fontSize: '12px', color: theme.textMuted, padding: '0 0 10px' }}>
+                Your provider gets many short recordings instead of one. Some charge a minimum for each, and the text can have more mistakes around the
+                pauses. Esc stops, and what is pasted stays. With automatic cleanup each part is cleaned up on its own.
+              </div>
+            )}
           </>
         )}
         <ToggleRow

@@ -254,6 +254,7 @@ export function SettingsForm(): ReactElement {
   const [restoreClipboard, setRestoreClipboard] = useState(false)
   const [lockTargetWindow, setLockTargetWindow] = useState(true)
   const [dictateAlwaysSends, setDictateAlwaysSends] = useState(false)
+  const [livePaste, setLivePaste] = useState(false)
   const [clipboardRestoreDelayMs, setClipboardRestoreDelayMs] = useState(700)
   const [inputDevices, setInputDevices] = useState<MediaDeviceOption[]>([])
 
@@ -318,6 +319,7 @@ export function SettingsForm(): ReactElement {
       setRestoreClipboard(settings.restoreClipboard ?? false)
       setLockTargetWindow(settings.lockTargetWindow ?? false)
       setDictateAlwaysSends(settings.dictateAlwaysSends ?? false)
+      setLivePaste(settings.livePaste ?? false)
       setClipboardRestoreDelayMs(settings.clipboardRestoreDelayMs ?? 700)
       setOutputRecordingHotkey(settings.outputRecordingHotkey ?? '')
       setCleanupEnabled(settings.cleanupEnabled ?? false)
@@ -429,6 +431,7 @@ export function SettingsForm(): ReactElement {
       restoreClipboard,
       lockTargetWindow,
       dictateAlwaysSends,
+      livePaste,
       clipboardRestoreDelayMs,
       outputRecordingHotkey,
       fallbackEnabled: providerChain.length > 1,
@@ -477,7 +480,7 @@ export function SettingsForm(): ReactElement {
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, sttApiKeyServer, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, startupAsked, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
-    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, stopAfterSilence, summaryWish, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
+    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, stopAfterSilence, summaryWish, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, livePaste, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets, askWindows
@@ -817,6 +820,8 @@ export function SettingsForm(): ReactElement {
                       setLockTargetWindow={setLockTargetWindow}
                       dictateAlwaysSends={dictateAlwaysSends}
                       setDictateAlwaysSends={setDictateAlwaysSends}
+                      livePaste={livePaste}
+                      setLivePaste={setLivePaste}
                       setRestoreClipboard={setRestoreClipboard}
                       clipboardRestoreDelayMs={clipboardRestoreDelayMs}
                       setClipboardRestoreDelayMs={setClipboardRestoreDelayMs}

@@ -208,6 +208,8 @@ export async function autoPaste(
     target?: PasteTarget | null
     /** Only there, whatever the settings say. Where the system does not name windows, the text goes to the clipboard. */
     onlyInTarget?: boolean
+    /** Nothing is brought to the front: when the person is in another window by now, nothing is pasted, and nothing said. */
+    stayInFront?: boolean
     /** Whether the text is in the history. Asked only when it was not pasted, for the message. */
     inHistory?: () => boolean
     /** True once the user has given this text up. */
@@ -256,6 +258,10 @@ export async function autoPaste(
   }
 
   const native = nativeWindows()
+  if (opts.stayInFront && (!native || native.getForeground() !== opts.target?.hwnd)) {
+    if (handle) coordinator.cancel(handle)
+    return false
+  }
   if (!native && opts.onlyInTarget) {
     if (handle) coordinator.cancel(handle)
     new Notification({ title: 'Your text is ready', body: 'It is on the clipboard. Paste it where you want it.' }).show()
