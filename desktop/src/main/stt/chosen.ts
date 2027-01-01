@@ -1,4 +1,6 @@
 import type { AppSettings, ProviderId } from '../settingsManager'
+import { hostOf } from '../../shared/aiServer'
+import { runsOnDevice } from '../../shared/onDevice'
 import { parakeetAllowed } from './parakeet'
 import { isParakeetModelReady } from './parakeetModel'
 
@@ -59,12 +61,16 @@ export function noConversationProviderMessage(settings: AppSettings): string {
  * The engines that could transcribe a recording now, for a menu the user picks one from. Turned-on ones first, in
  * the user's order. One that is turned off may be listed: picking it by name is a choice, a stored key alone is not.
  */
-export function enginesToPickFrom(settings: AppSettings, conversation: boolean): { id: ProviderId; label: string; on: boolean }[] {
+export function enginesToPickFrom(settings: AppSettings, conversation: boolean): { id: ProviderId; label: string; on: boolean; goesTo: string | null }[] {
   const on = chosenProviders(settings)
   const all = [...on, ...(Object.keys(PROVIDER_LABELS) as ProviderId[]).filter((p) => !on.includes(p))]
   return all
     .filter((p) => (!conversation || CAN_TELL_SPEAKERS.includes(p)) && isProviderConfigured(settings, p))
-    .map((id) => ({ id, label: PROVIDER_LABELS[id], on: on.includes(id) }))
+    .map((id) => ({
+      id, label: PROVIDER_LABELS[id], on: on.includes(id),
+      // Null = the audio stays on this computer. An own server is named by its address.
+      goesTo: runsOnDevice(id, settings) ? null : id === 'selfhosted' ? hostOf(settings.openaiBaseUrl) : PROVIDER_LABELS[id]
+    }))
 }
 
 /** What a window sent as the picked engine. Throws for anything that is not one. */

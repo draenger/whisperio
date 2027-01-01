@@ -109,7 +109,7 @@ describe('RecordingsPanel — save to a file', () => {
 describe('RecordingsPanel — re-transcribe with another engine', () => {
   it('offers the engines by name and sends the picked one', async () => {
     const reprocess = vi.fn().mockResolvedValue(null)
-    const engines = vi.fn().mockResolvedValue([{ id: 'openai', label: 'OpenAI', on: true }, { id: 'groq', label: 'Groq', on: false }])
+    const engines = vi.fn().mockResolvedValue([{ id: 'parakeet', label: 'On-device', on: true, goesTo: null }, { id: 'groq', label: 'Groq', on: false, goesTo: 'Groq' }])
     mockApi({ recordings: { reprocess, engines } })
     render(createElement(RecordingsView))
     await openDetail()
@@ -117,7 +117,8 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     fireEvent.click(arrow)
     const [first, second] = await screen.findAllByRole('menuitem')
     expect(engines).toHaveBeenCalledWith('rec-1')
-    expect(second.textContent).toBe('Groqturned off')
+    expect(first.textContent).toBe('On-deviceThe audio stays on this computer')
+    expect(second.textContent).toBe('GroqThe audio goes to Groqturned off')
     await waitFor(() => expect(document.activeElement).toBe(first))
     fireEvent.keyDown(first, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(second)

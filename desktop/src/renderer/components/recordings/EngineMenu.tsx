@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 
-/** An engine that can transcribe this recording now. `on` = turned on in Providers. */
-export interface EngineChoice { id: string; label: string; on: boolean }
+/** An engine that can transcribe this recording now. `on` = turned on in Providers, `goesTo` null = stays on this computer. */
+export interface EngineChoice { id: string; label: string; on: boolean; goesTo: string | null }
 
 /** The arrow next to "Re-transcribe": the same again, with an engine the user picks by name. */
 export function EngineMenu({ theme, style, disabled, load, onPick }: {
@@ -60,7 +60,7 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
           aria-label="Re-transcribe with"
           tabIndex={-1}
           style={{
-            position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 20, minWidth: 220, maxHeight: 260, overflowY: 'auto',
+            position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 20, minWidth: 260, maxHeight: 260, overflowY: 'auto',
             background: theme.bgSecondary, border: `1px solid ${theme.border}`, borderRadius: 10, boxShadow: 'var(--wsp-e2)',
             padding: 6, display: 'flex', flexDirection: 'column', gap: 2, outline: 'none'
           }}
@@ -78,8 +78,13 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
                 border: 'none', borderRadius: 6, padding: '7px 10px', fontSize: 13, color: theme.text, cursor: 'pointer', fontFamily: 'inherit'
               }}
             >
-              <span>{e.label}</span>
-              {!e.on && <span style={{ color: theme.textMuted }}>turned off</span>}
+              <span>
+                <span style={{ display: 'block' }}>{e.label}</span>
+                <span style={{ display: 'block', fontSize: 11.5, color: theme.textMuted }}>
+                  {e.goesTo ? `The audio goes to ${e.goesTo}` : 'The audio stays on this computer'}
+                </span>
+              </span>
+              {!e.on && <span style={{ color: theme.textMuted, whiteSpace: 'nowrap' }}>turned off</span>}
             </button>
           ))}
         </div>
