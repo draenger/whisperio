@@ -213,9 +213,10 @@ export function UpdatesTab({ state, s, theme, automatic }: {
           {automatic
             ? 'Whisperio looks for updates after the start and every 4 hours.'
             : 'Whisperio looks for updates only when you ask it to, because “Check for updates” is off in General.'}{' '}
-          A new version downloads in the background while you keep working. When it is ready, you get a
-          notification and a “Restart now” button here and in the tray menu. It is installed the next time
-          Whisperio restarts.
+          {/linux/i.test(navigator.platform)
+            ? 'A new version is shown here with a link to the Releases page. You download and install it yourself.'
+            : `A new version downloads in the background while you keep working. When it is ready, you get a
+          notification and a “Restart now” button here and in the tray menu. It is installed when you click it${/mac/i.test(navigator.platform) ? ' or when you quit Whisperio' : ''}.`}
         </span>
       </div>
     </>

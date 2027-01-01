@@ -32,6 +32,16 @@ describe('audioStaysHere', () => {
     expect(audioStaysHere({})).toBe(false)
   })
 
+  it.each([
+    [{ cleanupAuto: true, cleanupMode: 'full', aiProvider: 'openai' }, false],
+    [{ cleanupAuto: true, cleanupMode: 'light', aiProvider: 'anthropic' }, false],
+    [{ cleanupAuto: true, cleanupMode: 'full', aiProvider: 'local', aiBaseUrl: 'http://127.0.0.1:11434' }, true],
+    [{ cleanupAuto: true, cleanupMode: 'off', aiProvider: 'openai' }, true],
+    [{ cleanupAuto: false, cleanupMode: 'full', aiProvider: 'openai' }, true]
+  ])('the text goes on to automatic cleanup: %j', (cleanup, stays) => {
+    expect(audioStaysHere({ ...local, ...cleanup })).toBe(stays)
+  })
+
   it('not while the settings are unknown, and not when only cloud providers without a key are on', () => {
     expect(audioStaysHere({ ...local, settingsUnknown: 'damaged' })).toBe(false)
     expect(audioStaysHere({ providerChain: ['openai'], openaiApiKey: '' })).toBe(false)

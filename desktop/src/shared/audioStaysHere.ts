@@ -1,3 +1,5 @@
+import { aiRecipient } from './aiServer'
+
 /** What decides who can get the audio. Everything is optional: the settings may come from an older version. */
 interface WhoGetsAudio {
   providerChain?: readonly string[]
@@ -13,6 +15,10 @@ interface WhoGetsAudio {
   replicateApiKey?: string
   unreadableKeys?: readonly string[]
   settingsUnknown?: unknown
+  cleanupAuto?: boolean
+  cleanupMode?: string
+  aiProvider?: string
+  aiBaseUrl?: string
 }
 
 function isThisComputer(address: string | undefined): boolean {
@@ -25,10 +31,11 @@ function isThisComputer(address: string | undefined): boolean {
 
 /**
  * True only when every provider that could get the audio, also after another one failed, runs on this computer.
- * A cloud provider without a key gets nothing. When in doubt: false.
+ * The same for its text, which automatic cleanup sends on. A cloud provider without a key gets nothing. When in doubt: false.
  */
 export function audioStaysHere(settings: WhoGetsAudio): boolean {
   if (settings.settingsUnknown) return false
+  if (settings.cleanupAuto && settings.cleanupMode !== 'off' && !aiRecipient(settings).onDevice) return false
   let chain = settings.providerChain ?? []
   if (chain.length === 0) {
     const first = settings.sttProvider || 'openai'

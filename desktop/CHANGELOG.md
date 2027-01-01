@@ -187,6 +187,7 @@
 - Linux: in terminals the text is pasted with the keys they know: Ctrl+Shift+V, or Shift+Insert in xterm and urxvt. Ctrl+V
   does not paste there.
 - "End" in a long history draws only the last recordings, not everything before them.
+- The Updates tab says what really happens on your system: on Linux you download a new version yourself.
 - An open list of recordings shows a new dictation by itself.
 - Escape still cancels after the settings were changed during a dictation.
 - Starting the program a second time (its icon, or "Whisperio --toggle") no longer disturbs a recording in progress.
@@ -216,7 +217,8 @@
   the title bar mascot rests after a while instead of keeping the processor busy.
 - Removed the "Output Device" setting: nothing used it.
 - "Pasted" is shown after the text was pasted, and no longer stays over the next recording.
-- "on-device" is shown only when every provider that could get the audio runs on this computer, also after one of them failed.
+- "on-device" is shown only when every provider that could get the audio runs on this computer, also after one of them failed,
+  and the text is not sent on for automatic cleanup.
 - Text is readable in both themes with every accent color, and missing borders and backgrounds are back.
 - The Sync tab no longer says that keys can be restored on another computer. They cannot.
 - A voice command that finishes after you cancelled it is no longer pasted.

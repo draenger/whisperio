@@ -437,6 +437,7 @@ app.whenReady().then(() => {
     if (hotkeys.some((key) => saved[key] !== before[key])) {
       reRegisterHotkeys()
     }
+    rebuildMenu() // it shows "Hold to talk"
     return saved
   }))
   // Tells the renderer whether OS secure storage is usable, so it can show
