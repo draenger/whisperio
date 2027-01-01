@@ -80,7 +80,11 @@ struct OpenAIProvider: DiarizingProvider {
         var body = MultipartBody()
         req.setValue(body.contentType, forHTTPHeaderField: "Content-Type")
         body.field("model", model)
-        if diarize { body.field("response_format", "diarized_json") }
+        if diarize {
+            body.field("response_format", "diarized_json")
+            // Without it OpenAI refuses everything longer than 30 seconds.
+            body.field("chunking_strategy", "auto")
+        }
         if language != "auto" && !language.isEmpty {
             // The new model takes a list, and refuses both fields together.
             body.field(model == OpenAIModels.speech && OpenAIModels.isOpenAI(baseURL) ? "languages[]" : "language", language)

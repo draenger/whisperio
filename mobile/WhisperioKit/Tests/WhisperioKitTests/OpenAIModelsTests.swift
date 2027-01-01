@@ -12,7 +12,7 @@ import Testing
         return try JSONDecoder().decode(WhisperioSettings.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    @Test(arguments: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4o-mini-2024-07-18", ""])
+    @Test(arguments: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4o-mini-2024-07-18", "gpt-5-nano", "o3-mini", ""])
     func aSavedTextModelThatEndsIsReplaced(_ old: String) throws {
         #expect(try saved(["chatModel": old]).chatModel.isEmpty)   // the default
         #expect(try saved(["chatModel": old, "openAIBaseURL": "https://api.openai.com/v1"]).chatModel.isEmpty)
@@ -20,7 +20,7 @@ import Testing
         #expect(try saved(["chatModel": old, "openAIBaseURL": Self.server]).chatModel == old)
     }
 
-    @Test(arguments: ["gpt-6-astra", "gpt-4o-audio", "my-gpt-4o"])
+    @Test(arguments: ["gpt-6-astra", "gpt-5.4-nano", "gpt-4o-audio", "my-gpt-4o"])
     func otherModelsStay(_ model: String) throws {
         #expect(try saved(["chatModel": model, "whisperModel": model]).chatModel == model)
         #expect(OpenAIModels.currentSpeech(model, at: "") == model)

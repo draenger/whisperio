@@ -53,10 +53,19 @@ struct OpenAIChatClient: ChatLLM {
             throw Self.err("OpenAI error: \(ProviderError.userMessage(status: status, body: data))")
         }
         struct R: Decodable {
-            struct Choice: Decodable { struct Message: Decodable { let content: String }; let message: Message }
+            struct Choice: Decodable {
+                struct Message: Decodable { let content: String?; let refusal: String? }
+                let message: Message
+                let finish_reason: String?
+            }
             let choices: [Choice]
         }
-        guard let content = try JSONDecoder().decode(R.self, from: data).choices.first?.message.content else {
+        let choice = try JSONDecoder().decode(R.self, from: data).choices.first
+        // Half of a text, or a refusal, must not replace what was said.
+        if choice?.message.refusal?.isEmpty == false || ["length", "content_filter"].contains(choice?.finish_reason) {
+            throw Self.err("The AI stopped before the end or refused, so nothing was changed.")
+        }
+        guard let content = choice?.message.content else {
             throw Self.err("OpenAI returned no completion.")
         }
         return content

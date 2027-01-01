@@ -64,6 +64,9 @@ extension AudioRecipientTests {
     // MARK: - Conversations with OpenAI
 
     @Test func aConversationSaysWhoCanTellSpeakersApart() async {
+        ScriptedAnswers.start([(200, #"{"text":"hi","segments":[]}"#)])
+        _ = try? await openAI().transcribeDiarized(clip)
+        #expect(Self.field("chunking_strategy", in: ScriptedAnswers.bodies[0]) == "auto")   // refused without it over 30 s
         for (status, body, now) in [(404, "{}", Self.before), (400, Self.missing, Self.before), (400, "{}", OpenAIModels.oldSpeechEnds)] {
             ScriptedAnswers.start([(status, body)])
             let error = await #expect(throws: NSError.self) { try await openAI(now: now).transcribeDiarized(clip) }
@@ -88,6 +91,14 @@ extension AudioRecipientTests {
         #expect(try json(0)["model"] as? String == "gpt-6-luna")
         #expect(try json(0)["reasoning_effort"] as? String == "none")
         #expect(try json(0)["temperature"] == nil)
+    }
+
+    @Test(arguments: [#"{"message":{"content":"The first ha"},"finish_reason":"length"}"#, #"{"message":{"content":"x"},"finish_reason":"content_filter"}"#,
+                      #"{"message":{"content":null,"refusal":"No."},"finish_reason":"stop"}"#])
+    func halfAnAnswerIsAnError(_ choice: String) async {
+        ScriptedAnswers.start([(200, #"{"choices":["# + choice + "]}")])
+        let chat = OpenAIChatClient(apiKey: "k", baseURL: "")
+        await #expect(throws: (any Error).self) { try await chat.complete(messages: message, model: "", temperature: 0) }
     }
 
     @Test func aRefusedFieldIsLeftOutOnce() async throws {

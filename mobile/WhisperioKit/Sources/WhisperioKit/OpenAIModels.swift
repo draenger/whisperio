@@ -26,7 +26,7 @@ public enum OpenAIModels {
     }
 
     /// Gone already, or on 2027-01-14, and their dated names.
-    private static let retiredText = #"^(gpt-4o(-mini)?|gpt-4\.1(-mini|-nano)?|gpt-5(-mini)?|o4-mini)(-\d{4}-\d\d-\d\d)?$"#
+    private static let retiredText = #"^(gpt-4o(-mini)?|gpt-4\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-4-turbo|gpt-3\.5-turbo|o3-mini|o4-mini)(-\d{4}-\d\d-\d\d)?$"#
     private static let retiredSpeech = #"^(whisper-1|gpt-4o(-mini)?-transcribe(-diarize)?)(-\d{4}-\d\d-\d\d)?$"#
 
     /// OpenAI itself, not another server the user entered.
