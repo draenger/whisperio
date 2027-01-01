@@ -15,12 +15,20 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 
 ## What was checked, and on which commit
 
-- Last change to the program and its tests: `670445b3ba345c84bcd8a4bfd0439d68a0810bc3`. Later commits may change only `.md` files.
-- On Linux: typecheck, 2027 tests with coverage above the limits, build and 6 click tests passed. The tests include
+- Last change to the program and its tests: `b51301540cfbbf76a179da90d9108fa2707bd842`. Later commits may change only `.md` files.
+- On Linux: typecheck, 2043 tests with coverage above the limits, build and 6 click tests passed. The tests include
   stand-ins for OpenAI, Anthropic, Mistral and AssemblyAI that accept only documented fields, and the dates around
   2027-01-14 and 2027-02-26. A profile with encrypted history went from 1.6.0 and 1.6.2 to this version and back with
-  its settings and history whole.
-- Not checked: Windows, the signed installer, and any request to a real provider.
+  its settings and history whole (tried on `670445b3`; the history code did not change after it).
+- API keys, on Linux with a real keyring. The started program of 1.6.2, and of this version before the fix, lost the
+  stored keys when Settings opened while the key file was locked and another setting was changed later. Now they stay. Keys
+  went whole from 1.6.0 and 1.6.2 to this version and back. 8 times the program was killed while saving: no key was lost.
+- 1000 random runs of the key code on real files (locked, cut off, damaged, full disk, encryption off and back, killed
+  while writing, GitHub sync both ways, with a stand-in for GitHub): a key went away only when its field was cleared, or
+  when the file itself was damaged from outside. No key in logs, `settings.json` or, readable, in the synced copy.
+- Known limits: a key removed while system encryption is off can come back when it is on again. After the key file was
+  damaged, saving a new key replaces the file, so the other keys have to be typed again.
+- Not checked: Windows (also how another program locks the key file there), the signed installer, and any request to a real provider.
 - After going back to 1.6.2 the new model names stay in the settings, and AI cleanup with them may leave the text as it
   was. Choose a model again there.
 - Needs a real key, so a person has to try it: dictation in Polish and **Clean up** with OpenAI, Command Mode with OpenAI,
@@ -33,7 +41,7 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 
 1. Review the diff from `v1.6.2` and accept it. Put the release day in `CHANGELOG.md` in place of "unreleased". Then
    `git push origin SHA:fix/release-1.6.3`. Check that only texts changed after the tested commit; this must list only
-   `.md` files: `git diff --name-only 670445b3ba345c84bcd8a4bfd0439d68a0810bc3 SHA`.
+   `.md` files: `git diff --name-only b51301540cfbbf76a179da90d9108fa2707bd842 SHA`.
 2. Linux build: `gh workflow run build.yml --ref BRANCH`. A manual run tests and builds, and never creates a release.
    The Windows runner is switched off on purpose, so the run as a whole does not finish. Wait until `test` and the Linux
    job are green, then `gh run download RUN_ID -n Whisperio-linux-1.6.3 -D dist-linux`.
