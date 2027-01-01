@@ -5,8 +5,10 @@
 //   ... update-not-started   the same step over a public version that was never started
 //   ... update-from-app      the way the program does it itself: the installer with its window, started while the
 //                            old version is still open (electron-updater's quitAndInstall(false, true))
-//   ... update-all-accounts  the same, where Whisperio is installed for all accounts of the computer. The machine is an
-//                            administrator already, so the question of Windows for permission does not come here
+//   ... update-all-accounts  an installation for all accounts of the computer, from an installer that is given in OLD_SETUP:
+//                            to this version by hand, back, and again from the program; where nothing is asked also
+//                            silently. The machine is an administrator already, so Windows never asks for permission here,
+//                            and what the installer does after that question on other computers is not tried
 //   ... update-cancelled     the person changes their mind at the installer's question
 // Over an installed version the installers up to 1.7 always ask whether to update, and until then they have forgotten the
 // folder of the old version; only the page "for whom" looks it up again. A silent update (/S) with them waits for an
@@ -170,6 +172,10 @@ async function pages(name, file, texts) {
     }
     look(`${file}-${texts.indexOf(text) + 1}`)
     await dialog(text, OK, 10).seen
+    if (text !== QUESTION) continue
+    let times = 1
+    for (await sleep(1000); await dialog(QUESTION, OK, 4).seen; await sleep(1000)) times++
+    check(`${name}: it asks once whether to update`, times === 1, String(times))
   }
 }
 const FOR_WHOM = 'make this software available'
@@ -485,10 +491,70 @@ async function trialUpdateFromApp() {
   }
 }
 
+/** One installation as Windows sees it: one entry in its list of apps and one shortcut for each place. */
+function oneInstallation(name) {
+  const found = execFileSync('powershell', ['-NoProfile', '-Command', `
+    foreach ($key in 'HKCU:\\Software', 'HKLM:\\Software', 'HKLM:\\Software\\WOW6432Node') {
+      Get-ChildItem "$key\\Microsoft\\Windows\\CurrentVersion\\Uninstall" -ErrorAction SilentlyContinue | Get-ItemProperty |
+        Where-Object { $_.DisplayName -like 'Whisperio*' } | ForEach-Object { "app: $($key.Substring(0, 4)) $($_.DisplayName)" }
+    }
+    foreach ($place in 'Programs', 'CommonPrograms', 'DesktopDirectory', 'CommonDesktopDirectory') {
+      Get-ChildItem ([Environment]::GetFolderPath($place)) -Recurse -Filter '*hisperio*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { "shortcut: $place $($_.Name)" }
+    }`], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean)
+  say(`- NOTE ${name}: ${found.join('; ')}`)
+  const apps = found.filter((line) => line.startsWith('app:'))
+  check(`${name}: one entry in the list of apps, for all accounts`, apps.length === 1 && apps[0].includes('HKLM') && apps[0].includes(name), apps.join('; '))
+  const menu = found.filter((line) => line.startsWith('shortcut:') && line.includes('Programs'))
+  check(`${name}: one shortcut in the Start menu`, menu.length === 1, menu.join('; '))
+  check(`${name}: it is in Program Files, and nowhere else`, installed()?.startsWith(process.env.ProgramFiles) === true, String(installed()))
+}
+
 async function trialUpdateAllAccounts() {
+  const path = process.env.OLD_SETUP
+  const old = /Whisperio-Setup-(.+)\.exe$/.exec(path ?? '')?.[1]
+  if (!old || !existsSync(path)) throw new Error('OLD_SETUP does not name an installer')
   accounts = '/allusers'
-  await trialUpdateFromApp()
-  check('it is still installed for all accounts', installed()?.startsWith(process.env.ProgramFiles) === true, String(installed()))
+  const server = await speechServer()
+  const byHand = async (setup, name, picture) => {
+    const home = installed()
+    const installer = spawn(setup, [], { stdio: 'ignore' })
+    const left = new Promise((done) => installer.on('exit', (code) => done({ code })))
+    await pages(name, `by-hand-${picture}`, [QUESTION, FOR_WHOM, FOLDER, LAST])
+    await finished(name, home, left)
+    await endStarted()
+    oneInstallation(name)
+    await inspect(`${name}, ${picture}`, name, server, `${picture}.png`)
+  }
+  try {
+    await prepare(old, path, server)
+    await quit(`${old}, entering the keys`)
+    oneInstallation(old)
+    await inspect(`${old} before`, old, server, '1-before.png')
+    await byHand(built, version, '2-updated')
+    await byHand(path, old, '3-back')
+
+    await start(old)
+    const home = installed()
+    const installer = await installerFromApp(['--updated', '--force-run'])
+    await pages(version, 'from-app', [...(quiet ? [] : [QUESTION]), FOR_WHOM, LAST])
+    await finished(version, home, installer.left)
+    await endStarted()
+    oneInstallation(version)
+    await inspect(`${version}, from the program`, version, server, '4-from-app.png')
+    if (!quiet) return
+
+    await byHand(path, old, '5-back-again')
+    const question = dialog(QUESTION, LOOK, 60)
+    const { code } = await run(built, ['/S', '--updated'], 120_000, () => evidence('silent'))
+    question.stop()
+    check(`${version}: the silent update for all accounts asks nothing`, code === 0 && (await question.seen) === '', `exit code ${code}`)
+    check(`${version} is installed silently in the same folder`, installedVersion() === version && installed() === home, `${installedVersion()} in ${installed()}`)
+    if (running()) await endStarted()
+    oneInstallation(version)
+    await inspect(`${version}, silently`, version, server, '6-silently.png')
+  } finally {
+    server.close()
+  }
 }
 
 async function trialUpdateCancelled() {

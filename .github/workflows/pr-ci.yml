@@ -78,7 +78,7 @@ jobs:
   installer:
     name: unsigned installer, ${{ matrix.trial }}
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -104,8 +104,23 @@ jobs:
       - run: npm run build
       - name: Package, without a signature and without publishing
         run: npx --no-install electron-builder --win --config ../.devops/electron-builder.yml --publish never
+      # 1.6.1 has no public installer, but some computers have it. It is built here from its tag.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: matrix.trial == 'update-all-accounts'
+        with:
+          ref: v1.6.1
+          path: old
+          persist-credentials: false
+      - name: Package 1.6.1
+        if: matrix.trial == 'update-all-accounts'
+        working-directory: old/desktop
+        run: |
+          npm ci
+          npm run build
+          npx --no-install electron-builder --win --config ../.devops/electron-builder.yml --publish never
+          echo "OLD_SETUP=$(cygpath -w "$PWD/dist/Whisperio-Setup-1.6.1.exe")" >> "$GITHUB_ENV"
       - name: Trial
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: node ../scripts/ci/windows-installer.mjs ${{ matrix.trial }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
