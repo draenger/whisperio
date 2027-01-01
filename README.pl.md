@@ -30,12 +30,13 @@
 
 ## Co robi
 
-- **Dyktuje do dowolnego programu.** Jeden skrót zaczyna i kończy nagrywanie, a tekst wkleja się tam, gdzie masz kursor (na Windows, jeśli chcesz, do okna, w którym zaczęto mówić). Drugi skrót może też nacisnąć Enter.
-- **Pozwala wybrać, kto przetwarza Twój głos.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate albo własny serwer zgodny z OpenAI. Ustawiasz kolejność: gdy jeden zawiedzie, aplikacja próbuje następnego.
-- **Działa bez internetu** z modelem lokalnym. Na Windows aplikacja sama pobiera i uruchamia whisper.cpp, a na macOS i Linux wskazujesz serwer, który masz włączony.
-- **Poprawia tekst, gdy o to poprosisz.** Model AI może wygładzić transkrypcję albo przerobić zaznaczony tekst na polecenie głosowe. Gdy się nie uda, zostaje surowa transkrypcja.
-- **Trzyma historię na Twoim komputerze**, z wyszukiwaniem, odsłuchem i opcją szyfrowania.
-- **Nie ma konta ani telemetrii.** Nagranie trafia tylko do wybranego dostawcy.
+- Jeden skrót zaczyna i kończy nagrywanie, a tekst wkleja się tam, gdzie masz kursor. Na Windows może zamiast tego trafić do okna, w którym zaczęto mówić. Drugi skrót może też nacisnąć Enter.
+- Wybierasz, kto przetwarza Twój głos: OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate albo własny serwer zgodny z OpenAI. Ustawiasz kolejność: gdy jeden zawiedzie, aplikacja próbuje następnego.
+- Z modelem lokalnym działa bez internetu. Na Windows aplikacja sama pobiera i uruchamia whisper.cpp, a na macOS i Linux wskazujesz serwer, który masz włączony.
+- Model AI może wygładzić transkrypcję albo przerobić skopiowany tekst, gdy powiesz jak. Gdy wygładzanie się nie uda, zostaje surowa transkrypcja.
+- Historia zostaje na Twoim komputerze. Możesz ją przeszukiwać, odsłuchiwać nagrania, dzielić je na kategorie, zapisać dzień do pliku i włączyć szyfrowanie. Aplikacja może też kasować stare nagrania po wybranym przez Ciebie czasie.
+- Notatnik ma stronę na każdy dzień, obok tego, co podyktujesz. Na Twoją prośbę dostawca AI napisze podsumowanie dnia albo tygodnia.
+- Nie ma konta ani telemetrii. Nagranie trafia tylko do wybranego dostawcy. Aplikacja sprawdza też aktualizacje na GitHubie (`github.com` oraz `release-assets.githubusercontent.com`, gdzie GitHub trzyma pliki); można to wyłączyć.
 
 W repozytorium są też dwie aplikacje mobilne: [`mobile/`](mobile/) (iPhone, iPad, Apple Watch i natywna aplikacja na Maca, w Swift) oraz [`android/`](android/) (Kotlin, z własną klawiaturą do dyktowania). Nie ma ich jeszcze w sklepach, ale można je zbudować z kodu.
 
@@ -49,7 +50,7 @@ Pobierz plik z [Releases](https://github.com/draenger/whisperio/releases/latest)
 | macOS | `.dmg` (`arm64` dla Apple Silicon) | Wklejanie wymaga zgody na Dostępność |
 | Linux, 64-bit | `.AppImage` lub `.deb` | Wklejanie wymaga `xdotool`; bez niego tekst zostaje w schowku |
 
-Wydanie nie zawsze obejmuje wszystkie trzy systemy tego samego dnia. Sprawdź listę plików na jego stronie.
+Nie każde wydanie ma pliki dla wszystkich trzech systemów. Jeśli w najnowszym brakuje Twojego, zajrzyj do [wcześniejszych wydań](https://github.com/draenger/whisperio/releases).
 
 ## Uruchomienie z kodu
 

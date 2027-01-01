@@ -30,12 +30,13 @@
 
 ## What it does
 
-- **Dictates into any app.** One global hotkey starts and stops recording; the text is pasted where your cursor is (on Windows also into the window you started in, if you like). A second hotkey can also press Enter.
-- **Lets you choose who hears you.** OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate, or any OpenAI-compatible server of your own. Put them in order: if one fails, the next one is tried.
-- **Works offline** with a local model. On Windows the app downloads and runs whisper.cpp for you; on macOS and Linux you point it at a server you started.
-- **Tidies text when you ask.** An AI model can clean up a transcript, or rewrite selected text by voice. If that fails, you still get the raw transcript.
-- **Keeps history on your computer**, with search, replay and an option to encrypt it.
-- **Has no account and no telemetry.** Audio goes only to the provider you picked. The app also looks for updates on GitHub (`github.com`, and `release-assets.githubusercontent.com`, where GitHub keeps the files); you can switch that off.
+- One global hotkey starts and stops recording, and the text is pasted where your cursor is. On Windows it can go to the window you started in instead. A second hotkey can also press Enter.
+- You choose who hears you: OpenAI, ElevenLabs, Groq, Deepgram, AssemblyAI, Mistral, Replicate, or any OpenAI-compatible server of your own. Put them in order: if one fails, the next one is tried.
+- With a local model it works offline. On Windows the app downloads and runs whisper.cpp for you; on macOS and Linux you point it at a server you started.
+- An AI model can clean up a transcript, or rewrite the text you copied when you say how. If the cleanup fails, you still get the raw transcript.
+- The history stays on your computer. You can search it, play recordings back, sort them into categories, save a day to a file, and turn on encryption. The app can also delete old recordings after a time you choose.
+- A notepad has a page for every day, next to what you dictated. When you ask for it, an AI provider writes a summary of a day or a week.
+- There is no account and no telemetry. Audio goes only to the provider you picked. The app also looks for updates on GitHub (`github.com`, and `release-assets.githubusercontent.com`, where GitHub keeps the files); you can switch that off.
 
 The repository also holds two mobile apps: [`mobile/`](mobile/) (iPhone, iPad, Apple Watch and a native Mac app, in Swift) and [`android/`](android/) (Kotlin, with its own dictation keyboard). They are not in the stores yet; you can build them from source.
 
@@ -49,7 +50,7 @@ Download from [Releases](https://github.com/draenger/whisperio/releases/latest),
 | macOS | `.dmg` (`arm64` for Apple Silicon) | Pasting needs the Accessibility permission |
 | Linux, 64-bit | `.AppImage` or `.deb` | Pasting needs `xdotool`; without it the text stays in the clipboard |
 
-A release does not always cover all three systems on the same day. Check the files listed on its page.
+Not every release has files for all three systems. If yours is missing from the latest one, look at the [earlier releases](https://github.com/draenger/whisperio/releases).
 
 ## Run from source
 
