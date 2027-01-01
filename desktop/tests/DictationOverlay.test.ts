@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+
+vi.mock('../src/renderer/hooks/useDictation', () => ({
+  useDictation: () => ({
+    startRecording: vi.fn(), startOutputRecording: vi.fn(), stopAndTranscribe: vi.fn().mockResolvedValue(undefined),
+    cancelRecording: vi.fn(), isRecording: true, lastWordCount: null
+  })
+}))
+import { DictationOverlay } from '../src/renderer/components/dictation/DictationOverlay'
+
+const listeners: Record<string, (value?: unknown) => void> = {}
+const load = vi.fn()
+
+beforeEach(() => {
+  load.mockReset()
+  const on = (name: string) => (cb: (value?: unknown) => void) => { listeners[name] = cb; return () => {} }
+  // @ts-expect-error only what this component uses
+  window.api = {
+    settings: { load },
+    dictation: Object.fromEntries(['onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel'].map((n) => [n, on(n)]))
+  }
+})
+afterEach(cleanup)
+const tell = (name: string, value?: unknown): void => act(() => listeners[name](value))
+
+describe('the recording bar', () => {
+  const info = { sourceName: 'System Default', stopHotkey: 'F9', recordingType: 'input' }
+
+  it('says "on-device" only while every provider that may get the audio is on this computer', async () => {
+    const settings = { providerChain: ['selfhosted', 'groq'], openaiBaseUrl: 'http://127.0.0.1:8178', groqApiKey: '' }
+    load.mockResolvedValue(settings)
+    render(createElement(DictationOverlay))
+    tell('onStateChanged', 'recording')
+    tell('onActivate', 1)
+    await waitFor(() => expect(screen.getByText('on-device')).toBeTruthy())
+
+    load.mockResolvedValue({ ...settings, groqApiKey: 'gsk-1' })
+    tell('onActivate', 2)
+    await waitFor(() => expect(screen.queryByText('on-device')).toBeNull())
+  })
+
+  it('does not keep "on-device" of the last recording when the settings cannot be read', async () => {
+    load.mockResolvedValue({ providerChain: ['selfhosted'], openaiBaseUrl: 'http://localhost:8178' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(createElement(DictationOverlay))
+    tell('onStateChanged', 'recording')
+    tell('onActivate', 1)
+    await waitFor(() => expect(screen.getByText('on-device')).toBeTruthy())
+    load.mockRejectedValue(new Error('locked'))
+    tell('onActivate', 2)
+    await waitFor(() => expect(screen.queryByText('on-device')).toBeNull())
+  })
+
+  it('shows the notice while it is transcribing, and goes back to the usual text', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onStateChanged', 'transcribing')
+    tell('onOverlayInfo', info)
+    expect(screen.getByText('Transcribing...')).toBeTruthy()
+    tell('onOverlayInfo', { notice: 'Still transcribing. Press again to cancel.' })
+    expect(screen.getByText('Still transcribing. Press again to cancel.')).toBeTruthy()
+    tell('onOverlayInfo', { notice: null })
+    expect(screen.getByText('Transcribing...')).toBeTruthy()
+  })
+})

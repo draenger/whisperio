@@ -131,6 +131,102 @@ describe('hotkeyManager', () => {
     vi.useRealTimers()
   })
 
+  /** What the bar was told to show in place of "Transcribing...". */
+  const notices = (): unknown[] =>
+    mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:overlay-info' && typeof c[1]?.notice === 'string').map((c) => c[1].notice)
+
+  /** A person who means it: one press, the question on the bar, and another press. */
+  async function pressTwice(press: () => Promise<void>): Promise<void> {
+    if (!vi.isFakeTimers()) vi.useFakeTimers()
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(1000)
+      await press()
+    }
+    vi.advanceTimersByTime(250)
+  }
+
+  describe('the hotkey while the text is still being made', () => {
+    let press: () => Promise<void>
+    let sessionId: number
+    const result = (text: string): Promise<void> =>
+      (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[] as [string, (e: unknown, t: string, id: number) => Promise<void>])[1]({}, text, sessionId)
+
+    beforeEach(async () => {
+      vi.useFakeTimers()
+      mod.registerHotkey()
+      press = mockRegister.mock.calls[0][1] as () => Promise<void>
+      await press()
+      vi.advanceTimersByTime(5000)
+      await press()
+      sessionId = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
+    })
+
+    it('one press asks and loses nothing: the text is pasted', async () => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      expect(notices()).toEqual(['Still transcribing. Press again to cancel.'])
+      vi.advanceTimersByTime(3000)
+      expect(mockBroadcastToOverlays).toHaveBeenCalledWith('dictation:overlay-info', { notice: null })
+      await result('Hello')
+      expect(mockAutoPaste).toHaveBeenCalledWith('Hello')
+    })
+
+    it('a second press soon after cancels, and a late text is not pasted', async () => {
+      await pressTwice(press)
+      expect(mod.getState()).toBe('idle')
+      await result('too late')
+      expect(mockAutoPaste).not.toHaveBeenCalled()
+    })
+
+    it('a second press more than three seconds later asks again', async () => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(3200)
+      await press()
+      vi.advanceTimersByTime(250)
+      expect(mod.getState()).toBe('transcribing')
+      expect(notices()).toHaveLength(2)
+    })
+
+    it('a double tap by accident counts as one press', async () => {
+      vi.advanceTimersByTime(100)
+      await press() // the second half of the tap that ended the recording
+      expect(notices()).toEqual([])
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(300)
+      await press()
+      vi.advanceTimersByTime(250)
+      expect(mod.getState()).toBe('transcribing')
+      expect(notices()).toHaveLength(1)
+    })
+
+    it('a key that is held down counts as one press, also when it starts to repeat late', async () => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(500) // the usual wait of the system before it repeats
+      for (let i = 0; i < 60; i++) {
+        await press()
+        vi.advanceTimersByTime(33)
+      }
+      expect(mod.getState()).toBe('transcribing')
+      expect(notices()).toHaveLength(1)
+    })
+
+    it('the key that cancelled, still held down, does not start a new recording', async () => {
+      await pressTwice(press)
+      vi.advanceTimersByTime(250)
+      for (let i = 0; i < 60; i++) {
+        await press()
+        vi.advanceTimersByTime(33)
+      }
+      expect(mod.getState()).toBe('idle')
+      vi.advanceTimersByTime(1000)
+      await press()
+      expect(mod.getState()).toBe('recording')
+    })
+  })
+
   beforeEach(async () => {
     vi.clearAllMocks()
 
@@ -172,19 +268,19 @@ describe('hotkeyManager', () => {
     expect(mod.getState()).toBe('transcribing')
   })
 
-  it('force-resets from transcribing state', async () => {
+  it('two presses while transcribing give up', async () => {
     mod.registerHotkey()
     const activate = mockRegister.mock.calls[0][1] as () => Promise<void>
 
     await activate() // -> recording
     await activate() // -> transcribing
-    await activate() // -> idle (force reset)
+    await pressTwice(activate) // -> idle
 
     expect(mod.getState()).toBe('idle')
     expect(mockHideOverlay).toHaveBeenCalled()
   })
 
-  it('force-resets from pasting state', async () => {
+  it('two presses while pasting give up', async () => {
     mod.registerHotkey()
     const activate = mockRegister.mock.calls[0][1] as () => Promise<void>
     const handleResult = (
@@ -202,7 +298,7 @@ describe('hotkeyManager', () => {
     // setState('pasting') runs synchronously before await autoPaste
     expect(mod.getState()).toBe('pasting')
 
-    await activate() // -> idle (force reset)
+    await pressTwice(activate) // -> idle
     expect(mod.getState()).toBe('idle')
 
     resolveAutoPaste()
@@ -288,7 +384,7 @@ describe('hotkeyManager', () => {
     ) as unknown[]
     const staleSessionId = deactivateCall[1] as number
 
-    await activate() // -> idle (user gives up, force-reset; session invalidated)
+    await pressTwice(activate) // -> idle (user gives up; session invalidated)
     expect(mod.getState()).toBe('idle')
 
     // The abandoned transcription finally resolves carrying the OLD session id.
@@ -503,7 +599,7 @@ describe('hotkeyManager', () => {
       mod.registerHotkey()
       await mod.cliSend() // recording, send armed
       await mod.cliToggle() // transcribing
-      await mod.cliToggle() // force-reset
+      await pressTwice(mod.cliToggle)
       expect(mod.getState()).toBe('idle')
       await mod.cliToggle()
       await mod.cliToggle()
@@ -584,7 +680,7 @@ describe('hotkeyManager', () => {
     // and stale results can be dropped.
     expect(mockSendToPrimaryOverlay).toHaveBeenCalledWith('dictation:deactivate', expect.any(Number))
 
-    await activateOutput() // -> idle (force reset from transcribing)
+    await pressTwice(activateOutput) // -> idle
     expect(mod.getState()).toBe('idle')
     expect(mockHideOverlay).toHaveBeenCalled()
   })
@@ -1014,7 +1110,7 @@ describe('hotkeyManager', () => {
       await mod.cliToggle()
       await mod.cliToggle()
       expect(mod.getState()).toBe('transcribing')
-      await mod.cliToggle()
+      await pressTwice(mod.cliToggle)
       expect(mod.getState()).toBe('idle')
       expect(mockRestoreTargetWindow).toHaveBeenCalled()
     })
@@ -1152,8 +1248,9 @@ describe('hotkeyManager', () => {
       await activate() // queued auto-repeat: must not force-reset
       expect(mod.getState()).toBe('transcribing')
       vi.advanceTimersByTime(400)
-      await activate() // deliberate later press: force-reset as before
-      expect(mod.getState()).toBe('idle')
+      await activate() // a deliberate later press asks first
+      expect(mod.getState()).toBe('transcribing')
+      expect(notices()).toEqual(['Still transcribing. Press again to cancel.'])
     })
 
     it('cancels the watcher on cancel()', async () => {
@@ -1237,14 +1334,14 @@ describe('hotkeyManager', () => {
       expect(mod.getState()).toBe('recording')
     })
 
-    it('a press long after a hold release force-resets and does not restart the watcher', async () => {
+    it('two presses long after a hold release cancel and do not restart the watcher', async () => {
       const activate = await setup()
       await activate()
       vi.advanceTimersByTime(600)
       release()
       vi.advanceTimersByTime(5000)
       mockWatchKeyRelease.mockClear()
-      await activate()
+      await pressTwice(activate)
       expect(mod.getState()).toBe('idle')
       expect(mockWatchKeyRelease).not.toHaveBeenCalled()
     })
