@@ -14,7 +14,7 @@ describe('applyLaunchAtStartup', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockAreUnavailable.mockReturnValue(false)
-    mockLoadSettings.mockReturnValue({ launchAtStartup: false })
+    mockLoadSettings.mockReturnValue({ launchAtStartup: false, startupAsked: true })
   })
 
   it('applies the saved value when packaged and settings are readable', () => {
@@ -23,14 +23,20 @@ describe('applyLaunchAtStartup', () => {
   })
 
   it('does nothing when settings are unavailable (defaults must not re-enable autostart)', () => {
-    mockLoadSettings.mockReturnValue({ launchAtStartup: true })
+    mockLoadSettings.mockReturnValue({ launchAtStartup: true, startupAsked: true })
     mockAreUnavailable.mockReturnValue(true)
     expect(applyLaunchAtStartup(app, true, '/x/Whisperio.exe')).toBe(false)
     expect(app.setLoginItemSettings).not.toHaveBeenCalled()
   })
 
   it('does nothing when the settings are not the ones the user chose', () => {
-    mockLoadSettings.mockReturnValue({ launchAtStartup: true, settingsUnknown: 'damaged' })
+    mockLoadSettings.mockReturnValue({ launchAtStartup: true, startupAsked: true, settingsUnknown: 'damaged' })
+    expect(applyLaunchAtStartup(app, true, '/x/Whisperio.exe')).toBe(false)
+    expect(app.setLoginItemSettings).not.toHaveBeenCalled()
+  })
+
+  it('leaves it as an earlier version set it until the person has answered the question', () => {
+    mockLoadSettings.mockReturnValue({ launchAtStartup: false, startupAsked: false })
     expect(applyLaunchAtStartup(app, true, '/x/Whisperio.exe')).toBe(false)
     expect(app.setLoginItemSettings).not.toHaveBeenCalled()
   })

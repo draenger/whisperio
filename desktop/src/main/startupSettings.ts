@@ -8,7 +8,9 @@ interface LoginItemApp {
  * Apply the launch-at-startup setting to the OS at boot. Skipped entirely
  * while settings.json is unreadable (locked): loadSettings() then returns
  * DEFAULTS, and acting on them would silently re-enable autostart the user
- * turned off. Returns true when the OS setting was applied.
+ * turned off. The same until the person has answered the question: an earlier
+ * version may have set it, and only the person may change that now.
+ * Returns true when the OS setting was applied.
  */
 export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, execPath: string): boolean {
   if (!isPackaged) return false
@@ -17,6 +19,7 @@ export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, exe
     console.warn('[Whisperio] settings unavailable at startup; leaving launch-at-startup unchanged.')
     return false
   }
+  if (!settings.startupAsked) return false
   app.setLoginItemSettings({ openAtLogin: settings.launchAtStartup, path: execPath })
   return true
 }

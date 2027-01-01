@@ -442,7 +442,7 @@ app.whenReady().then(() => {
     if ('checkForUpdates' in newSettings && checksOn(saved) !== prevChecks) {
       setUpdateChecksEnabled(checksOn(saved))
     }
-    if ('launchAtStartup' in newSettings && isPackaged) {
+    if ('launchAtStartup' in newSettings && saved.startupAsked && isPackaged) {
       app.setLoginItemSettings({
         openAtLogin: saved.launchAtStartup,
         path: process.execPath,
