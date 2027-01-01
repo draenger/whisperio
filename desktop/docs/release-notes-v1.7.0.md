@@ -7,13 +7,13 @@ says plainly when something did not work.
 
 ## Read this before you update
 
-- **Texts of deleted recordings are removed for good.** Earlier versions deleted the audio of a single recording but left its
+- Texts of deleted recordings are removed **for good**. Earlier versions deleted the audio of a single recording but left its
   text in the history file on your computer. The first start of 1.7.0 removes those texts. Texts removed with "Delete this day"
   in 1.6 may still be in an old backup copy of the history.
-- **Window titles are removed too.** With "Match tone to the app" on, the history kept the title of the window you dictated
+- Window titles are removed too. With "Match tone to the app" on, the history kept the title of the window you dictated
   into. 1.7.0 no longer keeps titles.
-- **OpenAI through another address:** the OpenAI key now goes only to OpenAI. AI cleanup through another address waits until you
-  choose its key in Settings, Providers.
+- The OpenAI key now goes only to OpenAI. AI cleanup through another address waits until you choose its key in Settings,
+  Providers. If you go back to 1.6, it sends the OpenAI key to that address again.
 
 Your recordings, settings and keys stay.
 
@@ -36,14 +36,19 @@ Your recordings, settings and keys stay.
 - Recordings are written to disk while you speak, so a crash does not lose them. With "Save recordings to disk" off,
   dictations are not written.
 - With saving off, a dictation that fails waits on the recording bar with "Try again", "Save" and "Discard". It is in memory
-  only, and quitting Whisperio discards it.
+  only, and quitting Whisperio discards it. On Windows "Try again" pastes only into the window where you started. On Linux
+  the text goes to the clipboard.
 - The bar has a Cancel button while your text is being made. Cancel also stops the request, so the next provider gets nothing.
 - Long dictations get more time, up to 5 minutes. Conversations get 15 minutes instead of 45 seconds.
+- OpenAI takes files up to 25 MB, about 27 minutes of dictation. A longer one is not sent, and Whisperio says so.
+- Conversations take less space: about 14 MB for an hour instead of 55.
 - "Pasted" and "Saved" appear only when it happened. If the clipboard or a file is in use by another program, Whisperio says so.
 - On Windows nothing is pasted into a password field that the system reports. Browsers are not covered.
 
 ## Changed
 
+- Usage counts the real length of a recording. Before, most dictations counted about four times as long, and so did their cost.
+  Older numbers are not corrected, but you can reset them in Usage.
 - Command Mode has no hotkey until you choose one. If you update, yours stays.
 - Single letters and combinations such as Ctrl+C can no longer be global hotkeys.
 - On Linux, text is pasted into the usual terminals. "Hold to talk" is gone there, because it never worked.

@@ -13,7 +13,7 @@ gdy coś się nie udało.
 - Znikają też tytuły okien. Przy włączonym „Match tone to the app” historia zapisywała tytuł okna, do którego trafiał tekst.
   Wersja 1.7.0 już tego nie robi.
 - Klucz OpenAI trafia teraz tylko do OpenAI. AI cleanup przez inny adres czeka, aż wybierzesz dla niego klucz w Settings,
-  Providers.
+  Providers. Po powrocie do 1.6 klucz OpenAI znów trafia pod ten adres.
 
 Nagrania, ustawienia i klucze zostają.
 
@@ -36,14 +36,19 @@ Nagrania, ustawienia i klucze zostają.
 - Nagranie zapisuje się na dysk w trakcie mówienia, więc awaria go nie zabiera. Przy wyłączonym „Save recordings to disk”
   dyktowanie nie jest zapisywane.
 - Przy wyłączonym zapisie nieudane dyktowanie czeka na pasku nagrywania z przyciskami „Try again”, „Save” i „Discard”. Jest
-  tylko w pamięci, a zamknięcie Whisperio je kasuje.
+  tylko w pamięci, a zamknięcie Whisperio je kasuje. Na Windows „Try again” wkleja tekst tylko do okna, w którym zaczęto mówić.
+  Na Linuksie tekst trafia do schowka.
 - Gdy powstaje tekst, na pasku jest przycisk „Cancel”. Przerywa on też wysyłanie, więc następny dostawca nic nie dostaje.
 - Długie dyktowanie ma więcej czasu, do 5 minut. Rozmowy mają 15 minut zamiast 45 sekund.
+- OpenAI przyjmuje pliki do 25 MB, czyli ok. 27 minut dyktowania. Dłuższe nie jest wysyłane, a Whisperio o tym mówi.
+- Rozmowy zajmują mniej miejsca: ok. 14 MB za godzinę zamiast 55.
 - „Pasted” i „Saved” pojawiają się tylko wtedy, gdy to prawda. Jeśli schowek albo plik zajmuje inny program, Whisperio o tym mówi.
 - Na Windows nic nie jest wklejane w pole hasła, które zgłasza system. Nie dotyczy to przeglądarek.
 
 ## Zmienione
 
+- Usage liczy prawdziwą długość nagrania. Wcześniej większość dyktowań liczyła się jako ok. cztery razy dłuższa i tyle samo
+  droższa. Stare liczby zostają, ale można je wyzerować w Usage.
 - Command Mode nie ma skrótu, dopóki go nie wybierzesz. Po aktualizacji Twój zostaje.
 - Pojedyncze litery i skróty takie jak Ctrl+C nie mogą już być skrótami globalnymi.
 - Na Linuksie tekst wkleja się w popularnych terminalach. „Hold to talk” zniknęło tam, bo nigdy nie działało.
