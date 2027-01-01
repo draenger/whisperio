@@ -552,6 +552,8 @@ export function SettingsForm(): ReactElement {
     window.api.settings.hotkeyStatus().then(setHotkeys).catch(() => {})
     return window.api.settings.onHotkeysChanged(setHotkeys)
   }, [])
+  // Otherwise the next save from this window would put the old choice back.
+  useEffect(() => window.api.settings.onHotkeyMode?.(setHotkeyMode), [])
   const savedHotkey = dictationHotkey || 'Ctrl+Shift+Space'
   /** Null when no hotkey works at all. */
   const workingHotkey = hotkeys ? hotkeys.dictation.active : savedHotkey
@@ -634,6 +636,8 @@ export function SettingsForm(): ReactElement {
         {/* Sidebar nav */}
         <nav style={s.sidebar} aria-label="Settings sections">
           <div style={s.sidebarLabel}>Settings</div>
+          {/* In a low window the list scrolls, and the version below it stays whole. */}
+          <div style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', margin: '0 -12px', padding: '0 12px' }}>
           {navGroups.map((group) => (
             <div key={group.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
               <div style={{
@@ -683,10 +687,11 @@ export function SettingsForm(): ReactElement {
               })}
             </div>
           ))}
-          <div style={{ flex: 1 }} />
+          </div>
           <button
             style={{
               ...s.versionBadge,
+              flexShrink: 0,
               cursor: 'pointer',
               color: updater?.status === 'downloaded' ? theme.accent : theme.textMuted
             }}

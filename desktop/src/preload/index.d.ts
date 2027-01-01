@@ -207,6 +207,8 @@ export interface SettingsAPI {
   /** Opens the settings window on the tab that fixes a problem. */
   openTab: (tab: 'providers' | 'audio') => void
   onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
+  /** "Hold to talk" was switched in the tray menu. */
+  onHotkeyMode: (callback: (mode: 'toggle' | 'hold') => void) => () => void
   /** Sends the key to its own provider once, to see whether it is accepted. */
   checkKey: (provider: string, key: string) => Promise<{ ok: boolean | null; message: string }>
   /** What is known about these keys (provider id -> key): in use before, accepted, refused, or new. */

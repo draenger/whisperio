@@ -1,4 +1,4 @@
-import { Tray, Menu, nativeImage, app } from 'electron'
+import { Tray, Menu, nativeImage, app, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { openSettingsWindow } from './settingsWindow'
@@ -97,6 +97,8 @@ export function rebuildMenu(): void {
       // hotkeyManager reads hotkeyMode live on each press, so no re-register is needed.
       saveSettings({ hotkeyMode: mode })
       rebuildMenu()
+      // An open Settings window saves everything it shows, so it has to show the new choice.
+      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('settings:hotkey-mode', mode)
     },
     onQuit: () => app.quit(),
     onStopRecording: stopRecording
