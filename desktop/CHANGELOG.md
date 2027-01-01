@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## v1.6.3 — unreleased
+## v1.6.3 — 2027-01-01
 
 Models that OpenAI and others switch off. Built on 1.6.2. Release notes: docs/release-notes-v1.6.3.md (EN),
 docs/release-notes-v1.6.3.pl.md (PL).
