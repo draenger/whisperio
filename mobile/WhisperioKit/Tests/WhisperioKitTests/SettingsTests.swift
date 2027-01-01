@@ -475,4 +475,42 @@ import Foundation
         #expect(s.conversationConsentProvider == .openAI)
         #expect(allKeys([.onDevice]).conversationConsentProvider == .elevenLabs)
     }
+
+    // MARK: - The key of an own server
+
+    @Test func theKeyOfOneServerIsNotSentToAnother() {
+        var s = WhisperioSettings(selfHostedURL: "http://nas.local:9000/v1")
+        s.selfHostedKeyForServer = "secret"
+        for same in ["http://nas.local:9000", "nas.local:9000/other", "HTTP://NAS.local:9000/"] {
+            s.selfHostedURL = same
+            #expect(s.selfHostedKeyForServer == "secret", "\(same)")
+            #expect(!s.hasKeyOfAnotherServer)
+        }
+        for other in ["http://nas.locl:9000/v1", "http://nas.local/v1", "http://nas.local:9001/v1", "https://nas.local:9000/v1", ""] {
+            s.selfHostedURL = other
+            #expect(s.selfHostedKeyForServer.isEmpty, "\(other)")
+            #expect(s.hasKeyOfAnotherServer)
+        }
+        // Back at the old address the key is back too.
+        s.selfHostedURL = "http://nas.local:9000"
+        #expect(s.selfHostedKeyForServer == "secret")
+    }
+
+    @Test func aKeyEnteredForANewServerBelongsToThatOne() throws {
+        var s = WhisperioSettings(selfHostedURL: "http://nas.local:9000", selfHostedKey: "old")
+        s.selfHostedURL = "https://stt.example.com/v1"
+        s.selfHostedKeyForServer = "new"
+        s = try JSONDecoder().decode(WhisperioSettings.self, from: JSONEncoder().encode(s))
+        #expect(s.selfHostedKeyForServer == "new")
+        s.selfHostedURL = "http://nas.local:9000"
+        #expect(s.selfHostedKeyForServer.isEmpty)
+    }
+
+    @Test func aServerKeyFromAnOlderVersionStaysWithItsAddress() throws {
+        let legacy = Data(#"{"selfHostedURL": "http://nas.local:9000/v1", "selfHostedKey": "old"}"#.utf8)
+        var s = try JSONDecoder().decode(WhisperioSettings.self, from: legacy)
+        #expect(s.selfHostedKeyForServer == "old")
+        s.selfHostedURL = "http://other.local"
+        #expect(s.selfHostedKeyForServer.isEmpty)
+    }
 }

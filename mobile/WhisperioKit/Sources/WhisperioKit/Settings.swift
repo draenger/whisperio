@@ -173,6 +173,8 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     /// not "not configured" (configuration is driven by `selfHostedURL` instead).
     public var selfHostedURL: String
     public var selfHostedKey: String
+    /// The server that key was entered for (`BaseURLPolicy.server(of:)`). It is not sent to any other.
+    public private(set) var selfHostedKeyServer: String
     public var selfHostedModel: String
     /// On-device Whisper (WhisperKit/CoreML) — which local model variant a modelless
     /// `.localWhisper` slot follows. One of `LocalWhisperModel`'s raw values (e.g.
@@ -365,6 +367,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         self.replicateModel = replicateModel
         self.selfHostedURL = selfHostedURL
         self.selfHostedKey = selfHostedKey
+        self.selfHostedKeyServer = BaseURLPolicy.server(of: selfHostedURL)
         self.selfHostedModel = selfHostedModel
         self.localWhisperModel = localWhisperModel
         self.chatModel = chatModel
@@ -452,6 +455,9 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         replicateModel = try c.decodeIfPresent(String.self, forKey: .replicateModel) ?? d.replicateModel
         selfHostedURL = try c.decodeIfPresent(String.self, forKey: .selfHostedURL) ?? d.selfHostedURL
         selfHostedKey = try c.decodeIfPresent(String.self, forKey: .selfHostedKey) ?? d.selfHostedKey
+        // Saved by a version that did not remember it: the key belongs to the address next to it.
+        selfHostedKeyServer = try c.decodeIfPresent(String.self, forKey: .selfHostedKeyServer)
+            ?? BaseURLPolicy.server(of: selfHostedURL)
         selfHostedModel = try c.decodeIfPresent(String.self, forKey: .selfHostedModel) ?? d.selfHostedModel
         localWhisperModel = try c.decodeIfPresent(String.self, forKey: .localWhisperModel) ?? d.localWhisperModel
         chatModel = try c.decodeIfPresent(String.self, forKey: .chatModel) ?? d.chatModel
@@ -502,6 +508,21 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     /// `.onDevice` (Apple Speech) and `.localWhisper` (WhisperKit CoreML) are on-device engines —
     /// audio never leaves the device for either — so neither ever triggers the cloud-consent gate.
     public func isCloud(_ id: ProviderID) -> Bool { id != .onDevice && id != .localWhisper }
+
+    // MARK: - The key of the user's own server
+
+    /// The key for the server at `selfHostedURL`, or "" when it was entered for another one: a wrong
+    /// address must not get it. Setting it ties the key to the current address.
+    public var selfHostedKeyForServer: String {
+        get { selfHostedKeyServer == BaseURLPolicy.server(of: selfHostedURL) ? selfHostedKey : "" }
+        set {
+            selfHostedKey = newValue
+            selfHostedKeyServer = BaseURLPolicy.server(of: selfHostedURL)
+        }
+    }
+
+    /// Whether a key is saved that is not sent to the current address, so the settings can say so.
+    public var hasKeyOfAnotherServer: Bool { !selfHostedKey.isEmpty && selfHostedKeyForServer.isEmpty }
 
     // MARK: - Model order accessors
 

@@ -48,6 +48,14 @@ public enum BaseURLPolicy {
         }
     }
 
+    /// The own server an address leads to: scheme, host and port. Its key may only be sent there, so
+    /// another port counts as another server. Empty for an address that is not accepted.
+    public static func server(of raw: String) -> String {
+        guard case .success(let url) = validate(raw, assumeHTTPForBareHost: true),
+              let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return "" }
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "https" ? 443 : 80))"
+    }
+
     /// Loopback / private-network host check (same semantics as desktop `isLocalHost`).
     public static func isLocalHost(_ hostname: String) -> Bool {
         var host = hostname.trimmingCharacters(in: .whitespaces).lowercased()
