@@ -14,7 +14,8 @@ import { deepgramTranscribe } from './llm/deepgram'
 import { assemblyAITranscribe } from './llm/assembly'
 import { mistralTranscribe } from './llm/mistral'
 import { placeOf } from '../shared/audioTrail'
-import { serverOrigin } from '../shared/serverOrigin'
+import { fullAddress, serverOrigin } from '../shared/serverOrigin'
+import { SELFHOSTED_MODEL } from '../shared/selfhostedModel'
 import { noteAudioWentTo } from './recordingStore'
 import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
 import { isDev, PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from './stt/common'
@@ -33,7 +34,6 @@ export type { DiarizedResult } from './stt/common'
 
 const DEFAULT_PROMPT = ''
 
-const SELFHOSTED_MODEL = 'whisper-1'
 
 // STT+ (v1.5): Replicate-hosted STT. `openai/whisper` is Replicate's official
 // model (see https://replicate.com/openai/whisper) — verified stable input
@@ -258,7 +258,9 @@ async function transcribeWithProvider(
   }
 
   if (provider === 'selfhosted') {
-    const baseUrl = settings.openaiBaseUrl?.trim()
+    const entered = settings.openaiBaseUrl?.trim()
+    // A slash or the path of the request at the end is left out, as in serverCheck.ts.
+    const baseUrl = serverOrigin(entered) ? fullAddress(entered) : entered
     if (!baseUrl) {
       const err = new Error('No self-hosted server URL configured. Open Settings to set it.')
       recordTranscriptionError(err, 'selfhosted')

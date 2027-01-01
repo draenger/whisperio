@@ -1,10 +1,10 @@
-import { isLocalHost, assertSecureBaseUrl } from './provider'
+import { assertSecureBaseUrl } from './provider'
 
 /**
  * Decide whether following a redirect from `fromUrl` to `toUrl` is safe for a request that carries
  * credentials and/or audio. Allowed only when the target passes the same connection-security
  * policy as a configured base URL (https, or http for loopback/private hosts) AND stays on the
- * same hostname (an API key must never be re-sent to a different host). Returns null when OK,
+ * same server: scheme, host and port (an API key belongs to one server, see serverOrigin). Returns null when OK,
  * otherwise a human-readable reason.
  */
 export function checkRedirect(fromUrl: string, toUrl: string): string | null {
@@ -21,12 +21,10 @@ export function checkRedirect(fromUrl: string, toUrl: string): string | null {
   } catch {
     return `redirect to insecure URL ${to.protocol}//${to.hostname} refused`
   }
-  if (to.protocol === 'http:' && from.protocol === 'https:' && !isLocalHost(to.hostname)) {
-    return `redirect downgrades https to http for ${to.hostname}`
-  }
   if (to.hostname.toLowerCase() !== from.hostname.toLowerCase()) {
     return `redirect to a different host (${from.hostname} -> ${to.hostname}) refused`
   }
+  if (to.origin !== from.origin) return `redirect to a different server (${from.origin} -> ${to.origin}) refused`
   return null
 }
 

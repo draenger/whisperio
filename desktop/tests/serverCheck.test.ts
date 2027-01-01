@@ -22,7 +22,7 @@ beforeEach(() => { h.netFetch.mockReset(); h.starts = false })
 describe('the address as it was meant', () => {
   it.each([
     ['localhost:8080', 'http://localhost:8080'], ['192.168.1.5:9000/v1', 'http://192.168.1.5:9000/v1'], ['nas:9000', 'http://nas:9000'],
-    ['box.lan/v1/', 'http://box.lan/v1'], ['stt.example.com/v1', 'https://stt.example.com/v1'], [' http://nas/v1/ ', 'http://nas/v1'],
+    ['box.lan/v1/', 'http://box.lan/v1'], ['100.101.2.3:9000', 'http://100.101.2.3:9000'], ['100.200.2.3:9000', 'https://100.200.2.3:9000'], ['stt.example.com/v1', 'https://stt.example.com/v1'], [' http://nas/v1/ ', 'http://nas/v1'],
     ['http://nas:8080/inference', 'http://nas:8080'], ['https://a.example/v1/audio/transcriptions', 'https://a.example/v1'],
     ['http://nas.local:9000/other', 'http://nas.local:9000/other'], ['', ''], ['not an address', 'not an address']
   ])('%j -> %j', (typed, full) => expect(fullAddress(typed)).toBe(full))
@@ -32,18 +32,49 @@ describe('checking an own server', () => {
   it('sends no audio and asks only the address that was entered', async () => {
     server({ '/v1/audio/transcriptions': 400 })
     expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: true })
-    expect(urls()).toEqual(['http://nas:9000/v1/audio/transcriptions'])
-    const { body, headers } = h.netFetch.mock.calls[0][1]
-    expect(body).not.toContain('filename')
-    expect(body.length).toBeLessThan(200)
-    expect(headers).not.toHaveProperty('Authorization')
+    expect(urls()).toEqual(['http://nas:9000/v1/audio/transcriptions', 'http://nas:9000/v1/whisperio-check'])
+    for (const [, { body, headers }] of h.netFetch.mock.calls) {
+      expect(body).not.toContain('filename')
+      expect(body.length).toBeLessThan(200)
+      expect(headers).not.toHaveProperty('Authorization')
+    }
+  })
+
+  it('an error of the server: a second of silence tells a broken one from one that only misses the file', async () => {
+    const broken = (status: number, text: unknown): void => {
+      h.netFetch.mockImplementation(async (_url: string, { body }: { body: unknown }) => body instanceof FormData ? Response.json({ text }, { status }) : new Response('{}', { status: 500 }))
+    }
+    broken(500, '')
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', 'small')).toMatchObject({ ok: false, message: expect.stringContaining('error 500') })
+    const form = h.netFetch.mock.calls[1][1].body as FormData
+    expect(form.get('model')).toBe('small')
+    const wav = new Uint8Array(await (form.get('file') as Blob).arrayBuffer())
+    expect(wav.length).toBe(32_044)
+    expect(wav.subarray(44).every((b) => b === 0)).toBe(true)
+    broken(200, '')
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: true })
+    broken(200, undefined)
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: false })
+  })
+
+  it('something that answers every path the same way is not a speech server', async () => {
+    h.netFetch.mockImplementation(async () => Response.json({ hello: 'world' }))
+    expect(await checkOwnServer('http://nas:9000', '', '', '')).toMatchObject({ ok: false })
+  })
+
+  it('a redirect is named, and a key that cannot be sent is not blamed on the server', async () => {
+    h.netFetch.mockRejectedValue(new Error("Attempted to redirect, but redirect policy was 'error'"))
+    expect((await checkOwnServer('http://nas:9000', '', '', '')).message).toContain('another address')
+    h.netFetch.mockClear()
+    expect((await checkOwnServer('http://nas:9000', 'a\u2022b', 'http://nas:9000', '')).message).toContain('The key has a character')
+    expect(h.netFetch).not.toHaveBeenCalled()
   })
 
   it('takes the key along only to the server it was entered for', async () => {
     server({ '/inference': 200 })
     await checkOwnServer('http://nas:9000', 'secret', 'http://nas:9000', '')
     await checkOwnServer('http://nas:9001', 'secret', 'http://nas:9000', '')
-    expect(h.netFetch.mock.calls.map(([, init]) => init.headers.Authorization)).toEqual(['Bearer secret', undefined])
+    expect(h.netFetch.mock.calls.map(([, init]) => init.headers.Authorization)).toEqual(['Bearer secret', 'Bearer secret', undefined, undefined])
   })
 
   it.each([

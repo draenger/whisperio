@@ -84,7 +84,8 @@ test('a dictation that is saved in Recordings and failed can be tried again on t
     await expect.poll(() => l.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Second try.')
     await expect.poll(() => readFileSync(join(l.userDataDir, 'recordings', 'index.json'), 'utf8')).toContain('Second try.')
 
-    // Escape and Undo, with the real recorder.
+    // Escape and Undo, with the real recorder. The text is in the history a moment before it is pasted.
+    await expect(bar.getByTestId('overlay-pill')).toBeHidden()
     await cli('--start')
     await bar.getByTestId('overlay-stop').waitFor()
     await bar.waitForTimeout(2600)

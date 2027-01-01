@@ -199,7 +199,7 @@ export function SelfhostedSettings({
               Use {answer.suggestion}
             </button>
           )}
-          <span style={s.hint}>The check sends no recording. The server gets only an empty request, and the key you entered for it.</span>
+          <span style={s.hint}>The check sends nothing you said. The server gets an empty request, for some servers also one second of silence, and the key you entered for it.</span>
           <span style={s.hint}>
             {!startsModels() && 'Whisperio cannot start a model on this system. Start a server yourself, for example whisper-server of whisper.cpp, and enter its address. For whisper-server that is http://localhost:8080, without /v1. '}
             Any OpenAI-compatible STT server. http:// only for local/private hosts — public endpoints require https://.

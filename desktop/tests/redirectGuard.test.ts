@@ -5,8 +5,10 @@ describe('checkRedirect', () => {
   it('allows same-host https', () => {
     expect(checkRedirect('https://api.example.com/a', 'https://api.example.com/b')).toBeNull()
   })
-  it('allows same-host http -> https upgrade', () => {
-    expect(checkRedirect('http://192.168.1.5/a', 'https://192.168.1.5/a')).toBeNull()
+  it('refuses another port or scheme on the same host: that is another server, and the key was not entered for it', () => {
+    expect(checkRedirect('http://localhost:8080/a', 'http://localhost:9090/a')).toMatch(/different server/)
+    expect(checkRedirect('http://192.168.1.5/a', 'https://192.168.1.5/a')).toMatch(/different server/)
+    expect(checkRedirect('https://nas.local/a', 'http://nas.local/a')).toMatch(/different server/)
   })
   it('allows local http -> local http on the same host', () => {
     expect(checkRedirect('http://localhost:8080/a', 'http://localhost:8080/b')).toBeNull()

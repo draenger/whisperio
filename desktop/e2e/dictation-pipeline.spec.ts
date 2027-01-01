@@ -19,8 +19,12 @@ test.beforeEach(async () => {
     const chunks: Buffer[] = []
     req.on('data', (c: Buffer) => chunks.push(c))
     req.on('end', () => {
-      uploads.push({ url: req.url ?? '', body: Buffer.concat(chunks) })
+      const body = Buffer.concat(chunks)
       res.setHeader('Content-Type', 'application/json')
+      // Like the real programs. Settings asks the server whether it works, without a file.
+      res.statusCode = req.url !== '/v1/audio/transcriptions' ? 404 : body.includes('filename=') ? 200 : 400
+      if (res.statusCode !== 200) return void res.end('{}')
+      uploads.push({ url: req.url ?? '', body })
       res.end(JSON.stringify({ text: 'Hello from the test microphone.' }))
     })
   })

@@ -32,6 +32,7 @@ export function friendlyError(raw: string): string {
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::ERR_|fetch failed|\bnetwork\b/.test(text)) {
     return 'Could not reach the provider. Check your connection, or the address of your own server.'
   }
+  if (text.includes('Blocked redirect')) return 'The server sent the request on to another address. Whisperio did not follow, so your key and your voice stayed with the server you chose. Check its address in Settings, Providers.'
   const late = text.match(/^(.+?) transcription request timed out/)
   if (late) return `${late[1] === OWN_SERVER ? 'Your server' : late[1]} did not answer in time. Try again.`
   if (/^Failed to parse .*response|response contained no text/.test(text)) return 'The provider sent an answer that Whisperio cannot read. Try again later.'
@@ -41,5 +42,5 @@ export function friendlyError(raw: string): string {
 
 /** True when the way out of a failure is in Settings, Providers. */
 export function needsProviderSettings(raw: string): boolean {
-  return /API key configured|API error 40[123]\b|insufficient_quota|server URL|Self-hosted API error 404/.test(raw)
+  return /API key configured|API error 40[123]\b|insufficient_quota|server URL|Self-hosted API error 404|Blocked redirect/.test(raw)
 }

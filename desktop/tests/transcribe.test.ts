@@ -408,10 +408,10 @@ describe('selfhosted (directUrl) provider', () => {
     expect(await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)).toBe(text)
   })
 
-  it('uses /audio/transcriptions endpoint when base url contains /v1', async () => {
+  it.each(['', '/', '/audio/transcriptions'])('uses /audio/transcriptions endpoint when base url contains /v1, also with %j at the end', async (end) => {
     mockLoadSettings.mockReturnValue({
       sttProvider: 'selfhosted',
-      openaiBaseUrl: 'http://localhost:1234/v1'
+      openaiBaseUrl: `http://localhost:1234/v1${end}`
     })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'v1 text' }))
     mockNetRequest.mockReturnValue(mockReq)

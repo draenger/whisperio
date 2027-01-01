@@ -1,7 +1,7 @@
 import { isPrivateBaseUrl } from './onDevice'
 
-/** Names that only exist in a home or office network. */
-const OWN_NETWORK = /^[^.:]+$|\.(lan|home\.arpa|internal)$/i
+/** Names that only exist in a home or office network, and the addresses of Tailscale. */
+const OWN_NETWORK = /^[^.:]+$|\.(lan|home\.arpa|internal)$|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/i
 
 /**
  * What a person most likely meant: with http:// or https:// in front, without a slash or the path of the request at the
