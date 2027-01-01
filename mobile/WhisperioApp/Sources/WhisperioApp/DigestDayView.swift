@@ -238,7 +238,7 @@ struct DigestDayView: View {
         switch dictateStage {
         case .listening: return "Listening — tap the mic to stop"
         case .processing: return "Transcribing…"
-        case .idle: return "Dictate into the summary · \(settings.settings.dictationPrivacy.label)"
+        case .idle: return "Dictate into the summary · \(settings.dictationPrivacy.label)"
         }
     }
 

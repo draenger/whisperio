@@ -67,6 +67,13 @@ extension PrivacyBadge {
     static func of(_ privacy: AudioPrivacy, small: Bool = false) -> PrivacyBadge {
         PrivacyBadge(mode: privacy == .onDevice ? .device : .cloud, small: small, title: privacy.title)
     }
+
+    /// For a saved note. A note does not remember whether Apple online speech was on, so one from
+    /// Apple Speech carries the name of the engine and no promise.
+    static func of(_ note: DemoRecording, small: Bool = false) -> PrivacyBadge {
+        PrivacyBadge(mode: note.engine == "cloud" ? .cloud : .device, small: small,
+                     title: note.engine == DemoRecording.appleSpeech ? note.engine : nil)
+    }
 }
 
 // MARK: - AI-generated notice

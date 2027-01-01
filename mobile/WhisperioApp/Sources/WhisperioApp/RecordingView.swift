@@ -63,7 +63,7 @@ struct RecordingView: View {
 
     private var clock: String { String(format: "%d:%02d", secs / 60, secs % 60) }
 
-    private var engineLabel: String { settings.settings.dictationLabel }
+    private var engineLabel: String { settings.dictationLabel }
 
     // R3: real capability gate — SFSpeechRecognizer(locale:) missing or unable to run on-device
     // means this iPhone cannot do on-device Apple Speech at all, matching AppleSpeechProvider's
@@ -157,8 +157,9 @@ struct RecordingView: View {
             // (not the gallery-only Home mock) since this is the real transcription path.
             .overlay(alignment: .top) {
                 if fallbackBanner != nil {
-                    StateBanner(tone: .warn, icon: "cloud", title: "Couldn’t reach the cloud",
-                                sub: settings.settings.appleAllowOnline
+                    StateBanner(tone: .warn, icon: "cloud",
+                                title: fallbackBanner?.from == .selfHosted ? "Couldn’t reach your server" : "Couldn’t reach the cloud",
+                                sub: fallbackBanner?.to == .onDevice && settings.settings.appleAllowOnline
                                     ? "Transcribed by Apple Speech instead — your note is saved."
                                     : "Transcribed on-device instead — your note is saved.")
                         .padding(.horizontal, 16).padding(.top, 8)
@@ -196,19 +197,25 @@ struct RecordingView: View {
             handleInterruption(note)
         }
         #endif
+        .ownServerNotice { Task { await prepare() } }
         .task {
-            // R3: show the "Engine & privacy" notice once, the first time Recording opens on a
-            // device that can't do on-device Apple Speech at all — never blocks recording itself,
-            // it just defers begin() until the user has seen/dismissed it.
-            if !settings.settings.oldDeviceNoticeShown, deviceLacksOnDeviceSpeech {
-                settings.settings.oldDeviceNoticeShown = true
-                showOldDeviceNotice = true
-            } else {
-                await begin()
-            }
+            // Nothing is recorded before the user knows that the own server gets the audio.
+            if !settings.settings.ownServerNoticeDue { await prepare() }
         }
         .sheet(isPresented: $showOldDeviceNotice, onDismiss: { Task { await begin() } }) {
             OldDeviceView(onBack: { showOldDeviceNotice = false })
+        }
+    }
+
+    private func prepare() async {
+        // R3: show the "Engine & privacy" notice once, the first time Recording opens on a
+        // device that can't do on-device Apple Speech at all — never blocks recording itself,
+        // it just defers begin() until the user has seen/dismissed it.
+        if !settings.settings.oldDeviceNoticeShown, deviceLacksOnDeviceSpeech {
+            settings.settings.oldDeviceNoticeShown = true
+            showOldDeviceNotice = true
+        } else {
+            await begin()
         }
     }
 
@@ -258,7 +265,7 @@ struct RecordingView: View {
             SharedStore.setRecordingActive(true)
             // R6: real ActivityKit Live Activity — Lock Screen + Dynamic Island — for this
             // capture session. Honest no-op when Live Activities are unsupported/disabled.
-            LiveActivityController.shared.start(privacy: settings.settings.dictationPrivacy)
+            LiveActivityController.shared.start(privacy: settings.dictationPrivacy)
             phase = .listening
         } catch {
             SharedStore.setRecordingActive(false)

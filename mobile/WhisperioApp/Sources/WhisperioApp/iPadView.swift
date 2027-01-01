@@ -131,6 +131,7 @@ struct iPadSplitView: View {
             }
         }
         .background(t.bg.ignoresSafeArea())
+        .ownServerNotice(active: liveJournal)
         .overlay {
             if showCloudConsent {
                 ConsentSheet(text: settings.settings.consentText(asking: pendingCloudEngine ?? .openAI),
@@ -283,7 +284,7 @@ struct iPadSplitView: View {
                 Text("Model order:").font(WZFont.ui(13)).foregroundStyle(t.muted)
                 modelOrderText.font(WZFont.mono(12.5)).foregroundStyle(t.text)
                 Spacer(minLength: 0)
-                PrivacyBadge.of(settings.settings.dictationPrivacy, small: true)
+                PrivacyBadge.of(settings.dictationPrivacy, small: true)
             }
             .padding(.horizontal, 16).padding(.vertical, 9)
             .background(t.surface)
@@ -426,7 +427,7 @@ struct iPadSplitView: View {
                 if liveJournal {
                     // Live shell — the same real sync/privacy derivation HomeView/SettingsView use.
                     SyncStatusGlyph(isCloudBacked: recordings.isCloudBacked, isSyncing: recordings.isSyncing)
-                    PrivacyBadge.of(settings.settings.dictationPrivacy, small: true)
+                    PrivacyBadge.of(settings.dictationPrivacy, small: true)
                 } else {
                     // Gallery/design-preview (no live store injected) — a static iCloud glyph
                     // mirrors the sample PrivacyBadge beside it, matching the phone Home header.
@@ -586,7 +587,7 @@ struct iPadSplitView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 SourceBadge(src: cur.src)
-                PrivacyBadge(mode: cur.engine == "cloud" ? .cloud : .device, small: true)
+                PrivacyBadge.of(cur, small: true)
                 Text("\(cur.app) · \(cur.when) · \(cur.dur) · \(cur.words) words")
                     .font(WZFont.mono(12)).foregroundStyle(t.faint)
                 Spacer()
@@ -605,7 +606,7 @@ struct iPadSplitView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 7) {
                         WIcon("spark", size: 13)
-                        Text(isConvo ? "CONVERSATION · SPEAKERS DETECTED" : "CLEANED UP ON-DEVICE")
+                        Text(isConvo ? "CONVERSATION · SPEAKERS DETECTED" : "TRANSCRIPT")
                     }
                     .font(WZFont.mono(11, .semibold)).tracking(1.1).foregroundStyle(t.accentLite).padding(.bottom, 14)
                     if isConvo {

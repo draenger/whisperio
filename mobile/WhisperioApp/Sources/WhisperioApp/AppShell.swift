@@ -149,6 +149,7 @@ struct WZPhoneView: View {
         }
         .environment(\.wz, t)
         .preferredColorScheme(dark ? .dark : .light)
+        .ownServerNotice(active: screen != .recording && screen != .onboarding)   // RecordingView shows its own
         .animation(.easeInOut(duration: 0.28), value: screen)
         .onReceive(NotificationCenter.default.publisher(for: .whisperioStartDictation)) { _ in
             go(.recording)

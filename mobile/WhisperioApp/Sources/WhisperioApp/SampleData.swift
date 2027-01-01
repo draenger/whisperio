@@ -14,7 +14,8 @@ struct DemoRecording: Identifiable {
     let dur: String
     let when: String
     let words: Int
-    let engine: String    // on-device | cloud
+    let engine: String    // on-device | cloud | appleSpeech
+    static let appleSpeech = "Apple Speech"
     var category: String = WZCategories.work.id   // WZCategory id (see Categories.swift)
     var sourceId: UUID? = nil   // backing Recording.id for real rows; nil for sample data
     var render: String? = nil          // persisted AI rewrite (see RecordingsStore.setRender)

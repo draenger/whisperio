@@ -289,7 +289,9 @@ struct OnboardingView: View {
                                 .background(t.accent.opacity(0.13), in: Capsule())
                                 .overlay(Capsule().stroke(t.hair, lineWidth: 1))
                         }
-                        Text("Audio is transcribed by the neural engine and never leaves this \(Self.deviceWord). Works in airplane mode.")
+                        Text(settings.settings.appleAllowOnline
+                             ? "Apple Speech. Apple online speech is on in Settings, so your audio can be sent to Apple."
+                             : "Audio is transcribed by the neural engine and never leaves this \(Self.deviceWord). Works in airplane mode.")
                             .font(WZFont.ui(13)).foregroundStyle(t.muted).lineSpacing(3)
                         HStack(alignment: .top, spacing: 7) {
                             WIcon("people", size: 13).foregroundStyle(t.faint).padding(.top, 1)
@@ -621,7 +623,7 @@ struct OnboardingView: View {
                         ListeningGhost(phase: .note, size: 54)
                         HStack(spacing: 7) {
                             WIcon("check", size: 14)
-                            Text("Inserted · on-device")
+                            Text("Inserted · \(settings.settings.audioPrivacy(of: .onDevice).label)")
                         }
                         .font(WZFont.mono(12, .semibold)).foregroundStyle(t.green)
                     }
@@ -669,7 +671,7 @@ struct OnboardingView: View {
                         Waveform(color: t.accentLite, active: true, bars: 22, height: 40)
                         HStack(spacing: 7) {
                             PulsingDot(color: t.red)
-                            Text("Listening · on-device")
+                            Text("Listening · \(settings.settings.audioPrivacy(of: .onDevice).label)")
                         }
                         .font(WZFont.mono(11.5)).foregroundStyle(t.muted)
                     }
@@ -914,7 +916,7 @@ struct OnboardingView: View {
             Text("Whisperio works in every app — keyboard, Action Button, Lock Screen and Watch.")
                 .font(WZFont.ui(14.5)).foregroundStyle(t.muted)
                 .multilineTextAlignment(.center).lineSpacing(4)
-            PrivacyBadge.of(settings.settings.dictationPrivacy)
+            PrivacyBadge.of(settings.dictationPrivacy)
             Spacer()
         }
         .padding(.horizontal, 26)

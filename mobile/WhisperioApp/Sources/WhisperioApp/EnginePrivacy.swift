@@ -149,7 +149,7 @@ struct ConsentSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(t.line, lineWidth: 1))
                 .padding(.bottom, 20)
                 GradButton(title: "Turn on Cloud", action: onConfirm).padding(.bottom, 9)
-                Button("Stay fully offline", action: onClose)
+                Button("Not now", action: onClose)
                     .font(WZFont.ui(15, .semibold)).foregroundStyle(t.muted).padding(8)
             }
             .padding(.horizontal, 22).padding(.bottom, 30)

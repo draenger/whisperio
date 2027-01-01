@@ -31,7 +31,7 @@ struct ModelsView: View {
 
     private var engine: ProviderID { settings.settings.primaryProvider }
     /// Whether the audio of the next dictation may leave the device, fallbacks included.
-    private var audioMayLeave: Bool { settings.settings.dictationPrivacy != .onDevice }
+    private var audioMayLeave: Bool { settings.dictationPrivacy != .onDevice }
 
     // MARK: - "In use now" panel (wz3 §1)
 
@@ -45,8 +45,8 @@ struct ModelsView: View {
 
     private var sttChip: InUseChip {
         let s = settings.settings
-        let id = s.primaryProvider
-        let slot = s.modelOrder.first ?? ProviderSlot(provider: id)
+        let slot = settings.dictationSlot   // the engine that runs, which is not always the first in the order
+        let id = slot.provider
         let model: String
         switch id {
         case .onDevice:
@@ -59,7 +59,8 @@ struct ModelsView: View {
             model = raw.isEmpty ? cloudDefaultModel(id) : raw
         }
         return InUseChip(eyebrow: "Speech → text (STT)", provider: id.displayName,
-                         model: model, isCloud: s.audioPrivacy(of: id) != .onDevice, icon: s.isCloud(id) ? "cloud" : "cpu")
+                         model: model, isCloud: s.audioPrivacy(of: id) != .onDevice, icon: s.isCloud(id) ? "cloud" : "cpu",
+                         place: s.audioPrivacy(of: id).label)
     }
 
     /// Built-in default model name for a cloud engine whose per-engine model is unset — mirrors
@@ -179,7 +180,7 @@ struct ModelsView: View {
     private var privacyBanner: some View {
         HStack(spacing: 9) {
             WIcon(audioMayLeave ? "cloud" : "shield", size: 18).foregroundStyle(audioMayLeave ? t.amber : t.green)
-            Text(settings.settings.dictationPrivacyNote)
+            Text(settings.dictationPrivacyNote)
                 .font(WZFont.ui(13)).foregroundStyle(t.text)
                 .fixedSize(horizontal: false, vertical: true)
         }

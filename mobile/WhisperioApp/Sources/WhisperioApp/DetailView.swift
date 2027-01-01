@@ -83,7 +83,7 @@ struct DetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 8) {
                                 SourceBadge(src: r.src)
-                                PrivacyBadge(mode: r.engine == "cloud" ? .cloud : .device, small: true)
+                                PrivacyBadge.of(r, small: true)
                                 Spacer(minLength: 0)
                                 categoryMenu
                             }
@@ -241,7 +241,8 @@ struct DetailView: View {
 
     private func chooseEngine(_ id: ProviderID) {
         guard settings.isEngineReady(id) else {
-            toast(settings.settings.cloudConsentGranted
+            toast(id == .selfHosted ? "Add your server’s address in Settings → Models first"
+                  : settings.settings.cloudConsentGranted
                   ? "Add the API key in Settings → Models first"
                   : "Cloud engines need consent — Settings → Models")
             openSettings()

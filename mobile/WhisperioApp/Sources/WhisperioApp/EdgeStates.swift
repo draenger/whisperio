@@ -153,23 +153,21 @@ struct OldDeviceView: View {
                 WHeader(title: "Engine & privacy", onBack: onBack)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
-                        StateBanner(tone: .warn, icon: "cpu", title: "This iPhone transcribes in the cloud",
-                                    sub: "On-device speech needs an A17 Pro or newer. Your device uses the cloud engine instead.")
+                        StateBanner(tone: .warn, icon: "cpu", title: "Apple Speech can’t stay on this device",
+                                    sub: "It has no on-device mode here for your language. \(settings.dictationPrivacyNote)")
                         VStack(spacing: 0) {
                             row(icon: "cloud", iconColor: t.amber, title: "Cloud transcription",
                                 sub: covered.isEmpty ? "Add a key in Settings → Models" : "Covers \(WhisperioSettings.list(covered))", last: false) {
                                 WToggle(on: cloudBinding)
                             }
-                            row(icon: "lock", iconColor: t.faint, title: "On-device engine",
-                                sub: "Not available on this iPhone", last: true, dimmed: true) {
-                                Text("A17+").font(WZFont.mono(11)).foregroundStyle(t.faint)
-                            }
+                            row(icon: "lock", iconColor: t.faint, title: "Apple Speech on-device",
+                                sub: "Not available here for your language", last: true, dimmed: true) { EmptyView() }
                         }
                         .padding(.horizontal, 16)
                         .background(t.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(t.line, lineWidth: 1))
-                        FlowLine(cloud: true)
-                        Text("You can still review, edit and export transcripts normally. Upgrade to an Apple-Intelligence iPhone for fully-offline capture.")
+                        FlowLine(cloud: settings.dictationPrivacy != .onDevice)
+                        Text("Whisper works without the internet once its model is downloaded in Settings → Models. You can still review, edit and export transcripts.")
                             .font(WZFont.ui(13)).foregroundStyle(t.muted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 28)
@@ -193,5 +191,34 @@ struct OldDeviceView: View {
         .padding(.vertical, 14)
         .opacity(dimmed ? 0.55 : 1)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(t.lineSoft).frame(height: 1) } }
+    }
+}
+
+// Shown once to people whose own server was in the model order but was passed over until this
+// version (`WhisperioSettings.ownServerNoticePending`). Nothing goes to the server before a yes.
+private struct OwnServerNotice: ViewModifier {
+    @EnvironmentObject private var settings: SettingsStore
+    let active: Bool
+    let onAnswer: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert("Send your audio to your server?",
+                      isPresented: Binding(get: { active && settings.settings.ownServerNoticeDue }, set: { _ in })) {
+            Button("Use my server") { answer(true) }
+            Button("Don’t use it", role: .cancel) { answer(false) }
+        } message: {
+            Text(settings.settings.ownServerNotice)
+        }
+    }
+
+    private func answer(_ use: Bool) {
+        settings.settings.answerOwnServerNotice(use: use)
+        onAnswer()
+    }
+}
+
+extension View {
+    func ownServerNotice(active: Bool = true, onAnswer: @escaping () -> Void = {}) -> some View {
+        modifier(OwnServerNotice(active: active, onAnswer: onAnswer))
     }
 }

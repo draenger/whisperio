@@ -83,8 +83,13 @@ struct HomeView: View {
                         // Connectivity's NWPathMonitor actually reports the path unsatisfied,
                         // and persists for as long as that's true (no dismiss in the design).
                         if !connectivity.isOnline {
-                            StateBanner(tone: .ok, icon: "lock", title: "You’re offline — and that’s fine",
-                                        sub: "On-device engine running at full speed. Nothing is waiting to upload.")
+                            if settings.dictationPrivacy == .onDevice {
+                                StateBanner(tone: .ok, icon: "lock", title: "You’re offline — and that’s fine",
+                                            sub: "\(settings.dictationSlot.provider == .localWhisper ? "Whisper" : "Apple Speech") works on this device. Nothing is waiting to upload.")
+                            } else {
+                                StateBanner(tone: .warn, icon: "cloud", title: "You’re offline",
+                                            sub: "Only engines on this device can transcribe now.")
+                            }
                         }
 
                         ScrollView(.horizontal, showsIndicators: false) {
