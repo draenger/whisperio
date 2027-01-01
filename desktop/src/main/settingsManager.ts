@@ -12,6 +12,7 @@ import type { ToneProfileId } from './llm/prompts'
 import { sanitizeSnippets, type Snippet } from './snippets'
 import { DEFAULT_CLEANUP_TEMPLATES, type CleanupTemplate } from '../shared/cleanupTemplates'
 import { currentTextModel } from '../shared/openaiModels'
+import { currentClaudeModel } from '../shared/claudeModels'
 export { DEFAULT_CLEANUP_TEMPLATES }
 
 export type ProviderId =
@@ -566,7 +567,8 @@ export function loadSettings(): AppSettings {
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
   // Who already uses the app keeps what it did before: an update must not change where the text goes.
   const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, ...migrated }
-  merged.aiModel = currentTextModel(merged) ?? ''
+  const aiModel = typeof merged.aiModel === 'string' ? merged.aiModel : ''
+  merged.aiModel = merged.aiProvider === 'anthropic' ? currentClaudeModel(aiModel) : currentTextModel({ ...merged, aiModel }) ?? ''
   // Saved by a version that did not remember it: the key belongs to the address next to it.
   if (migrated.sttApiKeyServer === undefined) merged.sttApiKeyServer = serverOrigin(merged.openaiBaseUrl)
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)

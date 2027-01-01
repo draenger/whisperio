@@ -122,6 +122,20 @@ describe('mistralTranscribe', () => {
     expect(writtenBody.toString()).toContain(DEFAULT_MISTRAL_MODEL)
   })
 
+  it('sends the recording once more without the hints when they are refused, and only then', async () => {
+    const refused = createMockNetRequest(422, '{}')
+    const ok = createMockNetRequest(200, JSON.stringify({ text: 'hello' }))
+    mockNetRequest.mockReturnValueOnce(refused).mockReturnValueOnce(ok)
+    expect(await mistralTranscribe('mk-test', Buffer.from('audio'), 'a.webm', 'Kubernetes', '', 'pl')).toBe('hello')
+    const second = (ok.write.mock.calls[0][0] as Buffer).toString()
+    expect(second).not.toContain('name="prompt"')
+    expect(second).toContain('name="language"')
+    mockNetRequest.mockClear()
+    mockNetRequest.mockReturnValueOnce(createMockNetRequest(422, '{}'))
+    await expect(mistralTranscribe('mk-test', Buffer.from('audio'), 'a.webm', '', '', 'pl')).rejects.toThrow('422')
+    expect(mockNetRequest).toHaveBeenCalledTimes(1)
+  })
+
   it('omits prompt and language fields when not provided', async () => {
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'hi' }))
     mockNetRequest.mockReturnValue(mockReq)

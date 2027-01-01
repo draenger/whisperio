@@ -9,6 +9,11 @@
   OpenAI refuses the new one.
 - From 2027-02-26 OpenAI cannot tell speakers apart. Conversations then need ElevenLabs, Deepgram or AssemblyAI, and the
   app says so. It does not send the recording to another provider by itself.
+- AI cleanup with Anthropic uses Claude Haiku 5.5, and a retired Claude model saved in the settings is replaced. Claude
+  Sonnet 5 and Opus 4.8 refused every request, because the app sent them a temperature; it no longer does. An answer that
+  was cut off or refused is not pasted in place of your text.
+- Mistral: dictation uses `voxtral-mini-transcribe-3`. AssemblyAI: with automatic language detection, languages that its
+  newest model does not know go to the older one again.
 
 ### Security
 - The OpenAI key goes to OpenAI only. Before, AI cleanup sent it to whatever stood in "Server address", even without a

@@ -9,6 +9,7 @@ import { getServerStatus } from './localServer'
 import { getRecording, updateRecording } from './recordingStore'
 import { resolveToneProfile, type DictationContext } from './context'
 import { TONE_PROFILE_DESCRIPTIONS } from './llm/prompts'
+import { CLAUDE_TEXT_MODEL } from '../shared/claudeModels'
 import { isOpenAiItself, OPENAI_TEXT_MODEL } from '../shared/openaiModels'
 
 /** AI cleanup of transcripts, after a dictation or on request, and the rewriting behind command mode. */
@@ -23,7 +24,7 @@ export const CLEANUP_TIMEOUT_MS = 20_000
 const DEFAULT_COMPATIBLE_CLEANUP_MODEL = 'gpt-4o-mini'
 
 // Same default as the model picker shows, so the UI never promises another model.
-const DEFAULT_ANTHROPIC_CLEANUP_MODEL = getDefaultModel('anthropic')?.id ?? 'claude-haiku-4-5'
+const DEFAULT_ANTHROPIC_CLEANUP_MODEL = getDefaultModel('anthropic')?.id ?? CLAUDE_TEXT_MODEL
 
 const DEFAULT_LOCAL_CLEANUP_MODEL = 'local-model'
 
