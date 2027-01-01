@@ -1,0 +1,54 @@
+# Whisperio v1.7.0: więcej możliwości z nagraniami
+
+Platformy: **Windows** i **Linux**. Wersja na macOS pojawi się osobno.
+
+Nagrania mają teraz kategorie, notatnik i podsumowania, które na życzenie pisze Twój dostawca AI. Whisperio mówi też wprost,
+gdy coś się nie udało.
+
+## Przeczytaj przed aktualizacją
+
+- Teksty skasowanych nagrań znikają **na dobre**. Wcześniejsze wersje kasowały dźwięk pojedynczego nagrania, ale jego tekst
+  zostawał w pliku historii na komputerze. Pierwsze uruchomienie 1.7.0 usuwa te teksty. To, co w 1.6 usunięto przez „Delete this
+  day”, może jeszcze być w starej kopii zapasowej historii.
+- Znikają też tytuły okien. Przy włączonym „Match tone to the app” historia zapisywała tytuł okna, do którego trafiał tekst.
+  Wersja 1.7.0 już tego nie robi.
+- Klucz OpenAI trafia teraz tylko do OpenAI. AI cleanup przez inny adres czeka, aż wybierzesz dla niego klucz w Settings,
+  Providers.
+
+Nagrania, ustawienia i klucze zostają.
+
+## Nowe
+
+- Nad nagraniami jest notatnik, ze stroną na każdy dzień.
+- Podsumowanie dnia lub tygodnia. Przed pierwszym Whisperio mówi, kto dostanie tekst, i czeka na Twoją zgodę.
+- Kategorie: sześć gotowych i własne. „Sort with AI” uzupełnia je dla całego dnia i nie zmienia Twoich wyborów.
+- Każde nowe nagranie wymienia dostawców, którzy dostali dźwięk, albo mówi, że zostało na tym komputerze.
+- Jedną notatkę albo cały dzień zapiszesz do pliku, jako Markdown lub zwykły tekst.
+- „Transcribe again” działa też u wybranego dostawcy. Tylko on dostaje dźwięk.
+- Można zostawiać sam tekst albo kasować stare nagrania po wybranym czasie. Na początku jedno i drugie jest wyłączone.
+- Pierwszy start mieści się na jednej stronie: dostawca, klucz, mikrofon i skrót.
+- Opisz własny styl dla „Clean up”, a Twój dostawca AI napisze instrukcję.
+- Na Windows tekst może trafić do okna, w którym zaczęto mówić, nawet jeśli jesteś już w innym. Nowi użytkownicy mają to
+  włączone. Po aktualizacji włącz to w Settings, General. Drugi przełącznik naciska Enter po wklejeniu i jest wyłączony u wszystkich.
+
+## Twoje słowa są bezpieczniejsze
+
+- Nagranie zapisuje się na dysk w trakcie mówienia, więc awaria go nie zabiera. Przy wyłączonym „Save recordings to disk”
+  dyktowanie nie jest zapisywane.
+- Przy wyłączonym zapisie nieudane dyktowanie czeka na pasku nagrywania z przyciskami „Try again”, „Save” i „Discard”. Jest
+  tylko w pamięci, a zamknięcie Whisperio je kasuje.
+- Gdy powstaje tekst, na pasku jest przycisk „Cancel”. Przerywa on też wysyłanie, więc następny dostawca nic nie dostaje.
+- Długie dyktowanie ma więcej czasu, do 5 minut. Rozmowy mają 15 minut zamiast 45 sekund.
+- „Pasted” i „Saved” pojawiają się tylko wtedy, gdy to prawda. Jeśli schowek albo plik zajmuje inny program, Whisperio o tym mówi.
+- Na Windows nic nie jest wklejane w pole hasła, które zgłasza system. Nie dotyczy to przeglądarek.
+
+## Zmienione
+
+- Command Mode nie ma skrótu, dopóki go nie wybierzesz. Po aktualizacji Twój zostaje.
+- Pojedyncze litery i skróty takie jak Ctrl+C nie mogą już być skrótami globalnymi.
+- Na Linuksie tekst wkleja się w popularnych terminalach. „Hold to talk” zniknęło tam, bo nigdy nie działało.
+- Ikona to teraz turkusowy duch z aplikacji na iPhone'a. Windows może pokazywać starą do wylogowania i ponownego zalogowania.
+
+Kto przechodzi z 1.6.2 lub starszej wersji, niech przeczyta też opis 1.6.3, bo OpenAI wyłącza modele, których używają starsze wersje.
+
+Wszystkie zmiany: `desktop/CHANGELOG.md` (po angielsku)
