@@ -22,6 +22,9 @@ let onFirstRename: (() => void) | null = null
 // cross-volume userData, full disk).
 let renameFailure: Error | null = null
 
+// Another program holds the file: one read fails, as with a virus scanner on Windows.
+let readFailure: Error | null = null
+
 // Vitest/Vite's ESM interop makes the real `fs` namespace non-configurable
 // (see recordingStore.test.ts for the same workaround), so re-export
 // `renameSync` as a real vi.fn() wrapping the actual implementation. We hook
@@ -32,6 +35,12 @@ vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>()
   return {
     ...actual,
+    readFileSync: ((...args: Parameters<typeof actual.readFileSync>) => {
+      const failure = readFailure
+      readFailure = null
+      if (failure) throw failure
+      return actual.readFileSync(...args)
+    }) as typeof actual.readFileSync,
     renameSync: vi.fn((...args: Parameters<typeof actual.renameSync>) => {
       if (renameFailure) throw renameFailure
       if (onFirstRename) {
@@ -142,6 +151,14 @@ describe('usageTracker', () => {
       expect(bucket.inputTokens).toBe(300)
       expect(bucket.outputTokens).toBe(300)
     })
+  })
+
+  it('usage that another program holds is not written over', async () => {
+    await recordSTT({ provider: 'openai', audioSeconds: 600 })
+    const before = getUsage()
+    readFailure = Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+    await recordSTT({ provider: 'groq', audioSeconds: 10 })
+    expect(getUsage()).toEqual(before)
   })
 
   describe('recordSTT', () => {

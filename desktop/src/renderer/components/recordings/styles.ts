@@ -15,9 +15,10 @@ export function makeStyles(theme: Theme) {
     },
     toolbar: {
       display: 'flex',
+      flexWrap: 'wrap' as const, // in the narrowest window "Delete All" was outside it
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: '16px',
+      gap: '8px 16px',
       padding: '12px 20px',
       borderBottom: `1px solid ${theme.border}`,
       background: theme.bg,

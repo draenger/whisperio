@@ -186,6 +186,18 @@ describe('SelfhostedSettings — a download that fails', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('not downloaded')
     expect(screen.getByText('Get')).toBeTruthy()
   })
+
+  it('a download that the user cancelled is not a failure', async () => {
+    const { cancelDownload } = mockModelsApi({ available: vi.fn().mockResolvedValue([{ id: 'base', name: 'Base', filename: 'base.bin', size: '1 MB', description: '' }]) })
+    let fail = (): void => {}
+    window.api.models.download = vi.fn(() => new Promise<string>((_, reject) => { fail = () => reject(new Error('Download cancelled')) }))
+    cancelDownload.mockImplementation(async () => { fail(); return true })
+    render(createElement(SelfhostedSettings, selfhostedProps()))
+    fireEvent.click(await screen.findByText('Get'))
+    fireEvent.click(await screen.findByText('Cancel'))
+    await screen.findByText('Get')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
 
 describe('SettingsForm — settings.load() failure handling', () => {

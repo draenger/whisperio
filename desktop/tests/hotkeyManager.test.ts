@@ -1033,6 +1033,24 @@ describe('hotkeyManager', () => {
     expect(mockHandleCommandError).not.toHaveBeenCalled()
   })
 
+  it('a command whose transcription takes too long gives Escape back', async () => {
+    vi.useFakeTimers()
+    try {
+      mockSettings.commandHotkey = 'Ctrl+Shift+C'
+      mod.registerHotkey()
+      const command = (mockRegister.mock.calls.find((c) => c[0] === 'Ctrl+Shift+C') as unknown[])[1] as () => Promise<void>
+      await command()
+      await command()
+      mockIsRegistered.mockReturnValue(true)
+      mockUnregister.mockClear()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(mod.getState()).toBe('idle')
+      expect(mockUnregister).toHaveBeenCalledWith('Escape')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('registering again leaves no listener behind', () => {
     const on = vi.mocked(mockIpcOn)
     mod.registerHotkey()
