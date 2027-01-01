@@ -106,6 +106,35 @@ describe('RecordingsPanel — save to a file', () => {
     saveToFile.mockResolvedValue('failed')
     fireEvent.click(screen.getByText('Save to file'))
     expect((await screen.findByRole('alert')).textContent).toContain('The file was not saved')
+describe('RecordingsPanel — re-transcribe with another engine', () => {
+  it('offers the engines by name and sends the picked one', async () => {
+    const reprocess = vi.fn().mockResolvedValue(null)
+    const engines = vi.fn().mockResolvedValue([{ id: 'openai', label: 'OpenAI', on: true }, { id: 'groq', label: 'Groq', on: false }])
+    mockApi({ recordings: { reprocess, engines } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    const arrow = screen.getByLabelText('Re-transcribe with another engine')
+    fireEvent.click(arrow)
+    const [first, second] = await screen.findAllByRole('menuitem')
+    expect(engines).toHaveBeenCalledWith('rec-1')
+    expect(second.textContent).toBe('Groqturned off')
+    await waitFor(() => expect(document.activeElement).toBe(first))
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(second)
+    fireEvent.keyDown(second, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByText('Re-transcribe')).toBeTruthy() // Escape closed the menu, not the recording
+    fireEvent.click(arrow)
+    fireEvent.click(await screen.findByText('Groq'))
+    await waitFor(() => expect(reprocess).toHaveBeenCalledWith('rec-1', null, 'groq'))
+  })
+
+  it('says what to do when no engine is ready', async () => {
+    mockApi({ recordings: { engines: vi.fn().mockResolvedValue([]) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByLabelText('Re-transcribe with another engine'))
+    expect((await screen.findByRole('menu')).textContent).toContain('Add a key in Settings')
   })
 })
 

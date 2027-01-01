@@ -1,9 +1,9 @@
-import { getActiveVocabulary } from '../settingsManager'
+import { getActiveVocabulary, type ProviderId } from '../settingsManager'
 import { getEffectiveSettings } from '../secure/keyAccessor'
 import { recordTranscriptionError, describeTranscriptionError, notifyTranscriptionFailure } from '../errorHandler'
 import { deepgramTranscribeDiarized } from '../llm/deepgram'
 import { assemblyAITranscribeDiarized } from '../llm/assembly'
-import { chosenForConversation, noConversationProviderMessage } from './chosen'
+import { chosenForConversation, enginesToPickFrom, noConversationProviderMessage, PROVIDER_LABELS } from './chosen'
 import { withOneRetry } from './retry'
 import type { DiarizedResult } from './common'
 import { elevenLabsTranscribeDiarized } from './elevenlabs'
@@ -16,18 +16,20 @@ export const getConfiguredDiarizingProvider = chosenForConversation
 
 export async function transcribeConversation(
   audioBuffer: Buffer,
-  filename: string
+  filename: string,
+  /** The user picked this one by name: nobody else gets the audio. */
+  only?: ProviderId
 ): Promise<DiarizedResult> {
   // Capture everything the catch needs BEFORE the try: nothing in the catch
   // may throw and mask the original error / lose the toast.
   let diarizingProvider: string = 'unknown'
   try {
-    diarizingProvider = getConfiguredDiarizingProvider(getEffectiveSettings()) ?? 'unknown'
+    diarizingProvider = only ?? getConfiguredDiarizingProvider(getEffectiveSettings()) ?? 'unknown'
   } catch {
     /* keep 'unknown' */
   }
   try {
-    return await withOneRetry(() => transcribeConversationInner(audioBuffer, filename))
+    return await withOneRetry(() => transcribeConversationInner(audioBuffer, filename, only))
   } catch (err) {
     // Providers only record; this single-provider flow has no fallback, so
     // notify here (after an await, in scope).
@@ -39,14 +41,17 @@ export async function transcribeConversation(
 
 async function transcribeConversationInner(
   audioBuffer: Buffer,
-  filename: string
+  filename: string,
+  only?: ProviderId
 ): Promise<DiarizedResult> {
   const settings = getEffectiveSettings()
-  const provider = getConfiguredDiarizingProvider(settings)
+  const provider = only
+    ? enginesToPickFrom(settings, true).find((e) => e.id === only)?.id ?? null
+    : getConfiguredDiarizingProvider(settings)
 
   if (!provider) {
-    const err = new Error(noConversationProviderMessage(settings))
-    recordTranscriptionError(err, 'elevenlabs')
+    const err = new Error(only ? `${PROVIDER_LABELS[only]} cannot transcribe this conversation. Check its key in Settings, Providers.` : noConversationProviderMessage(settings))
+    recordTranscriptionError(err, only ?? 'elevenlabs')
     throw err
   }
 

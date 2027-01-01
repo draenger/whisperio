@@ -59,12 +59,12 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean } = {}
+  options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId } = {}
 ): Promise<string> {
   const settings = getEffectiveSettings()
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
 
-  const chain = chosenProviders(settings)
+  const chain = options.only ? [options.only] : chosenProviders(settings)
   if (chain.length === 0) {
     const err = new Error('The on-device model is switched off, and no other provider is turned on. Open Settings to choose one.')
     recordTranscriptionError(err, 'parakeet')

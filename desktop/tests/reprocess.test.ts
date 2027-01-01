@@ -6,6 +6,8 @@ const transcribeStoredConversation = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/recordingStore', () => store)
 vi.mock('../src/main/transcribe', () => ({ transcribeAudio }))
 vi.mock('../src/main/conversationRecording', () => ({ transcribeStoredConversation, AUDIO_GONE_MESSAGE: 'The audio file is gone.', NOTHING_RECOGNISED: 'No speech was recognised' }))
+vi.mock('../src/main/stt/parakeet', () => ({ parakeetAllowed: () => false }))
+vi.mock('../src/main/stt/parakeetModel', () => ({ isParakeetModelReady: () => false }))
 import { reprocessRecording } from '../src/main/reprocess'
 
 const WEBM = Buffer.from('webm')
@@ -20,6 +22,18 @@ describe('reprocessRecording', () => {
     transcribeAudio.mockResolvedValue('new text')
     expect(await reprocessRecording('r1', new Uint8Array([1, 2]))).toEqual({ status: 'completed', transcription: 'new text', error: undefined })
     expect(transcribeAudio).toHaveBeenCalledWith(WEBM, 'r1.webm', null, { buffer: Buffer.from([1, 2]), filename: 'audio.wav' })
+  })
+
+  it('sends it only to the engine the user picked, and remembers who made the text', async () => {
+    transcribeAudio.mockResolvedValue('new text')
+    expect(await reprocessRecording('r1', null, 'groq')).toMatchObject({ transcription: 'new text', provider: 'groq' })
+    expect(transcribeAudio.mock.calls[0][4]).toEqual({ only: 'groq' })
+    await expect(reprocessRecording('r1', null, 'toString')).rejects.toThrow('Unknown provider')
+    await expect(reprocessRecording('r1', null, { id: 'groq' })).rejects.toThrow('Unknown provider')
+    store.getRecording.mockReturnValue({ id: 'c1', filename: 'c1.webm', provider: 'conversation' })
+    await reprocessRecording('c1', null, 'deepgram')
+    expect(transcribeStoredConversation).toHaveBeenCalledWith('c1', 'deepgram')
+    expect(transcribeAudio).toHaveBeenCalledTimes(1)
   })
 
   it('a failure leaves an earlier text as it was, and the caller hears about it', async () => {

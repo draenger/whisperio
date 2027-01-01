@@ -9,6 +9,7 @@ import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDr
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
+import { enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -561,10 +562,11 @@ app.whenReady().then(() => {
       return null
     }
   }))
-  ipcMain.handle('recordings:reprocess', guard((_e, id: string, wav?: unknown) =>
+  ipcMain.handle('recordings:reprocess', guard((_e, id: string, wav?: unknown, only?: unknown) =>
     // The list that asked may be closed by now, and another one open.
-    reprocessRecording(id, wav).finally(() => sendToAllWindows('recordings:changed'))
+    reprocessRecording(id, wav, only).finally(() => sendToAllWindows('recordings:changed'))
   ))
+  ipcMain.handle('recordings:engines', guard((_e, id: string) => enginesToPickFrom(getEffectiveSettings(), getRecording(id)?.provider === 'conversation')))
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)
   ))

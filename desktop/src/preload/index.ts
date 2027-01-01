@@ -303,7 +303,9 @@ export interface RecordingsAPI {
   deleteByDate: (date: string) => Promise<void>
   getAudio: (id: string) => Promise<Buffer | null>
   /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
-  reprocess: (id: string, wav?: ArrayBuffer | null) => Promise<RecordingEntry | null>
+  reprocess: (id: string, wav?: ArrayBuffer | null, only?: string) => Promise<RecordingEntry | null>
+  /** The engines this recording could be transcribed with now. `on` = turned on in Providers. */
+  engines: (id: string) => Promise<{ id: string; label: string; on: boolean }[]>
   // ROUGH-FIRST on-demand cleanup (v1.4 PR2). See transcribe.ts's
   // cleanupOnDemand() for the main-process implementation this invokes —
   // NOTE: the ipcMain.handle('recordings:cleanup', ...) registration lives in
@@ -675,7 +677,8 @@ const recordingsApi: RecordingsAPI = {
   deleteAll: () => ipcRenderer.invoke('recordings:deleteAll'),
   deleteByDate: (date) => ipcRenderer.invoke('recordings:deleteByDate', date),
   getAudio: (id) => ipcRenderer.invoke('recordings:getAudio', id),
-  reprocess: (id, wav) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null),
+  reprocess: (id, wav, only) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null, only),
+  engines: (id) => ipcRenderer.invoke('recordings:engines', id),
   cleanup: (id, options) => ipcRenderer.invoke('recordings:cleanup', id, options),
   saveToFile: (scope) => ipcRenderer.invoke('recordings:saveToFile', scope),
   renameSpeaker: (id, speakerId, name) => ipcRenderer.invoke('recordings:renameSpeaker', id, speakerId, name),

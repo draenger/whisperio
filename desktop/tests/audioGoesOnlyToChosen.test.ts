@@ -27,6 +27,7 @@ vi.stubGlobal('fetch', async (u: string) => refuse(String(u)))
 
 import { getConfiguredDiarizingProvider, transcribeAudio, transcribeConversation } from '../src/main/transcribe'
 import { reprocessRecording } from '../src/main/reprocess'
+import { enginesToPickFrom } from '../src/main/stt/chosen'
 
 const HOST: Record<string, string> = {
   openai: 'api.openai.com',
@@ -96,6 +97,27 @@ describe('audio goes only to a chosen provider', () => {
       expect(await sent(run, { providerChain: ['openai'], openaiApiKey: '' })).toEqual([])
     })
   }
+
+  // "Re-transcribe with": the name the user clicked is the choice, whatever the list says.
+  it.each(Object.keys(HOST))('re-transcribe with %s: nobody else gets it', async (id) => {
+    h.entry = { id: '1', filename: 'a.webm', provider: 'openai' }
+    expect(await sent(() => reprocessRecording('1', WAV, id), { providerChain: ['groq', 'openai'], fallbackEnabled: true })).toEqual([HOST[id]])
+    h.hosts = []
+    h.entry = { id: '1', filename: 'a.webm', provider: 'conversation' }
+    expect(await sent(() => reprocessRecording('1', null, id), { providerChain: ['openai'] })).toEqual(SPEAKERS.includes(id) ? [HOST[id]] : [])
+    h.hosts = []
+    expect(await sent(() => reprocessRecording('1', null, 'openai'), { providerChain: ['deepgram'], openaiApiKey: '' })).toEqual([])
+  })
+
+  it('the menu lists only engines that are ready, and says which ones are turned off', () => {
+    const settings = { ...ALL_KEYS, providerChain: ['deepgram', 'groq'], mistralApiKey: '' } as never
+    const list = enginesToPickFrom(settings, false)
+    expect(list.slice(0, 2).map((e) => [e.id, e.on])).toEqual([['deepgram', true], ['groq', true]])
+    expect(list.slice(2).every((e) => !e.on)).toBe(true)
+    expect(list.map((e) => e.id)).not.toContain('mistral')
+    expect(list.map((e) => e.id)).not.toContain('parakeet')
+    expect(enginesToPickFrom(settings, true).map((e) => e.id).sort()).toEqual([...SPEAKERS].sort())
+  })
 
   it('says why a conversation was not sent, and what to do', async () => {
     h.settings = { ...ALL_KEYS, providerChain: ['groq'] }

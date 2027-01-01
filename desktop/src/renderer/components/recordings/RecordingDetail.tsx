@@ -6,6 +6,7 @@ import { providerName } from '../../providerNames'
 import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, STATUS_LABELS, mimeFromName } from './recording'
 import { ConversationSegments } from './ConversationSegments'
 import { CleanupMenu } from './CleanupMenu'
+import { EngineMenu } from './EngineMenu'
 import { makeStyles } from './styles'
 
 export function RecordingDetail({
@@ -18,6 +19,7 @@ export function RecordingDetail({
   onSaveToFile,
   savedToFile,
   onReprocess,
+  onReprocessWith,
   reprocessing,
   onDelete,
   deleteConfirm,
@@ -44,6 +46,7 @@ export function RecordingDetail({
   /** It was saved a moment ago. */
   savedToFile: boolean
   onReprocess: () => void
+  onReprocessWith: (engine: string) => void
   reprocessing: boolean
   onDelete: () => void
   /** Delete was pressed once; the next press deletes. */
@@ -302,6 +305,13 @@ export function RecordingDetail({
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
           {reprocessing ? 'Transcribing…' : 'Re-transcribe'}
         </button>
+        <EngineMenu
+          theme={theme}
+          style={ghostBtn}
+          disabled={reprocessing || audioGone}
+          load={() => window.api.recordings.engines(rec.id)}
+          onPick={onReprocessWith}
+        />
         {failed && needsProviderSettings(rec.error ?? '') && (
           <button onClick={() => window.api.settings.openTab('providers')} style={ghostBtn}>Open Providers</button>
         )}

@@ -318,7 +318,7 @@ export function RecordingsView(): ReactElement {
   }, [deleteDayConfirm, loadRecordings])
 
   const workingIds = useSyncExternalStore(onWorkingChange, () => working)
-  const handleReprocess = useCallback(async (id: string) => {
+  const handleReprocess = useCallback(async (id: string, only?: string) => {
     if (working.includes(id)) return // answers at once, so a double click cannot send the recording twice
     setWorking([...working, id])
     try {
@@ -326,7 +326,7 @@ export function RecordingsView(): ReactElement {
       // Local models cannot read the stored format, and only a window can convert it.
       let wav: ArrayBuffer | null = null
       const settings = await window.api.settings.load()
-      if (planAudioFormats(settings.providerChain, settings.experimentalParakeet === true).needsWav) {
+      if (planAudioFormats(only ? [only] : settings.providerChain, settings.experimentalParakeet === true).needsWav) {
         try {
           const audio = await window.api.recordings.getAudio(id)
           if (audio) wav = await webmToWav(new Uint8Array(audio).buffer)
@@ -334,7 +334,7 @@ export function RecordingsView(): ReactElement {
           console.error('[Whisperio] The recording could not be converted for a local model:', (err as Error)?.name)
         }
       }
-      await window.api.recordings.reprocess(id, wav)
+      await window.api.recordings.reprocess(id, wav, ...(only ? [only] : []))
       await loadRecordings()
     } catch (err) {
       console.error('[Whisperio] Failed to reprocess recording:', err)
@@ -436,6 +436,7 @@ export function RecordingsView(): ReactElement {
             onSaveToFile={() => handleSaveToFile({ id: selectedRec.id })}
             savedToFile={savedKey === selectedRec.id}
             onReprocess={() => handleReprocess(selectedRec.id)}
+            onReprocessWith={(engine) => handleReprocess(selectedRec.id, engine)}
             reprocessing={workingIds.includes(selectedRec.id)}
             deleteConfirm={deleteConfirmId === selectedRec.id}
             onDelete={async () => {
