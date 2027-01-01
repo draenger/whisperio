@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
-import { readFileSync, existsSync, renameSync, unlinkSync, statSync, openSync, writeSync, fsyncSync, closeSync } from 'fs'
+import { readFileSync, existsSync, unlinkSync, statSync, openSync, writeSync, fsyncSync, closeSync } from 'fs'
 import { join, dirname } from 'path'
-import { unlinkWithRetry } from './audioVault'
+import { renameWithRetry, unlinkWithRetry } from './audioVault'
 import { generateDataKey, DATA_KEY_BYTES } from './secretCrypto'
 
 /**
@@ -49,7 +49,7 @@ function atomicWrite(filePath: string, data: string): void {
     } finally {
       closeSync(fd)
     }
-    renameSync(tmp, filePath)
+    renameWithRetry(tmp, filePath)
   } catch (err) {
     try { unlinkSync(tmp) } catch { /* best-effort cleanup */ }
     throw err

@@ -117,6 +117,7 @@ test('what a provider answers does not stay on disk', async () => {
     await page.evaluate(() => window.api.recordings.cleanup('r1', { mode: 'full' }))
     expect(asked).toBeGreaterThan(0)
     await page.waitForTimeout(1000) // the cache is written a moment later
+    await l.app.close() // Windows does not let anybody read the files of Chromium while it runs
     const files = readdirSync(l.userDataDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
     expect(files.filter((f) => readFileSync(f).includes(MARK))).toEqual([])
   } finally {

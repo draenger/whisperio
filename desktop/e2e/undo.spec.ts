@@ -3,7 +3,7 @@ import { createServer } from 'http'
 import type { AddressInfo } from 'net'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
-import { launchApp, closeApp, overlayPage, type LaunchedApp } from './helpers'
+import { launchApp, closeApp, killApp, overlayPage, type LaunchedApp } from './helpers'
 
 /** How often Escape is pressed, each time at another moment. */
 const ROUNDS = Number(process.env['UNDO_ROUNDS'] ?? 2)
@@ -27,7 +27,7 @@ const server = createServer((req, res) => {
 })
 
 const settings = (): Record<string, unknown> => ({
-  providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, saveRecordings: true, recordingSounds: false
+  providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, saveRecordings: true, recordingSounds: false, restoreClipboard: false
 })
 const cli = (flag: string): Promise<void> => l.app.evaluate(({ app }, f) => { app.emit('second-instance', {}, ['Whisperio', f], '/') }, flag)
 
@@ -114,9 +114,7 @@ test('a program that is killed while Undo is offered leaves no sound behind', as
     await record(2300)
     await escape()
     await bar.waitForTimeout(((FIRST + i) * 1700) % 5000)
-    const gone = new Promise((r) => l.app.process().once('exit', r))
-    l.app.process().kill('SIGKILL')
-    await gone
+    await killApp(l.app)
     expect(withAudio(l.userDataDir)).toEqual([])
     for (const lock of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) rmSync(join(l.userDataDir, lock), { force: true })
     l = await launchApp(launch)

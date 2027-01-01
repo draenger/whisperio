@@ -60,10 +60,22 @@ describe('checking an own server', () => {
 
   it('whether it is still there takes one request, without any sound', async () => {
     server({ '/v1/audio/transcriptions': 500 })
-    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', true)).toMatchObject({ ok: true })
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', 'alive')).toMatchObject({ ok: true })
     expect(h.netFetch).toHaveBeenCalledTimes(1)
     h.netFetch.mockRejectedValue(new Error('net::ERR_CONNECTION_REFUSED'))
-    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', true)).toMatchObject({ ok: false })
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', 'alive')).toMatchObject({ ok: false })
+  })
+
+  it('a check that repeats by itself never sends sound, and says when only sound could tell', async () => {
+    h.netFetch.mockImplementation(async () => Response.json({}, { status: 500 }))
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', 'silent')).toMatchObject({ ok: false, unclear: true })
+    h.netFetch.mockImplementation(async () => Response.json({}, { status: 400 }))
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', 'silent')).toMatchObject({ ok: false, unclear: true })
+    // Gone from this address, and the other one says the same about everything.
+    h.netFetch.mockImplementation(async (url: string) => Response.json({}, { status: url.includes('/v1/') ? 404 : 400 }))
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', 'alive')).toMatchObject({ ok: false, unclear: true })
+    expect(h.netFetch.mock.calls.some(([, { body }]) => body instanceof FormData)).toBe(false)
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: false, sentSound: true })
   })
 
   it('something that answers every path the same way is not a speech server', async () => {

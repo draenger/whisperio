@@ -275,6 +275,17 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText(/Do you use Ctrl\+Shift\+C/)).toBeNull()
   })
 
+  it('does not ask about Ctrl+Shift+C when the person has just chosen it in Hotkeys', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ commandHotkey: 'F8', commandHotkeyAsked: false }) })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Command Mode Hotkey'))
+    for (const key of ['Control', 'Shift', 'C']) fireEvent.keyDown(window, { key })
+    for (const key of ['Control', 'Shift', 'C']) fireEvent.keyUp(window, { key })
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ commandHotkey: 'Ctrl+Shift+C', commandHotkeyAsked: true })))
+  })
+
   it('does not ask somebody who updates', async () => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: true, startupAsked: true }) })
     render(createElement(SettingsForm))
@@ -346,13 +357,39 @@ describe('SettingsForm — settings.load() failure handling', () => {
         await open(check)
         await screen.findByText('Ready')
         await act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
-        expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '', true)
+        expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '', 'alive')
         expect(screen.getByText('Ready')).toBeTruthy()
         await act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
         expect(screen.getByText('Server not ready')).toBeTruthy()
         await act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
-        expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '') // the whole check again
+        expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '', 'silent')
         expect(screen.getByText('Ready')).toBeTruthy()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('gets sound by itself once, and again only after it was gone', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        const unclear = { ok: false, unclear: true, message: '?' }
+        const broken = { ok: false, sentSound: true, message: 'Not ready. (error 500)' }
+        let gone = false
+        const check = vi.fn(async (_a: string, _k: string, _s: string, _m: string, quick?: string) =>
+          gone ? { ok: false, message: 'No answer.' } : quick ? unclear : broken)
+        const whole = (): number => check.mock.calls.filter((c) => !c[4]).length
+        const round = (): Promise<void> => act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
+        await open(check)
+        await screen.findByText('Server not ready')
+        for (let i = 0; i < 3; i++) await round()
+        expect(whole()).toBe(1)
+        expect(screen.getByText('Server not ready').closest('button')!.title).toContain('error 500') // what was found out stays
+        gone = true
+        await round()
+        expect(screen.getByText('Server not ready').closest('button')!.title).toContain('No answer')
+        gone = false
+        for (let i = 0; i < 3; i++) await round()
+        expect(whole()).toBe(2)
       } finally {
         vi.useRealTimers()
       }

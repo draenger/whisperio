@@ -3,7 +3,7 @@ import { spawnSync } from 'child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { launchApp, closeApp, openSettingsWindow, type LaunchedApp } from './helpers'
+import { launchApp, closeApp, killApp, openSettingsWindow, type LaunchedApp } from './helpers'
 
 const FAKE_MIC = ['--use-fake-device-for-media-stream']
 const barVisible = (l: LaunchedApp): Promise<boolean> =>
@@ -21,9 +21,7 @@ test('a conversation outlives the settings window and a killed app', async () =>
     expect(await barVisible(l)).toBe(true)
     await expect(bar.getByTestId('overlay-stop')).toBeVisible()
 
-    const exited = new Promise((r) => l.app.process().once('exit', r))
-    l.app.process().kill('SIGKILL')
-    await exited
+    await killApp(l.app)
     l = await launchApp({ args: FAKE_MIC, userDataDir: l.userDataDir })
     const again = await openSettingsWindow(l.app)
     await expect.poll(() => again.evaluate(async () => (await window.api.recordings.list()).map((r) => [r.provider, r.status, r.size > 1000])))

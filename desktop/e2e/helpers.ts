@@ -134,8 +134,20 @@ export async function launchApp(opts: {
   // created earlier). A cold first launch under xvfb can take several seconds,
   // so never emit before the app reports ready.
   await app.evaluate(({ app: a }) => a.whenReady())
+  pids.set(app, await app.evaluate(() => process.pid))
 
   return { app, userDataDir }
+}
+
+/** On Windows Playwright starts Electron through a shell, so app.process() is not the app itself. */
+const pids = new WeakMap<ElectronApplication, number>()
+
+/** Ends the app the hard way, as a crash or the Task Manager does, and waits until it is gone. */
+export async function killApp(app: ElectronApplication): Promise<void> {
+  const shell = app.process()
+  const gone = shell.exitCode !== null || shell.signalCode !== null ? Promise.resolve() : new Promise((r) => shell.once('exit', r))
+  process.kill(pids.get(app)!, 'SIGKILL')
+  await gone
 }
 
 /** Closes the app and deletes its temp userData dir. Never throws — a failed
@@ -149,7 +161,7 @@ export async function closeApp({ app, userDataDir }: LaunchedApp): Promise<void>
     new Promise<boolean>((r) => setTimeout(() => r(false), CLOSE_TIMEOUT_MS))
   ])
   if (!closed) {
-    try { app.process().kill('SIGKILL') } catch { /* already gone */ }
+    try { await killApp(app) } catch { /* already gone */ }
   }
   mainLogs.delete(app)
   rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

@@ -14,6 +14,8 @@ export interface ServerAnswer {
   ok?: boolean
   message?: string
   suggestion?: string
+  /** It has got a second of silence and did not make text of it. */
+  sentSound?: boolean
   /** It has not answered in time, which a busy server does too. */
   late?: boolean
 }

@@ -1638,7 +1638,7 @@ function sealCorruptBackups(): { sealed: number; left: number } {
       const out = `${p}.sealed.json`
       const tmp = `${out}.tmp`
       writeFileSync(tmp, serializeEnvelope(sealIndexPayload(key, readFileSync(p, 'utf-8'))), 'utf-8')
-      renameSync(tmp, out)
+      renameWithRetry(tmp, out)
       // only after the sealed copy is in place; overwrite failure falls back to a plain unlink
       if (secureDeleteFile(p) === 'failed') throw new Error('plaintext backup could not be removed')
       sealed++

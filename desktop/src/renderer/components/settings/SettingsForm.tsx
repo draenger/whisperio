@@ -575,15 +575,20 @@ export function SettingsForm(): ReactElement {
   const serverKey = sttApiKeyServer === serverOrigin(openaiBaseUrl) ? sttApiKey : ''
   const [serverSaid, setServerSaid] = useState<ServerAnswer | null>(null)
   /** `quietly` = the last answer stays on the screen until the new one is there. */
-  const checkServer = (address: string, model = whisperModel, quietly = false, onlyAlive = false): void => {
+  const checkServer = (address: string, model = whisperModel, quietly = false, quick?: 'alive' | 'silent'): void => {
     if (!address.trim()) return
     const asked = { address, key: sttApiKeyServer === serverOrigin(address) ? sttApiKey : '' }
     const note = (said: Partial<ServerAnswer>): void =>
       setServerSaid((now) => (now?.address === address && now.key === asked.key ? { ...asked, ...said } : now))
     if (!quietly) setServerSaid({ ...asked, asking: true })
-    void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model, ...(onlyAlive ? [true] : [])))
-      // Busy, maybe with a dictation, is not gone.
-      .then((said) => (onlyAlive && said?.late) || note(said ?? { ok: false, message: 'The server could not be checked.' }))
+    void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model, ...(quick ? [quick] : [])))
+      .then((said) => {
+        // Busy, maybe with a dictation, is not gone.
+        if (said?.late && (quick === 'alive' || (quick && serverSaid?.sentSound))) return
+        // Only sound can tell. It gets that once, and again only after it was gone.
+        if (said?.unclear) { if (!serverSaid?.sentSound) checkServerNow.current(address, model, true); return }
+        note(said ?? { ok: false, message: 'The server could not be checked.' })
+      })
       .catch(() => note({ ok: false, message: 'The server could not be checked.' }))
   }
   const serverAnswer = serverSaid?.address === openaiBaseUrl && serverSaid.key === serverKey ? serverSaid : null
@@ -607,7 +612,7 @@ export function SettingsForm(): ReactElement {
   useEffect(() => {
     if (!serverSpoke) return undefined
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') checkServerNow.current(openaiBaseUrl, undefined, true, serverIsReady)
+      if (document.visibilityState !== 'hidden') checkServerNow.current(openaiBaseUrl, undefined, true, serverIsReady ? 'alive' : 'silent')
     }, ASK_SERVER_EVERY_MS)
     return () => clearInterval(timer)
   }, [serverSpoke, serverIsReady, openaiBaseUrl])
@@ -994,7 +999,7 @@ export function SettingsForm(): ReactElement {
                       dictateAndSendHotkey={dictateAndSendHotkey}
                       setDictateAndSendHotkey={setDictateAndSendHotkey}
                       commandHotkey={commandHotkey}
-                      setCommandHotkey={setCommandHotkey}
+                      setCommandHotkey={(v) => { setCommandHotkey(v); setCommandHotkeyAsked(true) }}
                       hotkeyMode={hotkeyMode}
                       setHotkeyMode={setHotkeyMode}
                       status={hotkeys}

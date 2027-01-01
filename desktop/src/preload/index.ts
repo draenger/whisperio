@@ -522,7 +522,7 @@ export interface ParakeetAPI {
 export interface ServerAPI {
   status: () => Promise<ServerStatus>
   /** Asks the person's own server, and nobody else, whether it can turn speech into text. No recording is sent. */
-  check: (address: string, key: string, keyServer: string, model: string, onlyAlive?: boolean) => Promise<{ ok: boolean; message: string; suggestion?: string; late?: boolean }>
+  check: (address: string, key: string, keyServer: string, model: string, quick?: 'alive' | 'silent') => Promise<{ ok: boolean; message: string; suggestion?: string; late?: boolean; unclear?: boolean; sentSound?: boolean }>
   start: (modelFilename: string) => Promise<ServerStatus>
   stop: () => Promise<ServerStatus>
   onStatusChanged: (callback: (status: ServerStatus) => void) => () => void
@@ -905,7 +905,7 @@ const parakeetApi: ParakeetAPI = {
 
 const serverApi: ServerAPI = {
   status: () => ipcRenderer.invoke('server:status'),
-  check: (address, key, keyServer, model, onlyAlive) => ipcRenderer.invoke('server:check', address, key, keyServer, model, onlyAlive),
+  check: (address, key, keyServer, model, quick) => ipcRenderer.invoke('server:check', address, key, keyServer, model, quick),
   start: (modelFilename) => ipcRenderer.invoke('server:start', modelFilename),
   stop: () => ipcRenderer.invoke('server:stop'),
   onStatusChanged: (callback: (status: ServerStatus) => void) => {

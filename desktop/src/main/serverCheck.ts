@@ -13,7 +13,17 @@ export interface ServerCheck {
   suggestion?: string
   /** It took the request and has not answered yet: busy, or stuck. Nobody can tell which. */
   late?: boolean
+  /** Without sound nobody can tell, and it was not allowed to send any. */
+  unclear?: boolean
+  /** It has got sound and did not make text of it. Asking the same way again would say the same. */
+  sentSound?: boolean
 }
+
+/**
+ * For a check that repeats by itself. Both send no sound: the server may cost money or be slow.
+ * `alive`: it was fine a moment ago, so one request is enough to see that it is still there. `silent`: it was not.
+ */
+export type QuickCheck = 'alive' | 'silent'
 
 const TIMEOUT_MS = 8000
 const BOUNDARY = 'whisperio-check'
@@ -34,7 +44,7 @@ const isV1 = (address: string): boolean => address.includes('/v1')
 /** The same rule as in transcribe.ts. */
 const endpointOf = (address: string): string => `${address}${isV1(address) ? '/audio/transcriptions' : '/inference'}`
 
-interface Asked { key: string; model: string }
+interface Asked { key: string; model: string; quick?: QuickCheck; sentSound?: boolean }
 
 const isRedirect = (err: unknown): boolean => /redirect/i.test((err as Error | null)?.message ?? '')
 async function post(url: string, { key }: Asked, body: string | FormData, type?: string): Promise<Response> {
@@ -53,8 +63,12 @@ const askEmpty = async (url: string, asked: Asked): Promise<Response> => {
   return response
 }
 
+type Answer = 'ok' | 'elsewhere' | 'unclear' | number
+
 /** The certain way, for a server whose answer to an empty request says nothing. */
-async function askWithSilence(url: string, asked: Asked): Promise<'ok' | 'elsewhere' | number> {
+async function askWithSilence(url: string, asked: Asked): Promise<Answer> {
+  if (asked.quick) return 'unclear'
+  asked.sentSound = true
   const form = new FormData()
   form.append('file', new Blob([new Uint8Array(silence())], { type: 'audio/wav' }), 'audio.wav')
   form.append('model', asked.model)
@@ -68,7 +82,7 @@ async function askWithSilence(url: string, asked: Asked): Promise<'ok' | 'elsewh
   return typeof said?.text === 'string' ? 'ok' : 'elsewhere'
 }
 
-async function ask(address: string, asked: Asked, onlyAlive = false): Promise<'ok' | 'elsewhere' | number> {
+async function ask(address: string, asked: Asked, onlyAlive = false): Promise<Answer> {
   const url = endpointOf(address)
   const response = await askEmpty(url, asked)
   const { status } = response
@@ -85,9 +99,8 @@ async function ask(address: string, asked: Asked, onlyAlive = false): Promise<'o
 /**
  * Whether dictation would work with the user's own server. Nothing that was recorded is sent, at most a second of silence. Only the server at
  * `address` is asked, and it gets the key only when the key was entered for it. Never throws.
- * `onlyAlive`: it was fine a moment ago, so one empty request is enough to see that it is still there.
  */
-export async function checkOwnServer(address: unknown, key: unknown, keyServer: unknown, model: unknown, onlyAlive = false): Promise<ServerCheck> {
+export async function checkOwnServer(address: unknown, key: unknown, keyServer: unknown, model: unknown, quick?: QuickCheck): Promise<ServerCheck> {
   const typed = typeof address === 'string' ? address.trim() : ''
   if (!typed) return { ok: false, message: 'Enter the address of the server first.' }
   const full = fullAddress(typed)
@@ -102,14 +115,23 @@ export async function checkOwnServer(address: unknown, key: unknown, keyServer: 
   if (managedServerCanStart(full, typeof model === 'string' ? model : '')) return { ok: true, message: 'Whisperio starts this model when you dictate.' }
   const token = typeof key === 'string' && origin === keyServer ? key.trim() : ''
   if (/[^\x20-\x7e]/.test(token)) return { ok: false, message: 'The key has a character that no key has. Copy it again.' }
-  const asked = { key: token, model: modelFor(full, typeof model === 'string' ? model : '') }
+  const asked: Asked = { key: token, model: modelFor(full, typeof model === 'string' ? model : ''), quick }
+  const said = await askServer(full, host, asked)
+  return asked.sentSound && !said.ok ? { ...said, sentSound: true } : said
+}
+
+async function askServer(full: string, host: string, asked: Asked): Promise<ServerCheck> {
+  const unclear = { ok: false, unclear: true, message: `${host} answers, but whether it can turn speech into text is not known.` }
   try {
-    const answer = await ask(full, asked, onlyAlive)
+    const answer = await ask(full, asked, asked.quick === 'alive')
     if (answer === 'ok') return { ok: true, message: `${host} answers and can turn speech into text.` }
-    if (answer === 401 || answer === 403) return { ok: false, message: token ? 'Your server does not accept this key.' : 'Your server needs a key. Enter it below.' }
+    if (answer === 401 || answer === 403) return { ok: false, message: asked.key ? 'Your server does not accept this key.' : 'Your server needs a key. Enter it below.' }
+    if (answer === 'unclear') return unclear
     if (answer !== 'elsewhere') return { ok: false, message: `Your server is there, but not ready. Check that its model is loaded. (error ${answer})` }
     const other = isV1(full) ? full.replace(/\/v1(\/.*)?$/, '') : `${full}/v1`
-    if ((await ask(other, asked).catch(() => 'elsewhere')) === 'ok') return { ok: false, message: 'The address is almost right.', suggestion: other }
+    const there = await ask(other, asked).catch(() => 'elsewhere')
+    if (there === 'unclear') return unclear
+    if (there === 'ok') return { ok: false, message: 'The address is almost right.', suggestion: other }
     return {
       ok: false,
       message: 'A server answers, but there is no speech to text at this address. Most servers need /v1 at the end; whisper-server of whisper.cpp needs the address without it.'

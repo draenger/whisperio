@@ -151,9 +151,10 @@ export function peekIsEncryptedAudio(path: string): boolean {
 
 // Windows hands out a transient EPERM/EBUSY for a rename when another process (Defender, an
 // indexer, a backup agent) still holds the freshly-written temp file open. The window is short, so
-// a few immediate retries turn a spurious failure into a normal write. Shared by the index writer
-// (recordingStore) and the audio writer.
+// a few retries turn a spurious failure into a normal write. Shared by the index writer
+// (recordingStore) and the audio writer. Without a pause all of them would be over within a millisecond.
 const RENAME_RETRIES = 5
+const pause = (attempt: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * 2 ** attempt) }
 const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
 
 export function isTransientRenameError(err: unknown): boolean {
@@ -168,8 +169,8 @@ export function renameWithRetry(from: string, to: string): void {
       renameSync(from, to)
       return
     } catch (err) {
-      if (attempt < RENAME_RETRIES - 1 && isTransientRenameError(err)) continue
-      throw err
+      if (attempt >= RENAME_RETRIES - 1 || !isTransientRenameError(err)) throw err
+      pause(attempt)
     }
   }
 }
@@ -203,6 +204,7 @@ export function unlinkWithRetry(path: string): void {
       return
     } catch (err) {
       if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') return
+      // No pause here: "delete everything" goes through many files, and the app would stand still.
       if (attempt < RENAME_RETRIES - 1 && isTransientRenameError(err)) continue
       throw err
     }

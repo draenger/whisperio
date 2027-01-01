@@ -177,7 +177,9 @@ describe('rename retry policy', () => {
     writeFileSync(a, 'x')
     fsh.renameCode = 'EACCES'
     fsh.renameFailTimes = 4
+    const before = performance.now()
     renameWithRetry(a, join(testDir, 'b.bin'))
+    expect(performance.now() - before).toBeGreaterThan(100) // as long as an antivirus may hold the file
     expect(fsh.renameCalls).toBe(5)
     expect(existsSync(join(testDir, 'b.bin'))).toBe(true)
   })

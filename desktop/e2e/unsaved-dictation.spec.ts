@@ -10,7 +10,7 @@ const withAudio = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name))
-    .filter((file) => { const all = readFileSync(file); return all.includes('OpusHead') || all.includes('WAVEfmt') })
+    .filter((file) => { try { const all = readFileSync(file); return all.includes('OpusHead') || all.includes('WAVEfmt') } catch { return false } }) // Windows locks some files of Chromium
 
 test('"Save recordings" is off and the provider fails: the recording waits on the bar, and is on disk only after Save', async () => {
   let fails = true
@@ -23,7 +23,7 @@ test('"Save recordings" is off and the provider fails: the recording waits on th
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const l = await launchApp({
     args: ['--use-fake-device-for-media-stream'],
-    settings: { providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, saveRecordings: false }
+    settings: { providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, saveRecordings: false, restoreClipboard: false }
   })
   const cli = (flag: string): Promise<void> => l.app.evaluate(({ app }, f) => { app.emit('second-instance', {}, ['Whisperio', f], '/') }, flag)
   try {
@@ -67,7 +67,7 @@ test('a dictation that is saved in Recordings and failed can be tried again on t
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   const l = await launchApp({
     args: ['--use-fake-device-for-media-stream'],
-    settings: { providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, saveRecordings: true }
+    settings: { providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, saveRecordings: true, restoreClipboard: false }
   })
   const cli = (flag: string): Promise<void> => l.app.evaluate(({ app }, f) => { app.emit('second-instance', {}, ['Whisperio', f], '/') }, flag)
   try {

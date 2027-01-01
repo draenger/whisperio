@@ -1,6 +1,7 @@
 import { app, safeStorage } from 'electron'
-import { readFileSync, writeFileSync, existsSync, renameSync } from 'fs'
+import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'fs'
 import { join } from 'path'
+import { renameWithRetry } from '../audioVault'
 import { errName } from './errName'
 
 /**
@@ -70,8 +71,13 @@ export { errName } from './errName'
 
 function atomicWrite(filePath: string, data: string): void {
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tmp, data, 'utf-8')
-  renameSync(tmp, filePath)
+  try {
+    writeFileSync(tmp, data, 'utf-8')
+    renameWithRetry(tmp, filePath)
+  } catch (err) {
+    try { unlinkSync(tmp) } catch { /* it may never have been there */ }
+    throw err
+  }
 }
 
 /**

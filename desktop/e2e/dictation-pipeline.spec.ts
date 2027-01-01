@@ -60,7 +60,7 @@ test('speech is recorded, transcribed by the configured server and put on the cl
   await toggle()
 
   await expect
-    .poll(() => launched.app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 20_000 })
+    .poll(() => launched.app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 20_000, intervals: [100] }) // it is there for 0.7 s only
     .toBe('Hello from the test microphone.')
 
   expect(uploads).toHaveLength(1)
