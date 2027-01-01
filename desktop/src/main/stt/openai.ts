@@ -28,16 +28,14 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
   parts.push(audioBuffer)
   parts.push(Buffer.from('\r\n'))
 
-  if (!directUrl) {
-    // OpenAI format — send model and prompt
+  // An own server gets them too: it may hold several models. whisper.cpp reads the prompt and skips the model.
+  parts.push(Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${safeModel}\r\n`
+  ))
+  if (prompt) {
     parts.push(Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${safeModel}\r\n`
+      `--${boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n${safePrompt}\r\n`
     ))
-    if (prompt) {
-      parts.push(Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n${safePrompt}\r\n`
-      ))
-    }
   }
 
   // response_format for whisper.cpp

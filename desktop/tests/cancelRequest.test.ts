@@ -16,7 +16,7 @@ import { transcribeAudio } from '../src/main/transcribe'
 import { cancelDictationRequest, withCancel } from '../src/main/stt/cancel'
 import { friendlyError } from '../src/shared/errorText'
 
-const KEYS = { openaiApiKey: 'k', elevenlabsApiKey: 'k', groqApiKey: 'k', mistralApiKey: 'k', deepgramApiKey: 'k', assemblyaiApiKey: 'k', replicateApiKey: 'k' }
+const KEYS = { openaiApiKey: 'k', elevenlabsApiKey: 'k', groqApiKey: 'k', mistralApiKey: 'k', deepgramApiKey: 'k', assemblyaiApiKey: 'k', replicateApiKey: 'k', customVocabulary: '', removedDefaultVocabulary: [] }
 const AUDIO = Buffer.from('audio')
 let session = 0
 const hanging = (): Record<string, ReturnType<typeof vi.fn>> => ({ on: vi.fn(), setHeader: vi.fn(), write: vi.fn(), end: vi.fn(), abort: vi.fn() })
