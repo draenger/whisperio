@@ -33,6 +33,7 @@ import {
   estimateCostUsd,
   type LLMCatalogProviderId
 } from './llm/models'
+import { webmSeconds } from './webmLength'
 import { OPENAI_STT_MODEL, OPENAI_STT_PRICE } from '../shared/openaiModels'
 
 export interface ProviderMonthlyUsage {
@@ -375,31 +376,20 @@ export function recordSTT(opts: RecordSTTOptions): Promise<void> {
 // Audio-duration estimation (shared helper for transcribe.ts's call sites)
 // ---------------------------------------------------------------------------
 
-// The renderer (useDictation.ts) DOES track the real wall-clock recording
-// duration, but only passes it to recordings:save, not to dictation:transcribe
-// / transcribeAudio — threading it through touches the renderer and preload
-// transcribe() signature, which is out of scope for this metering pass.
-// Until then, estimate from the buffer itself:
-//  - '.wav' (produced by useDictation's webmToWav conversion, used for the
-//    selfhosted chain) is a fixed 16kHz mono 16-bit PCM format with a 44-byte
-//    header, so byte size gives an EXACT duration.
-//  - anything else (the default '.webm', Opus-encoded via MediaRecorder) has
-//    no fixed bitrate; this assumes a typical ~24kbps mono voice encode. Good
-//    enough for a usage dashboard, NOT for billing reconciliation.
+// From the file itself: a '.wav' always has the same format here, and a '.webm' has the time of every block
+// (webmLength.ts). Only when neither can be read, the length is taken from the usual rate of the recorder.
 const WAV_HEADER_BYTES = 44
 const WAV_BYTES_PER_SECOND = 32_000 // 16000 Hz * 1 channel * 2 bytes/sample
-const WEBM_OPUS_ASSUMED_BYTES_PER_SECOND = 3_000 // ~24 kbps mono voice, rough estimate
+/** About what a second of recording takes at the usual rate of the recorder. */
+export const WEBM_BYTES_PER_SECOND = 13_000
 
-/**
- * Best-effort duration (in seconds) of a recorded dictation buffer, for usage
- * metering only. Never throws; an empty/missing buffer is 0 seconds.
- */
+/** Length in seconds of a recorded dictation. Never throws; an empty/missing buffer is 0 seconds. */
 export function estimateAudioSeconds(audioBuffer: Buffer, filename: string): number {
   if (!audioBuffer || audioBuffer.length === 0) return 0
   if (filename.toLowerCase().endsWith('.wav')) {
     return Math.max(0, (audioBuffer.length - WAV_HEADER_BYTES) / WAV_BYTES_PER_SECOND)
   }
-  return audioBuffer.length / WEBM_OPUS_ASSUMED_BYTES_PER_SECOND
+  return webmSeconds(audioBuffer) ?? audioBuffer.length / WEBM_BYTES_PER_SECOND
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { join } from 'path'
-import { mkdirSync, rmSync, existsSync, writeFileSync, readdirSync } from 'fs'
+import { mkdirSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'fs'
 import { tmpdir } from 'os'
 
 const testDir = join(tmpdir(), `whisperio-usage-test-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
@@ -345,9 +345,14 @@ describe('usageTracker', () => {
       expect(estimateAudioSeconds(buffer, 'audio.wav')).toBeCloseTo(5)
     })
 
-    it('estimates .webm duration from an assumed opus bitrate', () => {
-      const buffer = Buffer.alloc(5 * 3_000)
-      expect(estimateAudioSeconds(buffer, 'audio.webm')).toBeCloseTo(5)
+    it('reads the length of a real .webm from its blocks, whatever its rate', () => {
+      // Three seconds from the recorder of Electron. By its bytes it was 13.7.
+      const file = readFileSync(join(__dirname, 'fixtures', 'recorder.webm'))
+      expect(estimateAudioSeconds(file, 'audio.webm')).toBeCloseTo(3, 1)
+    })
+
+    it('only what cannot be read is counted by the usual rate of the recorder', () => {
+      expect(estimateAudioSeconds(Buffer.alloc(5 * 13_000), 'audio.webm')).toBeCloseTo(5)
     })
 
     it('returns 0 for an empty buffer', () => {

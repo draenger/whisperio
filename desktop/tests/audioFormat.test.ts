@@ -167,6 +167,6 @@ describe('usage metering duration', () => {
     await transcribeAudio(WEBM, 'audio.webm', null, { buffer: big, filename: 'audio.wav' })
     expect(mockRecordSTT.mock.calls[0][0].audioSeconds).toBeCloseTo((big.length - 44) / 32000, 3)
     await transcribeAudio(WEBM, 'audio.webm')
-    expect(mockRecordSTT.mock.calls[1][0].audioSeconds).toBeCloseTo(WEBM.length / 3000, 6)
+    expect(mockRecordSTT.mock.calls[1][0].audioSeconds).toBeCloseTo(WEBM.length / 13_000, 6)
   })
 })
