@@ -89,6 +89,19 @@ describe('autoPaste (linux / xdotool)', () => {
     expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'])
   })
 
+  it('a paste that was cancelled while it waited presses nothing and gives the clipboard back; the next one works', async () => {
+    const m = await load('linux')
+    const p = m.autoPaste('unwanted', { restoreClipboard: true })
+    await vi.advanceTimersByTimeAsync(200)
+    m.dropPaste()
+    await run(p)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(h.execFile).not.toHaveBeenCalled()
+    expect(h.state.text).toBe('ORIGINAL')
+    await run(m.autoPaste('wanted'))
+    expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'])
+  })
+
   it('sendEnter fires Return via xdotool', async () => {
     const m = await load('linux')
     m.sendEnter()

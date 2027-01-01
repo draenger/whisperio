@@ -32,6 +32,10 @@ describe('audioStaysHere', () => {
     expect(audioStaysHere({})).toBe(false)
   })
 
+  it('an unknown provider alone is not on this computer: its audio goes to OpenAI', () => {
+    expect(audioStaysHere({ providerChain: ['parakeet'], openaiApiKey: 'sk-1' })).toBe(false)
+  })
+
   it('not while the settings are unknown, and not when only cloud providers without a key are on', () => {
     expect(audioStaysHere({ ...local, settingsUnknown: 'damaged' })).toBe(false)
     expect(audioStaysHere({ providerChain: ['openai'], openaiApiKey: '' })).toBe(false)

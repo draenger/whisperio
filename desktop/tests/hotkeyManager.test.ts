@@ -69,12 +69,14 @@ const mockAutoPaste = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
+const mockDropPaste = vi.fn()
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
-  sendEnter: (...args: unknown[]) => mockSendEnter(...args)
+  sendEnter: (...args: unknown[]) => mockSendEnter(...args),
+  dropPaste: (...args: unknown[]) => mockDropPaste(...args)
 }))
 
 // --- settingsManager mock (configurable per test) ---
@@ -211,6 +213,91 @@ describe('hotkeyManager', () => {
       }
       expect(mod.getState()).toBe('transcribing')
       expect(notices()).toHaveLength(1)
+    })
+
+    it.each([500, 660])('a key let go right after its first repeat, %i ms in, is still one press', async (firstRepeat) => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(firstRepeat)
+      await press()
+      vi.advanceTimersByTime(3500)
+      expect(mod.getState()).toBe('transcribing')
+      await result('Hello')
+      expect(mockAutoPaste).toHaveBeenCalledWith('Hello')
+    })
+
+    it.each([30, 100, 200, 250])('a key that waits a second and then repeats every %i ms is one press', async (every) => {
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(1000) // the longest wait that Windows offers
+      for (let t = 0; t < 4000; t += every) {
+        await press()
+        vi.advanceTimersByTime(every)
+      }
+      expect(mod.getState()).toBe('transcribing')
+    })
+
+    it('a second press just before the text comes stops the paste, and the next recording goes on', async () => {
+      let pasted = (): void => {}
+      mockAutoPaste.mockReturnValueOnce(new Promise<void>((resolve) => { pasted = resolve }))
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(1000)
+      await press()
+      vi.advanceTimersByTime(50)
+      const pasting = result('Hello')
+      expect(mod.getState()).toBe('pasting')
+      expect(mockDropPaste).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(mod.getState()).toBe('idle')
+      expect(mockDropPaste).toHaveBeenCalledTimes(1)
+      await press()
+      expect(mod.getState()).toBe('recording')
+      pasted()
+      await pasting
+      expect(mod.getState()).toBe('recording')
+    })
+
+    it('a cancelled dictate-and-send presses no Enter', async () => {
+      let pasted = (): void => {}
+      mockAutoPaste.mockReturnValueOnce(new Promise<void>((resolve) => { pasted = resolve }))
+      mod.cliCancel()
+      vi.advanceTimersByTime(1000)
+      await mod.cliSend()
+      await mod.cliToggle()
+      sessionId = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
+      const pasting = result('Hello')
+      mod.cliCancel()
+      pasted()
+      await vi.advanceTimersByTimeAsync(200)
+      await pasting
+      expect(mockSendEnter).not.toHaveBeenCalled()
+    })
+
+    it.each([true, false])('a cancelled command: the late answer (good: %s) changes nothing', async (ok) => {
+      let answer = (_: unknown): void => {}
+      mockRewriteClipboardForCommand.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+      mockClipboardReadText.mockReturnValue('old text')
+      mod.cliCancel()
+      mockSettings.commandHotkey = 'F8'
+      mod.reRegisterHotkeys()
+      const command = mockRegister.mock.calls.find((c) => c[0] === 'F8')![1] as () => Promise<void>
+      vi.advanceTimersByTime(1000)
+      await command()
+      vi.advanceTimersByTime(1000)
+      await command()
+      sessionId = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
+      const rewriting = result('make it shorter')
+      await pressTwice(command)
+      vi.advanceTimersByTime(1000)
+      expect(mod.getState()).toBe('idle')
+      await press()
+      expect(mod.getState()).toBe('recording')
+      answer(ok ? { ok, text: 'new text' } : { ok })
+      await rewriting
+      expect(mockAutoPaste).not.toHaveBeenCalled()
+      expect(mockHandleCommandError).not.toHaveBeenCalled()
+      expect(mod.getState()).toBe('recording')
     })
 
     it('the key that cancelled, still held down, does not start a new recording', async () => {
