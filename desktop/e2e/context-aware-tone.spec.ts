@@ -10,7 +10,7 @@ test('clicking the context-aware-tone toggle persists and survives window reopen
   const launched = await launchApp()
   try {
     const page = await openSettingsWindow(launched.app)
-    await openTab(page, 'Providers')
+    await openTab(page, 'AI text')
 
     // Confirms we actually navigated into the right section before clicking.
     await expect(page.getByText('Context-aware tone', { exact: true })).toBeVisible()
@@ -46,7 +46,7 @@ test('clicking the context-aware-tone toggle persists and survives window reopen
     // React state, must still be flipped.
     await page.close()
     const reopened = await openSettingsWindow(launched.app)
-    await openTab(reopened, 'Providers')
+    await openTab(reopened, 'AI text')
 
     const after = await reopened.evaluate(() => window.api.settings.load())
     expect((after as unknown as { contextAwareTone: boolean }).contextAwareTone).toBe(!initialEnabled)
@@ -72,7 +72,7 @@ test('adding an app -> tone table entry persists to settings.json', async () => 
   })
   try {
     const page = await openSettingsWindow(launched.app)
-    await openTab(page, 'Providers')
+    await openTab(page, 'AI text')
 
     await expect(page.getByText('Context-aware tone', { exact: true })).toBeVisible()
 
@@ -101,7 +101,7 @@ test('adding an app -> tone table entry persists to settings.json', async () => 
     // Survives a reopen too, not just in-memory React state.
     await page.close()
     const reopened = await openSettingsWindow(launched.app)
-    await openTab(reopened, 'Providers')
+    await openTab(reopened, 'AI text')
     const after = await reopened.evaluate(() => window.api.settings.load())
     expect((after as unknown as { toneMap: Record<string, string> }).toneMap).toMatchObject({
       slack: 'casual',

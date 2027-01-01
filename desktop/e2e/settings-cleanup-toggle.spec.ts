@@ -11,7 +11,7 @@ test('clicking the AI Cleanup toggle persists and survives window reopen', async
   const launched = await launchApp()
   try {
     const page = await openSettingsWindow(launched.app)
-    await openTab(page, 'Providers')
+    await openTab(page, 'AI text')
 
     // Confirms we actually navigated into the right section before clicking —
     // a real click-test, not just "the window opened".
@@ -42,7 +42,7 @@ test('clicking the AI Cleanup toggle persists and survives window reopen', async
     // load) — the persisted value, not just React state, must still be flipped.
     await page.close()
     const reopened = await openSettingsWindow(launched.app)
-    await openTab(reopened, 'Providers')
+    await openTab(reopened, 'AI text')
 
     const after = await reopened.evaluate(() => window.api.settings.load())
     expect((after as unknown as { cleanupEnabled: boolean }).cleanupEnabled).toBe(!initialEnabled)
@@ -66,7 +66,7 @@ for (const [how, leave] of [
     const l = await launchApp({ settings: { checkForUpdates: false, cleanupEnabled: false } })
     try {
       const page = await openSettingsWindow(l.app)
-      await openTab(page, 'Providers')
+      await openTab(page, 'AI text')
       await page.getByText('Enable AI cleanup', { exact: true }).click()
       await leave(l)
       await expect.poll(() => JSON.parse(readFileSync(join(l.userDataDir, 'settings.json'), 'utf-8')).cleanupEnabled, { timeout: 5000 }).toBe(true)

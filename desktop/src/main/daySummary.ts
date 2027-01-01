@@ -45,9 +45,9 @@ function prepare(kind: 'summary' | 'sort', day: unknown, agreed: unknown, wanted
   } catch (err) {
     return error((err as Error).message) // Unknown settings: nothing is sent.
   }
-  if (!settings.cleanupEnabled) return error('Turn on AI cleanup in Settings, Providers to use this.')
+  if (!settings.cleanupEnabled) return error('Turn on AI cleanup in Settings, AI text to use this.')
   const undecided = undecidedAiServer(settings)
-  if (undecided) return error(`Choose in Settings, Providers, which key ${hostOf(undecided)} gets. Until then nothing is sent there.`)
+  if (undecided) return error(`Choose in Settings, AI text, which key ${hostOf(undecided)} gets. Until then nothing is sent there.`)
 
   const notes = getRecordings().filter((r) => hasText(r) && days.includes(dayOf(new Date(r.timestamp))) && wanted(r)).reverse()
   if (notes.length === 0) return error(nothing)
@@ -150,5 +150,5 @@ export function readSorting(answer: string, ids: string[], custom: CustomCategor
 
 export function hint(s: AppSettings): string {
   if (ownAiServer(s) || s.aiProvider === 'local') return aiServerKeyFor(s) ? 'Check that it is running and that its key is right.' : 'Check that it is running.'
-  return 'Check the connection and the key in Settings, Providers.'
+  return `Check the connection and the key in Settings, ${s.aiProvider === 'openai' ? 'Providers' : 'AI text'}.`
 }

@@ -238,7 +238,7 @@ function waitsForDecision(settings: AppSettings): boolean {
   const server = undecidedAiServer(settings)
   if (server && server !== toldAboutServer) {
     toldAboutServer = server
-    notifyError('AI cleanup is waiting for you', `Nothing is sent to ${hostOf(server)} until you choose which key it gets. Click to choose.`)
+    notifyError('AI cleanup is waiting for you', `Nothing is sent to ${hostOf(server)} until you choose which key it gets. Click to choose.`, 'ai')
   }
   return !!server
 }
@@ -315,14 +315,14 @@ export async function rewriteClipboardForCommand(
 ): Promise<CleanupResult & { stopped?: Stopped }> {
   const settings = getEffectiveSettings()
   const server = undecidedAiServer(settings)
-  if (server) throw new NotConfiguredError(`Choose in Settings, Providers, which key ${hostOf(server)} gets. Until then nothing is sent there.`)
+  if (server) throw new NotConfiguredError(`Choose in Settings, AI text, which key ${hostOf(server)} gets. Until then nothing is sent there.`)
   const provider = await selectProvider(settings, buildCleanupCandidates(settings))
   // OpenAI is a candidate also without a key, because a server behind its address may need none.
   const openaiWithoutKey = provider?.id === 'openai' && !ownAiServer(settings) && !settings.openaiApiKey?.trim()
   if (!provider || openaiWithoutKey) {
     throw new NotConfiguredError(
       'Command mode needs an AI provider, and none is set up. Add a key for OpenAI, Anthropic or Replicate, ' +
-        'or a local model, in Settings, Providers. Your clipboard was not changed.'
+        'or a local model, in Settings, AI text. Your clipboard was not changed.'
     )
   }
   const result = await untilStopped((signal) => rewriteSelection(clipboardText, { command: spokenCommand, provider, signal }), cancel)

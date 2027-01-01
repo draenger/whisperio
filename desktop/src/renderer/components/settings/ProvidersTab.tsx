@@ -1,8 +1,5 @@
 import { useState, useEffect, useCallback, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
-import { CleanupPanel, type CleanupMode, type AiProvider, type CleanupTemplate } from './CleanupPanel'
-import { ContextTonePanel, type ToneProfileId } from './ContextTonePanel'
-import { SnippetsPanel, type SnippetEntry } from './SnippetsPanel'
 import { ApiKeyField } from './ApiKeyField'
 import { isSetUp } from './setupState'
 import { makeStyles } from './styles'
@@ -44,21 +41,7 @@ export function ProvidersTab({
   prompt, setPrompt,
   vocabulary, setVocabulary,
   removedDefaultVocabulary, setRemovedDefaultVocabulary,
-  cleanupEnabled, setCleanupEnabled,
-  cleanupMode, setCleanupMode,
-  cleanupAuto, setCleanupAuto,
   serverAnswer, onCheckServer,
-  cleanupTemplates, setCleanupTemplates,
-  summaryWish, setSummaryWish,
-  aiProvider, setAiProvider,
-  aiBaseUrl, setAiBaseUrl,
-  aiServerKey, aiServerKeyServer, setAiServerKey,
-  aiModel, setAiModel,
-  anthropicApiKey, setAnthropicApiKey,
-  contextAwareTone, setContextAwareTone,
-  toneMap, setToneMap,
-  windowTitlePermissionEnabled, setWindowTitlePermissionEnabled,
-  snippets, setSnippets,
   s, theme
 }: {
   /** Provider id -> its key, or the server address for the local model. */
@@ -76,7 +59,7 @@ export function ProvidersTab({
   setWhisperModel: (v: string) => void
   elevenlabsApiKey: string
   setElevenlabsApiKey: (v: string) => void
-  /** Shared with the AI Cleanup Replicate provider (CleanupPanel) — one key, both uses. */
+  /** Shared with the Replicate of the AI text page (CleanupPanel): one key, both uses. */
   replicateApiKey: string
   setReplicateApiKey: (v: string) => void
   sttReplicateModel: string
@@ -101,37 +84,8 @@ export function ProvidersTab({
   setVocabulary: (v: string) => void
   removedDefaultVocabulary: string[]
   setRemovedDefaultVocabulary: (v: string[]) => void
-  cleanupEnabled: boolean
-  setCleanupEnabled: (v: boolean) => void
-  cleanupMode: CleanupMode
-  setCleanupMode: (v: CleanupMode) => void
-  cleanupAuto: boolean
-  setCleanupAuto: (v: boolean) => void
   serverAnswer?: ServerAnswer | null
   onCheckServer?: (address: string, model?: string) => void
-  summaryWish: string
-  setSummaryWish: (v: string) => void
-  cleanupTemplates: CleanupTemplate[]
-  setCleanupTemplates: (v: CleanupTemplate[]) => void
-  aiProvider: AiProvider
-  setAiProvider: (v: AiProvider) => void
-  aiBaseUrl: string
-  aiServerKey: string
-  aiServerKeyServer: string
-  setAiServerKey: (key: string) => void
-  setAiBaseUrl: (v: string) => void
-  aiModel: string
-  setAiModel: (v: string) => void
-  anthropicApiKey: string
-  setAnthropicApiKey: (v: string) => void
-  contextAwareTone: boolean
-  setContextAwareTone: (v: boolean) => void
-  toneMap: Record<string, ToneProfileId>
-  setToneMap: (v: Record<string, ToneProfileId>) => void
-  windowTitlePermissionEnabled: boolean
-  setWindowTitlePermissionEnabled: (v: boolean) => void
-  snippets: SnippetEntry[]
-  setSnippets: (v: SnippetEntry[]) => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
@@ -331,7 +285,7 @@ export function ProvidersTab({
                     )}
                     {provider.id === 'replicate' && (
                       <>
-                        <ApiKeyField check="replicate" onChecked={(key, ok) => onKeyChecked("replicate", key, ok)} provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Also used by AI Cleanup below, if you choose Replicate there." s={s} />
+                        <ApiKeyField check="replicate" onChecked={(key, ok) => onKeyChecked("replicate", key, ok)} provider="Replicate" value={replicateApiKey} onChange={setReplicateApiKey} placeholder="r8_..." hint="Also used in AI text, if you choose Replicate there." s={s} />
                         <label htmlFor="replicate-stt-model" style={{ ...s.label, marginTop: '8px' }}>Model</label>
                         <input id="replicate-stt-model"
                           type="text"
@@ -400,48 +354,6 @@ export function ProvidersTab({
         </select>
         <span style={s.hint}>If you always speak one language, choose it: fewer words come out wrong.</span>
       </div>
-
-      <CleanupPanel
-        cleanupEnabled={cleanupEnabled}
-        setCleanupEnabled={setCleanupEnabled}
-        cleanupMode={cleanupMode}
-        setCleanupMode={setCleanupMode}
-        cleanupAuto={cleanupAuto}
-        setCleanupAuto={setCleanupAuto}
-        cleanupTemplates={cleanupTemplates}
-        summaryWish={summaryWish}
-        setSummaryWish={setSummaryWish}
-        setCleanupTemplates={setCleanupTemplates}
-        aiProvider={aiProvider}
-        setAiProvider={setAiProvider}
-        aiBaseUrl={aiBaseUrl}
-        openaiApiKey={apiKey}
-        aiServerKey={aiServerKey}
-        aiServerKeyServer={aiServerKeyServer}
-        setAiServerKey={setAiServerKey}
-        setAiBaseUrl={setAiBaseUrl}
-        aiModel={aiModel}
-        setAiModel={setAiModel}
-        anthropicApiKey={anthropicApiKey}
-        setAnthropicApiKey={setAnthropicApiKey}
-        replicateApiKey={replicateApiKey}
-        setReplicateApiKey={setReplicateApiKey}
-        s={s}
-        theme={theme}
-      />
-
-      <ContextTonePanel
-        contextAwareTone={contextAwareTone}
-        setContextAwareTone={setContextAwareTone}
-        toneMap={toneMap}
-        setToneMap={setToneMap}
-        windowTitlePermissionEnabled={windowTitlePermissionEnabled}
-        setWindowTitlePermissionEnabled={setWindowTitlePermissionEnabled}
-        s={s}
-        theme={theme}
-      />
-
-      <SnippetsPanel snippets={snippets} setSnippets={setSnippets} s={s} theme={theme} />
 
       <div style={s.card}>
         <SectionHeader title="Vocabulary" s={s} theme={theme} />

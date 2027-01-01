@@ -4,7 +4,7 @@ import { TitleBar } from '../common/TitleBar'
 import { RecordingsView } from '../recordings/RecordingsPanel'
 import { type CleanupMode, type AiProvider, type CleanupTemplate } from './CleanupPanel'
 import { type ToneProfileId } from './ContextTonePanel'
-import { type SnippetEntry } from './SnippetsPanel'
+import { SnippetsPanel, type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
 import { undecidedAiServer } from '../../../shared/aiServer'
@@ -19,12 +19,13 @@ import { RecentErrorsPanel } from './RecentErrorsPanel'
 import { TryItCard, GeneralTab } from './GeneralTab'
 import { GetStartedCard } from './GetStartedCard'
 import { ProvidersTab } from './ProvidersTab'
+import { AiTextTab } from './AiTextTab'
 import type { ServerAnswer } from './SelfhostedSettings'
 import { type MediaDeviceOption, AudioTab } from './AudioTab'
 import { HotkeysTab, hotkeyTrouble, HOLD_WORKS } from './HotkeysTab'
 import { SyncTab } from './SyncTab'
 
-type TabId = 'general' | 'providers' | 'audio' | 'hotkeys' | 'sync' | 'recordings' | 'privacy' | 'usage' | 'updates'
+type TabId = 'general' | 'providers' | 'ai' | 'snippets' | 'audio' | 'hotkeys' | 'sync' | 'recordings' | 'privacy' | 'usage' | 'updates'
 
 type NavGroup = {
   label: string
@@ -34,6 +35,8 @@ type NavGroup = {
 const TAB_ICONS: Record<string, string> = {
   general: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
   providers: 'M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
+  ai: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16v5M16.5 18.5h5',
+  snippets: 'M4 6h16M4 12h10M4 18h7M17 14l4 3-4 3',
   audio: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',
   hotkeys: 'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M9 13h6M18 13h.01',
   sync: 'M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16',
@@ -119,6 +122,13 @@ export function SettingsForm(): ReactElement {
         { id: 'providers', label: 'Providers' },
         { id: 'audio', label: 'Audio' },
         { id: 'hotkeys', label: 'Hotkeys' }
+      ]
+    },
+    {
+      label: 'Text',
+      tabs: [
+        { id: 'ai', label: 'AI text' },
+        { id: 'snippets', label: 'Snippets' }
       ]
     },
     {
@@ -834,7 +844,7 @@ export function SettingsForm(): ReactElement {
                     />
                   )}
 
-                  {(activeTab === 'providers' || activeTab === 'general') && keysUnreadable && (
+                  {(activeTab === 'providers' || activeTab === 'ai' || activeTab === 'general') && keysUnreadable && (
                     <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
                       Stored API keys cannot be read right now, so some fields are empty. Nothing was deleted. Try again, or type
                       a key to replace the stored one.
@@ -883,6 +893,13 @@ export function SettingsForm(): ReactElement {
                       setVocabulary={setVocabulary}
                       removedDefaultVocabulary={removedDefaultVocabulary}
                       setRemovedDefaultVocabulary={setRemovedDefaultVocabulary}
+                      s={s}
+                      theme={theme}
+                    />
+                  )}
+
+                  {activeTab === 'ai' && (
+                    <AiTextTab
                       cleanupEnabled={cleanupEnabled}
                       setCleanupEnabled={setCleanupEnabled}
                       cleanupMode={cleanupMode}
@@ -910,12 +927,16 @@ export function SettingsForm(): ReactElement {
                       setToneMap={setToneMap}
                       windowTitlePermissionEnabled={windowTitlePermissionEnabled}
                       setWindowTitlePermissionEnabled={setWindowTitlePermissionEnabled}
-                      snippets={snippets}
-                      setSnippets={setSnippets}
+                      openaiApiKey={apiKey}
+                      replicateApiKey={replicateApiKey}
+                      setReplicateApiKey={setReplicateApiKey}
+                      onOpenProviders={() => setActiveTab('providers')}
                       s={s}
                       theme={theme}
                     />
                   )}
+
+                  {activeTab === 'snippets' && <SnippetsPanel snippets={snippets} setSnippets={setSnippets} s={s} theme={theme} />}
 
                   {activeTab === 'audio' && (
                     <AudioTab

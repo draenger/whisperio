@@ -101,7 +101,7 @@ async function menuWorks(page: Page, menu: string): Promise<string[]> {
   }, menu)
 }
 
-const TABS = ['General', 'Providers', 'Audio', 'Hotkeys', 'Recordings', 'Privacy', 'Usage', 'Updates']
+const TABS = ['General', 'Providers', 'Audio', 'Hotkeys', 'AI text', 'Snippets', 'Recordings', 'Privacy', 'Usage', 'Updates']
 
 // The theme changes no sizes, so both are only needed for pictures.
 for (const theme of SHOTS ? ['dark', 'light'] : ['dark']) for (const textSize of [100, 140]) {

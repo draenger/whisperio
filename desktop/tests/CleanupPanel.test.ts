@@ -164,6 +164,16 @@ describe('CleanupPanel', () => {
     expect(screen.getByText('Anthropic API Key')).toBeTruthy()
   })
 
+  it('says where the OpenAI key comes from, and leads there when there is none', () => {
+    const onOpenProviders = vi.fn()
+    const { rerender } = render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, aiProvider: 'openai', openaiApiKey: '', onOpenProviders })))
+    fireEvent.click(screen.getByText('Open Providers'))
+    expect(onOpenProviders).toHaveBeenCalledTimes(1)
+    rerender(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, aiProvider: 'openai', openaiApiKey: 'sk-1' })))
+    expect(screen.getByText('Uses your OpenAI key from Providers.')).toBeTruthy()
+    expect(screen.queryByText('Open Providers')).toBeNull()
+  })
+
   it('lists Replicate alongside OpenAI/Anthropic/Local in the provider select', () => {
     render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true })))
     expect(screen.getByText('Replicate (cloud)')).toBeTruthy()

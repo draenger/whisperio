@@ -30,6 +30,9 @@
 - "Paste while I speak" (Settings, General, on Windows). After each pause of about a second the text so far is pasted in the
   window where you started. It is off until you turn it on. While you are in another window the text waits for the end. Esc
   keeps what is pasted and offers the last words for 6 seconds. When a provider fails, the rest comes at the end.
+- Settings has three pages instead of one long one: Providers (who turns speech into text, your keys, language, vocabulary),
+  AI text (cleanup, summaries, tone) and Snippets. Nothing is gone and no setting changes. A key for OpenAI or Replicate
+  is still entered once.
 - The theme can follow your system (Settings, General). New users start with that; if you update, yours stays.
 - The text in Settings and Recordings can be bigger: 110, 125 or 140 percent, in Settings, General, or with Ctrl and + or -.
 - Whisperio asks before it starts with your computer. Until you answer, it does not. If you update, nothing changes.

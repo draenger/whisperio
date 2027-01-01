@@ -974,19 +974,22 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
     fireEvent.click(screen.getByText('Providers'))
 
-    await waitFor(() => expect(screen.getByText('Snippets')).toBeTruthy())
-    expect((screen.getAllByLabelText('Snippet trigger phrase')[0] as HTMLInputElement).value).toBe('my address')
-
-    // Every field and control of the longest tab has a name.
     // No key yet, so its field is already open.
     expect(screen.getByLabelText('OpenAI API Key').getAttribute('type')).toBe('password')
-    const unnamed = Array.from(document.querySelectorAll('button, input, select, textarea')).filter((el) => {
+    expect(screen.queryByText('AI Cleanup')).toBeNull()
+    // Every field and control of the three pages has a name.
+    const unnamed = (): string[] => Array.from(document.querySelectorAll('button, input, select, textarea')).filter((el) => {
       const field = el as HTMLInputElement
       const own = el.tagName === 'BUTTON' ? el.textContent ?? '' : ''
       const label = Array.from(field.labels ?? []).map((l) => l.textContent).join('')
       return !/[a-z]/i.test(`${own}${label}${el.getAttribute('aria-label') ?? ''}${el.getAttribute('aria-labelledby') ?? ''}`)
-    })
-    expect(unnamed.map((el) => el.outerHTML.slice(0, 160))).toEqual([])
+    }).map((el) => el.outerHTML.slice(0, 160))
+    expect(unnamed()).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'AI text' }))
+    expect([!!screen.getByText('AI Cleanup'), !!screen.getByText('Context-aware tone'), unnamed()]).toEqual([true, true, []])
+    fireEvent.click(screen.getByRole('button', { name: 'Snippets' }))
+    expect(unnamed()).toEqual([])
+    expect((screen.getAllByLabelText('Snippet trigger phrase')[0] as HTMLInputElement).value).toBe('my address')
 
     fireEvent.change(screen.getByLabelText('New snippet trigger phrase'), { target: { value: 'sig' } })
     fireEvent.change(screen.getByLabelText('New snippet text'), { target: { value: 'Best, Ana' } })

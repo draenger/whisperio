@@ -152,6 +152,8 @@ export interface CleanupPanelProps {
    * note at the top of this file.
    */
   replicateApiKey: string
+  /** To the page where the OpenAI key is entered. */
+  onOpenProviders?: () => void
   setReplicateApiKey: (v: string) => void
   s: SettingsStyles
   theme: Theme
@@ -186,6 +188,7 @@ export function CleanupPanel({
   aiModel, setAiModel,
   anthropicApiKey, setAnthropicApiKey,
   replicateApiKey, setReplicateApiKey,
+  onOpenProviders,
   s, theme
 }: CleanupPanelProps): ReactElement {
   const onDevice = useMemo(() => isOnDeviceBaseUrl(aiBaseUrl), [aiBaseUrl])
@@ -322,6 +325,13 @@ export function CleanupPanel({
               theme={theme}
             />
 
+            {aiProvider === 'openai' && !ownServer && (
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={s.hint}>{openaiApiKey.trim() ? 'Uses your OpenAI key from Providers.' : 'There is no OpenAI key yet. It is entered in Providers, once for speech and text.'}</span>
+                {!openaiApiKey.trim() && <button type="button" onClick={onOpenProviders} style={s.button}>Open Providers</button>}
+              </div>
+            )}
+
             {aiProvider === 'anthropic' && (
               <ApiKeyField
                 label="Anthropic API Key"
@@ -341,7 +351,7 @@ export function CleanupPanel({
                 value={replicateApiKey}
                 onChange={setReplicateApiKey}
                 placeholder="r8_..."
-                hint="The same key as in the provider list above."
+                hint="The same key as in Providers."
                 first={false}
                 s={s}
               />
