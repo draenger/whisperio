@@ -260,6 +260,10 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category. Empty in an update = none. */
   category?: string
+  /** What was transcribed, as long as the user's own version is shown. */
+  originalText?: string
+  editedAt?: number
+  cleanedAt?: number
   /** Who got the audio (shared/audioTrail.ts). Absent = not known. */
   audioWentTo?: string[]
 }
@@ -342,6 +346,8 @@ export interface RecordingsAPI {
   /** The history changed outside this window (a conversation finished, a recording was recovered). */
   onChanged: (callback: () => void) => () => void
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
+  /** The user's own version of the text. Null, and nothing changed, when `base` is not the text that stands there. */
+  editText: (id: string, text: string, base: string) => Promise<RecordingEntry | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>

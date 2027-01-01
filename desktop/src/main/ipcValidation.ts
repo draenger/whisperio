@@ -94,7 +94,7 @@ export interface SanitizedRecordingUpdate {
   category?: string
 }
 
-const MAX_TRANSCRIPTION = 5_000_000
+export const MAX_TRANSCRIPTION = 5_000_000
 const MAX_CATEGORY_ID = 64
 const MAX_ERROR = 20_000
 const STATUSES = ['completed', 'failed', 'pending']

@@ -15,7 +15,7 @@ import { RecordingDetail } from './RecordingDetail'
 import { RecordingRow } from './RecordingRow'
 import { CategoryFilter } from './Categories'
 import { allCategories, type CustomCategory } from '../../../shared/categories'
-import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
+import { changedSince, DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
 import { DayMenu } from './DayMenu'
 import { DeleteQuestion } from './DeleteQuestion'
@@ -604,6 +604,11 @@ export function RecordingsView(): ReactElement {
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
             onDeleteAudio={() => handleDeleteAudio(selectedRec.id)}
+            onEditText={async (text, base) => {
+              const saved = await window.api.recordings.editText(selectedRec.id, text, base).catch(() => null)
+              if (saved) setRecordings((list) => list.map((r) => (r.id === saved.id ? saved : r)))
+              return saved !== null
+            }}
             categories={categories}
             onCategory={(id) => changeCategory(() => window.api.recordings.update(selectedRec.id, { category: id }))}
             onNewCategory={(label) => handleNewCategory(selectedRec.id, label)}
@@ -1005,6 +1010,7 @@ export function RecordingsView(): ReactElement {
                         button={s.toolbarButton}
                         digest={digests[dayKey]}
                         newer={digests[dayKey] ? recordings.filter((r) => r.status === 'completed' && r.transcription && dayKeyOf(r.timestamp) === dayKey && !digests[dayKey].from.includes(r.id)).length : 0}
+                        changed={changedSince(digests[dayKey], recordings)}
                         state={summaries[dayKey]}
                         onRun={(job, agreed) => (job === 'sort' ? handleSort : handleSummarize)(dayKey, agreed)}
                         onClose={() => {

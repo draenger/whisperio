@@ -456,7 +456,8 @@ export async function handleRecordingsCleanup(
   if (result.stopped) return result // what was cleaned up before stays
   await updateRecording(id, {
     cleanedText: result.ok ? result.text : undefined,
-    cleanedWith: result.cleanedWith
+    cleanedWith: result.cleanedWith,
+    cleanedAt: Date.now()
   })
   return result
 }
