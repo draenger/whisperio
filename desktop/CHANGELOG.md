@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Privacy
+- Conversations are sent only to a provider that is turned on in Providers. In 1.5.0, 1.5.1 and 1.6.0 a stored key was
+  enough: a new conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that
+  provider off. If no provider that can tell speakers apart is turned on, nothing is sent and the app says so.
+  Ordinary dictation was not affected.
+
 ## v1.6.0 — 2026-11-03
 
 Opt-in encryption of history and recordings (default OFF), hold-to-talk (Windows),

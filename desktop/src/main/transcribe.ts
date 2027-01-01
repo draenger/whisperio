@@ -1306,24 +1306,18 @@ function openAITranscribeDiarized(
   })
 }
 
+/** These can tell speakers apart. */
+const DIARIZING_PROVIDERS: readonly ProviderId[] = ['elevenlabs', 'openai', 'deepgram', 'assemblyai']
+
 /**
- * Conversation mode (group/multi-speaker transcription) — mirrors the mobile
- * app's `SettingsStore.makeConversationTranscriber()` (see
- * Engine/SettingsStore.swift): the first diarization-capable provider that's
- * actually configured, in the fixed order ElevenLabs -> OpenAI -> Deepgram ->
- * AssemblyAI. Unlike transcribeAudio()'s chain, there is no "fall through the
- * user's whole providerChain" behavior here — only these four engines can
- * diarize at all, so a non-diarizing primary provider (Groq, …) is simply
- * skipped for this purpose. Returns null when no diarizing provider is
- * configured, so callers (the IPC handler / renderer) can show the same
- * "add a key" guard the mobile app's Conversation record button shows.
+ * The provider that gets a conversation: the first one the user turned on that can tell speakers apart and
+ * has a key. A stored key alone is not a choice, so a provider that is turned off never gets the audio. Null
+ * when there is none; then the record button is off and nothing is sent.
  */
 export function getConfiguredDiarizingProvider(settings: AppSettings): ProviderId | null {
-  if (settings.elevenlabsApiKey) return 'elevenlabs'
-  if (settings.openaiApiKey) return 'openai'
-  if (settings.deepgramApiKey) return 'deepgram'
-  if (settings.assemblyaiApiKey) return 'assemblyai'
-  return null
+  const chosen: ProviderId[] = settings.providerChain?.length ? settings.providerChain : [settings.sttProvider || 'openai']
+  if (!settings.providerChain?.length && settings.fallbackEnabled) chosen.push(settings.sttProvider === 'openai' ? 'elevenlabs' : 'openai')
+  return chosen.find((p) => DIARIZING_PROVIDERS.includes(p) && isProviderConfigured(settings, p)) ?? null
 }
 
 export async function transcribeConversation(
@@ -1358,7 +1352,8 @@ async function transcribeConversationInner(
 
   if (!provider) {
     const err = new Error(
-      'Add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key to transcribe conversations. Open Settings to set one up.'
+      'No provider that can tell speakers apart is turned on and has a key, so nothing was sent. ' +
+        'Turn on ElevenLabs, OpenAI, Deepgram or AssemblyAI in Settings, Providers.'
     )
     recordTranscriptionError(err, 'elevenlabs')
     throw err
