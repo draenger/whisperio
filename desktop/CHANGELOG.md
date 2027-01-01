@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-### Since 1.8
+## v1.9.0 (not released yet)
+
 - "Ready" with your own server means that it has answered. If it does not, Whisperio says what to do, and looks again when you
   come back to the window. An address without http:// is completed, and you see what it was changed to. When the path is
   wrong, the right one is offered. The check sends no recording, and only to the address you entered.
@@ -10,12 +11,19 @@
   half a minute, or when you dictate again.
 - After Escape, "Undo" stays on the bar for 6 seconds and transcribes the dictation after all. The microphone is closed at
   once, and the recording is only in memory until then. Dictations under 2 seconds are gone at once.
+- "Try again", "Save" and "Discard" on the bar work from the keyboard. While a dictation waits there, Ctrl+Alt+Enter (or
+  Alt+Shift+Enter, when another program has the first) brings the keyboard to the bar, and Esc takes you back.
+- When silence ends a dictation, Enter is never pressed, also not with the hotkey that dictates and sends. The text is
+  pasted, and the bar says that Enter is left out. You may only have stopped to think.
 - The theme can follow your system (Settings, General). New users start with that; if you update, yours stays.
 - The text in Settings and Recordings can be bigger: 110, 125 or 140 percent, in Settings, General, or with Ctrl and + or -.
 - Whisperio asks before it starts with your computer. Until you answer, it does not. If you update, nothing changes.
 - On Linux and macOS, where Whisperio cannot start a model, Settings no longer offers to download one.
 
-### Since 1.7.0
+## v1.8.0 (not released yet)
+
+Release notes: docs/release-notes-v1.8.0.md (EN), docs/release-notes-v1.8.0.pl.md (PL).
+
 - Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes
   back the last change, and transcribing again asks before it replaces your version, also one you are still typing. A conversation is corrected turn by turn.
 - "End a dictation after silence" (Settings, Audio), after 3, 5, 10 or 30 seconds. It is off until you choose it. What
@@ -26,6 +34,8 @@
 - When recordings take more than 2 GB, only the oldest audio is deleted to make room. Until now the whole recording went, with
   its text. Audio that has no text yet is never deleted for this. Settings, Audio shows how much space is used. At
   least a week before the first audio goes, the app says so, with the date.
+- Going back to 1.7.0 or 1.6 with more than 2 GB of recordings: with the next recording that version deletes the oldest ones
+  whole, with their text. Make a copy of the `recordings` folder first.
 
 ## v1.7.0 (January 2027)
 
