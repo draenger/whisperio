@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createServer } from 'http'
+import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
@@ -80,4 +82,31 @@ test('opening the settings window makes no network request and uses the bundled 
   expect(loaded).toEqual([true, true, true])
   expect(requests.length).toBeGreaterThan(0)
   expect(requests.filter((u) => !u.startsWith('file:') && !u.startsWith('data:'))).toEqual([])
+})
+
+test('what a provider answers does not stay on disk', async () => {
+  // Chromium keeps answers in a cache of its own. AssemblyAI returns the transcript in one that it would keep.
+  const MARK = 'answer-that-must-not-stay'
+  let asked = 0
+  const server = createServer((_req, res) => {
+    asked++
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ data: [], text: MARK }))
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const l = await launchApp({
+    settings: { aiProvider: 'local', aiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` },
+    recordings: [{ id: 'r1', filename: 'r1.webm', filepath: 'r1.webm', timestamp: 1, duration: 1, status: 'completed', provider: 'openai', transcription: 'hello', size: 1 }]
+  })
+  try {
+    const page = await openSettingsWindow(l.app)
+    await page.evaluate(() => window.api.recordings.cleanup('r1', { mode: 'full' }))
+    expect(asked).toBeGreaterThan(0)
+    await page.waitForTimeout(1000) // the cache is written a moment later
+    const files = readdirSync(l.userDataDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
+    expect(files.filter((f) => readFileSync(f).includes(MARK))).toEqual([])
+  } finally {
+    await closeApp(l)
+    await new Promise((r) => server.close(r))
+  }
 })
