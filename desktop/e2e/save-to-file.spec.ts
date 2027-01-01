@@ -34,7 +34,8 @@ test('a note and a whole day are saved where the user says, and nothing is calle
 
     const day = join(folder, 'day.md')
     await answer(l, day)
-    await page.getByRole('button', { name: /^Save this day/ }).click()
+    await page.getByRole('button', { name: /^More, / }).click()
+    await page.getByRole('menuitem', { name: 'Save this day' }).click()
     await expect(page.getByRole('button', { name: /^Saved, / })).toBeVisible()
     expect(await dialogs(l)).toEqual(['Save 2 notes'])
     expect(readFileSync(day, 'utf8')).toMatch(/^# [\d-]+\n\n## 12:00\n5 s, OpenAI\n\nZażółć gęślą jaźń\n\n## 12:05\n5 s, OpenAI\n\nThe second note\n$/)

@@ -196,7 +196,7 @@ export function PrivacyPanel({ s, theme }: { s: SettingsStyles; theme: Theme }):
           <ToggleRow
             label="Encrypt history and recordings"
             description={
-              'Somebody who copies your files cannot read them. If you move to another computer or reset your system, ' +
+              'Encrypts transcripts, kept recordings and your notepad. If you move to another computer or reset your system, ' +
               'the encrypted history cannot be recovered.'
             }
             checked={view.checked}

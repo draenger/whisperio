@@ -176,7 +176,7 @@ export function planToggle(next: boolean, ctx: ToggleContext): ToggleDialog | nu
       warnGithub: ctx.githubConnected,
       title: 'Encrypt history and recordings?',
       body: [
-        'Texts and recordings are encrypted on this computer. Your system keeps the key. Somebody who copies your files or backups cannot read them.',
+        'Your texts, kept recordings and notepad are encrypted on this computer. Your system keeps the key. Somebody who copies your files or backups cannot read them.',
         'If you reset your system, lose its keychain or move to another computer, encrypted history cannot be recovered.',
         'What you already have is encrypted in the background. On an SSD, traces of the old readable files may stay. Only what you record from now on is safe from that.',
         'It does not protect files you save elsewhere, or against harmful programs on your computer.'
@@ -189,7 +189,7 @@ export function planToggle(next: boolean, ctx: ToggleContext): ToggleDialog | nu
     warnGithub: false,
     title: 'Turn off encryption?',
     body: [
-      'History and recordings become readable files again. Anyone with access to your files can read them.'
+      'History, recordings and your notepad become readable files again. Anyone with access to your files can read them.'
     ],
     confirmLabel: 'Decrypt'
   }

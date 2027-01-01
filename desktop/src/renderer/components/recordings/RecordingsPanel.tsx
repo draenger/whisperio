@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore, Fragment, type ReactElement, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { isIndexUnavailable as isIndexUnavailableError, HISTORY_UNREADABLE_MESSAGE } from '../../recordings/historyError'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
@@ -16,12 +17,16 @@ import { CategoryFilter } from './Categories'
 import { allCategories, type CustomCategory } from '../../../shared/categories'
 import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
+import { DayMenu } from './DayMenu'
 import { DeleteQuestion } from './DeleteQuestion'
 import { Notepad } from './Notepad'
 import { dropPages } from './pageSaver'
 import { WeekRecap } from './WeekRecap'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
+
+/** So many recordings are drawn at first, and again each time the end comes near: thousands at once take seconds. */
+const ROWS = 100
 
 const CLEANUP_UNREACHABLE_HINT = 'The AI gave no usable answer. Your text is unchanged.'
 const CLEANUP_TIMEOUT_HINT = 'The AI took too long. Your text is unchanged.'
@@ -52,6 +57,7 @@ export function RecordingsView(): ReactElement {
   const [recordings, setRecordings] = useState<RecordingEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [historyUnreadable, setHistoryUnreadable] = useState(false)
+  const [rows, setRows] = useState(ROWS)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [deleteAllConfirm, setDeleteAllConfirm] = useState(false)
   // Per-day "Delete this day" confirm state (recordings:deleteByDate) — keyed
@@ -413,6 +419,7 @@ export function RecordingsView(): ReactElement {
       return
     }
     await deleteDay(dateKey, false)
+    focusList()
   }
 
   const deleteDay = async (dateKey: string, pageToo: boolean): Promise<void> => {
@@ -781,7 +788,20 @@ export function RecordingsView(): ReactElement {
       )}
 
       {/* Recordings list */}
-      <div id="recordings-list" tabIndex={-1} onKeyDown={walkRows} style={{ ...s.scrollArea, outline: 'none' }}>
+      <div
+        id="recordings-list"
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          // "End" means the last recording, also when it is not drawn yet.
+          if (e.key === 'End' && rows < shown.length && (e.target as HTMLElement).id.startsWith('recording-')) flushSync(() => setRows(shown.length))
+          walkRows(e)
+        }}
+        onScroll={(e) => {
+          const { scrollTop, clientHeight, scrollHeight } = e.currentTarget
+          if (rows < shown.length && scrollHeight - scrollTop - clientHeight < 1500) setRows(rows + ROWS)
+        }}
+        style={{ ...s.scrollArea, outline: 'none' }}
+      >
         <div style={s.container}>
           {/* Full-text search across every saved transcript. Owns its own
               query/results state; activating a result reuses this view's
@@ -877,7 +897,7 @@ export function RecordingsView(): ReactElement {
               const dayWithText = new Set(recordings.filter((r) => r.status === 'completed' && r.transcription?.trim()).map((r) => dayKeyOf(r.timestamp)))
               let lastDayKey: string | null = null
 
-              return shown.map((rec) => {
+              return shown.slice(0, rows).map((rec) => {
                 const dayKey = dayKeyOf(rec.timestamp)
                 const showDayHeader = dayKey !== lastDayKey
                 lastDayKey = dayKey
@@ -893,17 +913,6 @@ export function RecordingsView(): ReactElement {
                         </div>
                         {/* They are about the whole day, and with a category chosen only a part of it is on the screen. */}
                         {shownCategory === null && <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                          {cleanupDefaults.cleanupEnabled && recordings.some((r) => r.status === 'completed' && r.transcription && !r.category && dayKeyOf(r.timestamp) === dayKey) && (
-                            <button
-                              id={`sort-${dayKey}`}
-                              onClick={() => handleSort(dayKey)}
-                              disabled={summaries[dayKey]?.kind === 'busy'}
-                              style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
-                              title="Your AI provider gives a category to the recordings of this day that have none"
-                            >
-                              Sort with AI
-                            </button>
-                          )}
                           {cleanupDefaults.cleanupEnabled && dayWithText.has(dayKey) && !digests[dayKey] && (
                             <button
                               id={`summarize-${dayKey}`}
@@ -915,48 +924,27 @@ export function RecordingsView(): ReactElement {
                               Summarize day
                             </button>
                           )}
-                          {dayWithText.has(dayKey) && (
-                            <button
-                              onClick={() => handleSaveToFile({ day: dayKey })}
-                              style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
-                              title="Save the text of this day's recordings to a file"
-                              aria-label={`${savedKey === dayKey ? 'Saved' : 'Save this day'}, ${dayName(dayKey)}`}
-                            >
-                              {savedKey === dayKey ? 'Saved' : 'Save this day'}
-                            </button>
-                          )}
-                          <button
-                            id={`delete-${dayKey}`}
-                            onClick={() => handleDeleteDay(dayKey)}
-                            style={{
-                              ...s.toolbarButton,
-                              padding: '4px 10px',
-                              fontSize: '11px',
-                              // "Confirm?" is shorter: without this, "Save this day" moves under the second click.
-                              minWidth: '9em',
-                              justifyContent: 'center',
-                              color: dayConfirming ? theme.bg : theme.textSecondary,
-                              background: dayConfirming ? theme.danger : theme.bgSecondary,
-                              borderColor: dayConfirming ? theme.danger : theme.border
-                            }}
-                            title="Delete all recordings from this day"
-                            onMouseEnter={(e) => {
-                              if (!dayConfirming) {
-                                e.currentTarget.style.background = tint(theme.danger, 15)
-                                e.currentTarget.style.color = theme.danger
-                                e.currentTarget.style.borderColor = theme.danger
-                              }
-                            }}
-                            onMouseLeave={(e) => {
-                              if (!dayConfirming) {
-                                e.currentTarget.style.background = theme.bgSecondary
-                                e.currentTarget.style.color = theme.textSecondary
-                                e.currentTarget.style.borderColor = theme.border
-                              }
-                            }}
-                          >
-                            {dayConfirming ? 'Confirm?' : 'Delete this day'}
-                          </button>
+                          <DayMenu
+                            id={`day-menu-${dayKey}`}
+                            theme={theme}
+                            button={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
+                            day={dayName(dayKey)}
+                            saved={savedKey === dayKey}
+                            actions={[
+                              ...(cleanupDefaults.cleanupEnabled && recordings.some((r) => r.status === 'completed' && r.transcription && !r.category && dayKeyOf(r.timestamp) === dayKey)
+                                ? [{
+                                    label: 'Sort with AI',
+                                    title: 'Your AI provider gives a category to the recordings of this day that have none',
+                                    disabled: summaries[dayKey]?.kind === 'busy',
+                                    onPick: () => void handleSort(dayKey)
+                                  }]
+                                : []),
+                              ...(dayWithText.has(dayKey)
+                                ? [{ label: 'Save this day', title: "Save the text of this day's recordings to a file", onPick: () => void handleSaveToFile({ day: dayKey }) }]
+                                : []),
+                              { label: 'Delete this day', title: 'Delete all recordings from this day', danger: true, confirming: dayConfirming, onPick: () => void handleDeleteDay(dayKey) }
+                            ]}
+                          />
                         </div>}
                       </div>
                     )}
@@ -967,7 +955,7 @@ export function RecordingsView(): ReactElement {
                         what={`the ${dayCounts[dayKey]} recording${dayCounts[dayKey] !== 1 ? 's' : ''} of this day`}
                         pages="your notepad page from this day"
                         onDelete={(too) => void deleteDay(dayKey, too).then(focusList)}
-                        onCancel={() => stopAsking(`delete-${dayKey}`)}
+                        onCancel={() => stopAsking(`day-menu-${dayKey}`)}
                       />
                     )}
                     {showDayHeader && shownCategory === null && (
@@ -980,7 +968,7 @@ export function RecordingsView(): ReactElement {
                         onRun={(job, agreed) => (job === 'sort' ? handleSort : handleSummarize)(dayKey, agreed)}
                         onClose={() => {
                           const state = summaries[dayKey]
-                          const from = state?.kind === 'note' || (state?.kind === 'ask' && state.job === 'sort') ? 'sort' : 'summarize'
+                          const from = state?.kind === 'note' || (state?.kind === 'ask' && state.job === 'sort') ? 'day-menu' : 'summarize'
                           setSummary(dayKey)
                           requestAnimationFrame(() => document.getElementById(`${from}-${dayKey}`)?.focus())
                         }}
@@ -1007,6 +995,9 @@ export function RecordingsView(): ReactElement {
                 )
               })
             })()
+          )}
+          {!searchActive && rows < shown.length && (
+            <button style={{ ...s.toolbarButton, alignSelf: 'center' }} onClick={() => setRows(rows + ROWS)}>Show older recordings</button>
           )}
         </div>
       </div>

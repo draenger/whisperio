@@ -6,6 +6,10 @@
 - Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the
   AI works, with a Cancel button; Escape works too. What was cleaned up before stays.
 
+### Recordings
+- A day shows "Summarize day" and "More". Sorting, saving and deleting the day are in that menu, which works from the keyboard.
+- A long history opens faster: the newest 100 recordings are drawn first, and more as you scroll.
+
 ### Simpler words
 - One word for one thing: cleanup templates are "Styles", "Re-transcribe" and "Reprocess" are "Transcribe again", an engine is a
   provider, and "Provider Chain" is "Speech to text". Long descriptions in General, Audio, Providers and Privacy are shorter.

@@ -72,6 +72,12 @@ function mockApi(overrides: Partial<Record<string, unknown>> = {}): {
   return { cleanup, deleteByDate }
 }
 
+/** From the menu of the (only) day. */
+async function pickDay(label: string): Promise<void> {
+  fireEvent.click(await screen.findByText('More'))
+  fireEvent.click(screen.getByText(label))
+}
+
 async function openDetail(): Promise<void> {
   await waitFor(() => expect(screen.getByText(/we need to finish the report/)).toBeTruthy())
   fireEvent.click(screen.getByText(/we need to finish the report/))
@@ -96,7 +102,7 @@ describe('RecordingsPanel — save to a file', () => {
     const saveToFile = vi.fn().mockResolvedValue('saved')
     mockApi({ recordings: { saveToFile } })
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText('Save this day'))
+    await pickDay('Save this day')
     expect(saveToFile.mock.calls[0][0]).toEqual({ day: expect.stringMatching(/^2024-03-\d\d$/) })
     await screen.findByText('Saved')
     expect(screen.getByRole('button', { name: /^Saved, .*Mar 2024$/ })).toBeTruthy()
@@ -120,8 +126,9 @@ describe('RecordingsPanel — save to a file', () => {
     const saveToFile = vi.fn().mockResolvedValueOnce('saved').mockResolvedValueOnce('failed')
     mockApi({ recordings: { saveToFile } })
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText('Save this day'))
+    await pickDay('Save this day')
     fireEvent.click(await screen.findByText('Saved'))
+    fireEvent.click(screen.getByText('Save this day'))
     await screen.findByRole('alert')
     expect(screen.queryByText('Saved')).toBeNull()
     expect(screen.getByRole('status').textContent).toBe('')
@@ -147,7 +154,8 @@ describe('RecordingsPanel — save to a file', () => {
   it('offers no file for a day without text', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, transcription: ' ' }]) } })
     render(createElement(RecordingsView))
-    await screen.findByText('Delete this day')
+    fireEvent.click(await screen.findByText('More'))
+    screen.getByText('Delete this day')
     expect(screen.queryByText('Save this day')).toBeNull()
   })
 })
@@ -248,7 +256,7 @@ describe('RecordingsPanel — summary of a day', () => {
     const summarizeDay = vi.fn()
     mockApi({ recordings: { sortDay, summarizeDay, digests: vi.fn().mockResolvedValue({}) } })
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText('Sort with AI'))
+    await pickDay('Sort with AI')
     await screen.findByRole('alertdialog')
     sortDay.mockResolvedValue({ status: 'done', sorted: 1 })
     fireEvent.click(screen.getByText('Send to OpenAI'))
@@ -265,8 +273,65 @@ describe('RecordingsPanel — summary of a day', () => {
     unmount()
     mockApi({ settings: { load: vi.fn().mockResolvedValue({ cleanupEnabled: false }) } })
     render(createElement(RecordingsView))
-    await screen.findByText('Save this day')
+    await screen.findByText('More')
     await waitFor(() => expect(screen.queryByText('Summarize day')).toBeNull())
+  })
+})
+
+describe('RecordingsPanel — the menu of a day', () => {
+  it('works from the keyboard, with deleting last', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    const more = await screen.findByRole('button', { name: /^More, .*Mar 2024$/ })
+    expect([more.getAttribute('aria-haspopup'), more.getAttribute('aria-expanded')]).toEqual(['menu', 'false'])
+    fireEvent.click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.textContent)).toEqual(['Sort with AI', 'Save this day', 'Delete this day'])
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(items[0], { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(items[2])
+    fireEvent.keyDown(items[2], { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(items[0], { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(more)
+  })
+
+  it('closes when the focus goes elsewhere', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('More'))
+    act(() => screen.getByText('Notepad').focus())
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('RecordingsPanel — thousands of recordings', () => {
+  const many = Array.from({ length: 250 }, (_, i) => ({ ...RECORDING, id: `r${i}`, timestamp: RECORDING.timestamp - i * 1000, transcription: `note ${i}` }))
+  const drawn = (): number => document.querySelectorAll('button[id^="recording-"]').length
+
+  it('draws the first ones, and the next when the end comes near', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('note 0')
+    expect(drawn()).toBe(100)
+    expect(screen.getAllByText('250 recordings')).toHaveLength(2) // the numbers count all of them
+    fireEvent.scroll(document.getElementById('recordings-list')!)
+    expect(drawn()).toBe(200)
+    fireEvent.click(screen.getByText('Show older recordings'))
+    expect(drawn()).toBe(250)
+    expect(screen.queryByText('Show older recordings')).toBeNull()
+  })
+
+  it('"End" goes to the last one, also when it was not drawn yet', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('note 0')
+    const first = document.getElementById('recording-r0')!
+    act(() => first.focus())
+    fireEvent.keyDown(first, { key: 'End' })
+    expect(document.activeElement!.id).toBe('recording-r249')
   })
 })
 
@@ -337,7 +402,7 @@ describe('RecordingsPanel — deleting recordings next to a written page', () =>
     mockApi({ recordings: { deleteAll, deleteByDate: vi.fn().mockResolvedValue(undefined), pageDays: vi.fn().mockResolvedValue([key()]) } })
     const byDate = window.api.recordings.deleteByDate
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText(button))
+    await (button === 'Delete All' ? screen.findByText(button).then((b) => fireEvent.click(b)) : pickDay(button))
     const ask = await screen.findByRole('alertdialog')
     expect(screen.queryByText('Confirm?')).toBeNull()
     expect(document.activeElement).toBe(within(ask).getByText('Cancel'))
@@ -355,9 +420,9 @@ describe('RecordingsPanel — deleting recordings next to a written page', () =>
     const deleteAll = vi.fn()
     mockApi({ recordings: { deleteAll, deleteByDate: vi.fn(), pageDays: vi.fn().mockResolvedValue([key()]) } })
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText(button))
+    await (button === 'Delete All' ? screen.findByText(button).then((b) => fireEvent.click(b)) : pickDay(button))
     fireEvent.keyDown(await screen.findByRole('alertdialog'), { key: 'Escape' })
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByText(button)))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText(button === 'Delete All' ? button : 'More')))
     expect(deleteAll).not.toHaveBeenCalled()
     expect(window.api.recordings.deleteByDate).not.toHaveBeenCalled()
   })
@@ -380,7 +445,7 @@ describe('RecordingsPanel — deleting recordings next to a written page', () =>
     render(createElement(RecordingsView))
     expect((await open()).value).toBe('not on the disk')
     expect(screen.getByText(/Not saved yet/)).toBeTruthy()
-    fireEvent.click(screen.getByText('Delete this day'))
+    await pickDay('Delete this day')
     fireEvent.click(await screen.findByRole('checkbox'))
     fireEvent.click(screen.getByText('Delete both'))
     await waitFor(() => expect(screen.queryByText('Delete both')).toBeNull())
@@ -397,7 +462,7 @@ describe('RecordingsPanel — what a deletion leaves behind', () => {
     const deleteByDate = vi.fn().mockResolvedValue(undefined)
     mockApi({ recordings: { deleteByDate, audioStillThere: vi.fn().mockResolvedValue(1), pageDays: vi.fn().mockRejectedValue(new Error('no')) } })
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText('Delete this day'))
+    await pickDay('Delete this day')
     fireEvent.click(await screen.findByText('Confirm?'))
     await screen.findByText(/using 1 audio file of what you deleted.*notepad cannot be read/)
     expect(deleteByDate).toHaveBeenCalled()
@@ -417,7 +482,7 @@ describe('RecordingsPanel — a page that could not be saved', () => {
       audioStillThere: vi.fn(async () => { keptThen = openPage(day); return 0 })
     } })
     render(createElement(RecordingsView))
-    fireEvent.click(await screen.findByText(button))
+    await (button === 'Delete All' ? screen.findByText(button).then((b) => fireEvent.click(b)) : pickDay(button))
     const ask = await screen.findByRole('alertdialog')
     fireEvent.click(within(ask).getByRole('checkbox'))
     fireEvent.click(within(ask).getByText('Delete both'))
@@ -484,10 +549,10 @@ describe('RecordingsPanel — categories', () => {
     fireEvent.click(shopping)
     expect(screen.queryByText(/we need to finish the report/)).toBeNull()
     expect(screen.getByText('buy milk')).toBeTruthy()
-    expect(screen.queryByText('Delete this day')).toBeNull()
+    expect(screen.queryByText('More')).toBeNull()
     fireEvent.click(chips.getByText('All'))
     expect(screen.getByText(/we need to finish the report/)).toBeTruthy()
-    expect(screen.getByText('Delete this day')).toBeTruthy()
+    expect(screen.getByText('More')).toBeTruthy()
   })
 
   it('sets a category, makes a new one, and deletes an own one after a second click', async () => {
@@ -669,6 +734,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(within(dayHeaderB).getByRole('heading', { name: dayName('2024-03-11') })).toBeTruthy()
     expect(within(dayHeaderB).getByText('1 recording')).toBeTruthy()
 
+    fireEvent.click(within(dayHeaderA).getByText('More'))
     const deleteDayButton = within(dayHeaderA).getByText('Delete this day')
     fireEvent.click(deleteDayButton)
     expect(within(dayHeaderA).getByText('Confirm?')).toBeTruthy()
@@ -975,6 +1041,7 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     await waitFor(() => expect(screen.getByText(/first day recording transcript/)).toBeTruthy())
 
     const dayHeaderA = screen.getByTestId('day-header-2024-03-10')
+    fireEvent.click(within(dayHeaderA).getByText('More'))
     fireEvent.click(within(dayHeaderA).getByText('Delete this day'))
     expect(within(dayHeaderA).getByText('Confirm?')).toBeTruthy()
     fireEvent.click(within(dayHeaderA).getByText('Confirm?'))
@@ -982,6 +1049,8 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     await waitFor(() => expect(screen.getByTestId('recordings-action-error')).toBeTruthy())
     expect(screen.getByTestId('recordings-action-error').textContent).toMatch(/Failed to delete recordings for that day/)
     // Confirm state resets back to "Delete this day" rather than staying stuck on "Confirm?".
+    expect(screen.queryByText('Confirm?')).toBeNull()
+    fireEvent.click(within(dayHeaderA).getByText('More'))
     expect(within(dayHeaderA).getByText('Delete this day')).toBeTruthy()
   })
 
