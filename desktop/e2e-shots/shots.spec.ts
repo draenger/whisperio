@@ -3,7 +3,7 @@ import type { Page } from 'playwright'
 import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
 import { join } from 'path'
-import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp, type SeedRecording } from '../e2e/helpers'
+import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp, type SeedRecording, overlayPage } from '../e2e/helpers'
 import { auditPage } from './audit'
 import { isBlankPng } from './png'
 import { ownDisplay } from './display'
@@ -204,7 +204,7 @@ test.describe('recording bar', () => {
         settings: { providerChain: ['selfhosted'], openaiBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }
       })
       try {
-        const bar = await l.app.firstWindow()
+        const bar = await overlayPage(l.app)
         await bar.waitForLoadState('domcontentloaded')
         const send = (state: string): Promise<void> =>
           l.app.evaluate(({ BrowserWindow }, st) => { 
@@ -270,7 +270,7 @@ test.describe('errors', () => {
         await (await l.app.firstWindow()).waitForLoadState('domcontentloaded')
         await control(l, '--toggle')
         await new Promise((r) => setTimeout(r, 1800))
-        const bar = await l.app.firstWindow()
+        const bar = await overlayPage(l.app)
         // Without a key or a microphone nothing records, so there is no bar: the notification is the evidence.
         if (c.name === 'no-network') {
           await step(`error-${c.name}-bar`, () => shot(bar, `error-${c.name}-bar`, { transparent: true }))

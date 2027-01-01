@@ -155,6 +155,17 @@ export async function closeApp({ app, userDataDir }: LaunchedApp): Promise<void>
   rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
 
+/** The window with the recording bar. On a fresh profile the settings open as well, and either window can be the first. */
+export async function overlayPage(electronApp: ElectronApplication): Promise<Page> {
+  const deadline = Date.now() + OPEN_WINDOW_TIMEOUT_MS
+  for (;;) {
+    const page = electronApp.windows().find((w) => !w.isClosed() && w.url().includes('overlay'))
+    if (page) return page
+    if (Date.now() > deadline) throw new Error('The window with the recording bar did not open')
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
+
 /**
  * Opens (or focuses, if already open) the Settings window — the same path
  * the real app uses on macOS Dock-click / second-instance-launch (see

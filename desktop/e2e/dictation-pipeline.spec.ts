@@ -3,7 +3,7 @@ import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp } from './helpers'
+import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp, overlayPage } from './helpers'
 
 // The product's core path, end to end in the real app: record (Chromium's fake
 // microphone) -> send to a speech-to-text server (a stub on localhost, so no
@@ -44,7 +44,7 @@ const toggle = (): Promise<void> =>
   launched.app.evaluate(({ app }) => { app.emit('second-instance', {}, ['Whisperio', '--toggle'], '/') })
 
 test('speech is recorded, transcribed by the configured server and put on the clipboard', async () => {
-  const overlay = await launched.app.firstWindow()
+  const overlay = await overlayPage(launched.app)
   await overlay.waitForLoadState('domcontentloaded')
   await launched.app.evaluate(({ clipboard }) => clipboard.writeText('before'))
 
