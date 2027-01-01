@@ -204,7 +204,7 @@ describe('recordingStore', () => {
     })
 
     it('by age, only the audio: new ones, failed ones and the texts stay', async () => {
-      const [old, fresh, failed] = [await made(8), await made(6), await made(8, { status: 'failed', error: 'x' })]
+      const [old, failed, fresh] = [await made(8), await made(8, { status: 'failed', error: 'x' }), await made(6)]
       expect(await deleteOlderThan(7, 'audio')).toBe(1)
       expect(getRecordingAudio(old)).toBeNull()
       expect(getRecording(old)!.transcription).toBe('text')
@@ -229,12 +229,21 @@ describe('recordingStore', () => {
     })
 
     it('a wrong clock in the past does not make a new recording old, and a missing date is not an old one', async () => {
-      await made(6)
-      const wrongClock = await made(4000)
       const noDate = await made(0)
       await updateRecording(noDate, { timestamp: null as never })
+      await made(6)
+      const wrongClock = await made(4000)
       expect(await deleteOlderThan(7, 'all')).toBe(0)
       expect(getRecordings().map((r) => r.id)).toEqual(expect.arrayContaining([wrongClock, noDate]))
+    })
+
+    it('a file that cannot be deleted now keeps its entry, and the next time it goes', async () => {
+      const id = await made(31)
+      vi.mocked(unlinkSync).mockImplementationOnce(() => { throw new Error('EBUSY') })
+      expect(await deleteOlderThan(30, 'all')).toBe(0)
+      expect(getRecording(id)).toMatchObject({ transcription: 'text' })
+      expect(getRecordingAudio(id)).not.toBeNull()
+      expect(await deleteOlderThan(30, 'all')).toBe(1)
     })
 
     it('making room on the disk does not delete a text that has no audio', async () => {

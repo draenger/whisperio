@@ -35,6 +35,15 @@ test('old recordings are deleted only after the next start, and only the old one
   await first.app.close()
   expect(there()).toEqual([true, true, true])
 
+  // The clock went forward by two months since the last look: nothing is deleted, also not at the next looks.
+  writeFileSync(join(dir, 'clock.json'), JSON.stringify({ seen: Date.now() - 60 * DAY, waitUntil: 0 }))
+  const jumped = await launchApp({ userDataDir: dir, args: ['-r', shortDay] })
+  const started = Date.now()
+  await expect.poll(() => seen() > started + 500).toBe(true)
+  await jumped.app.close()
+  expect(there()).toEqual([true, true, true])
+
+  writeFileSync(join(dir, 'clock.json'), JSON.stringify({ seen: Date.now(), waitUntil: 0 }))
   const second = await launchApp({ userDataDir: dir })
   try {
     await expect.poll(there).toEqual([false, true, true])
