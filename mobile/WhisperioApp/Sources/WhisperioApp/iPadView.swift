@@ -294,7 +294,7 @@ struct iPadSplitView: View {
         .accessibilityLabel("Model order: \(modelOrderPlainText). Tap to change the primary transcription engine.")
     }
 
-    // Read-only "Apple on-device → Groq · v3 turbo → OpenAI · whisper-1"-style rendering of the
+    // Read-only "Apple on-device → Groq · v3 turbo → OpenAI · gpt-transcribe"-style rendering of the
     // live model order, reflecting the real SettingsStore data (not a hardcoded sample string).
     // The per-fragment `.foregroundColor(t.faint)` arrows survive the outer `.foregroundStyle`,
     // matching the existing `(Text(typed) + Text(" |").foregroundColor(t.accent))` precedent in
@@ -321,15 +321,14 @@ struct iPadSplitView: View {
         switch (slot.provider, resolved) {
         case (.groq, "whisper-large-v3-turbo"): modelName = "v3 turbo"
         case (.groq, "whisper-large-v3"): modelName = "large-v3"
-        case (.groq, "distil-whisper"): modelName = "distil-whisper"
         case (.deepgram, "nova-3"): modelName = "Nova-3"
         case (.deepgram, "nova-2"): modelName = "Nova-2"
         case (.deepgram, "whisper-cloud"): modelName = "Whisper cloud"
         case (.assemblyAI, "universal-2"): modelName = "Universal-2"
-        case (.assemblyAI, "universal-1"): modelName = "Universal-1"
+        case (.assemblyAI, "assemblyai-stt-3-7"): modelName = "STT 3.7"
         case (.mistral, "voxtral-small"): modelName = "Voxtral Small"
         case (.mistral, "voxtral-mini"): modelName = "Voxtral Mini"
-        case (.openAI, ""): modelName = "whisper-1"
+        case (.openAI, _): modelName = OpenAIModels.currentSpeech(resolved, at: settings.settings.openAIBaseURL)
         case (.elevenLabs, _): modelName = "Scribe"
         default: modelName = resolved.isEmpty ? "default" : resolved
         }

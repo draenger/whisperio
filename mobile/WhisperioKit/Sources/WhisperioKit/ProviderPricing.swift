@@ -3,7 +3,7 @@ import Foundation
 /// Published list-price lookup for cloud transcription engines. These are the providers' own
 /// public per-minute rates (facts about their pricing pages), NOT a measured/billed cost —
 /// Whisperio has no plan/credit/account integration with any of these providers, so there is no
-/// live billing number to show. Rates checked 2026-07-19; update this table if a provider
+/// live billing number to show. Rates checked 2026-07-19 (OpenAI, AssemblyAI and Mistral 2027-01-01); update this table if a provider
 /// re-prices — nothing here is polled from a live pricing API.
 public enum ProviderPricing {
     /// USD per minute of audio for `provider` running `model` (case-insensitive, trimmed; empty
@@ -24,7 +24,8 @@ public enum ProviderPricing {
         case .openAI:
             // openai.com/api/pricing — per-minute audio transcription rates.
             switch m {
-            case "", "whisper-1", "gpt-4o-transcribe": return 0.006
+            case "", OpenAIModels.speech: return OpenAIModels.speechPerMinuteUSD
+            case "whisper-1", "gpt-4o-transcribe": return 0.006
             case "gpt-4o-mini-transcribe": return 0.003
             default: return nil
             }
@@ -55,14 +56,15 @@ public enum ProviderPricing {
             // assemblyai.com/pricing — Universal models, per hour normalized to per minute.
             switch m {
             case "", "universal-2", "universal-1": return 0.15 / 60
+            case "assemblyai-stt-3-7": return 0.21 / 60
             default: return nil
             }
 
         case .mistral:
-            // mistral.ai/pricing/api — Voxtral transcription.
+            // docs.mistral.ai/inference/pricing — Voxtral transcription.
             switch m {
             case "", "voxtral-small": return 0.004
-            case "voxtral-mini": return 0.003
+            case "voxtral-mini": return 0.0035
             default: return nil
             }
 

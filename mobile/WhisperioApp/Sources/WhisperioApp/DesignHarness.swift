@@ -40,7 +40,7 @@ enum DesignHarness {
         var s = settings.settings
         s.modelOrder = [
             ProviderSlot(provider: .onDevice, model: ""),
-            ProviderSlot(provider: .openAI, model: "gpt-4o-transcribe"),
+            ProviderSlot(provider: .openAI, model: OpenAIModels.speech),
             ProviderSlot(provider: .elevenLabs, model: "scribe_v2")
         ]
         s.openAIKey = "sk-demo-key-for-screenshots"

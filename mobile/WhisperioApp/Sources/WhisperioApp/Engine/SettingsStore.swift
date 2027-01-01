@@ -187,7 +187,7 @@ final class SettingsStore: ObservableObject {
     func isDiarizingEngine(_ id: ProviderID) -> Bool { Self.diarizingProviderIDs.contains(id) }
 
     /// Build the diarizing transcriber for Conversation mode: the first engine in the user's model
-    /// order that can tell speakers apart (ElevenLabs Scribe, OpenAI gpt-4o-transcribe-diarize,
+    /// order that can tell speakers apart (ElevenLabs Scribe, OpenAI while it has such a model,
     /// Deepgram Nova or AssemblyAI Universal) and has a key. An engine that is not in the order never
     /// gets the audio, even if its key is saved. With fallback off, an engine other than the first one
     /// gets it only when `agreed` names it (see `WhisperioSettings.conversationRoute`). Nil until

@@ -187,7 +187,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     /// "openai_whisper-base"). Not a secret — no Keychain scrubbing needed, unlike the cloud keys.
     public var localWhisperModel: String
     /// Chat model for the text-LLM (rewrite render presets + journaling summary) — one
-    /// configurable value both flows share, ported from the desktop's 'gpt-4o-mini' default.
+    /// configurable value both flows share. Empty means the default of `OpenAIModels`.
     public var chatModel: String
     /// The selected on-device downloadable LLM ("Intelligence") model id — one of the
     /// local GGUF models the user has downloaded (mirrors `localWhisperModel`, but for the
@@ -316,7 +316,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         selfHostedKey: String = "",
         selfHostedModel: String = "",
         localWhisperModel: String = "openai_whisper-base",
-        chatModel: String = "gpt-4o-mini",
+        chatModel: String = "",
         localLLMModel: String = "",
         intelligenceProvider: IntelligenceProvider = .auto,
         language: String = "auto",
@@ -515,6 +515,24 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         ownServerNoticePending = try c.decodeIfPresent(Bool.self, forKey: .ownServerNoticePending)
             ?? (!cloudConsentGranted && !BaseURLPolicy.server(of: selfHostedURL).isEmpty
                 && (fallbackEnabled ? modelOrder[...] : modelOrder.prefix(1)).contains { $0.provider == .selfHosted })
+        replaceRetiredModels()
+    }
+
+    /// Models saved by an older version that OpenAI has switched off or is about to.
+    private mutating func replaceRetiredModels() {
+        guard OpenAIModels.isOpenAI(openAIBaseURL) else { return }
+        // Not by name: an address entered later must not be asked for a model that only OpenAI has.
+        let text = OpenAIModels.currentText(chatModel, at: openAIBaseURL)
+        if text != chatModel { chatModel = text == OpenAIModels.text ? "" : text }
+        if !whisperModel.isEmpty { whisperModel = OpenAIModels.currentSpeech(whisperModel, at: openAIBaseURL) }
+        // Two slots with two old models would now be the same one twice.
+        var seen: Set<String> = []
+        modelOrder = modelOrder.compactMap { slot in
+            guard slot.provider == .openAI else { return slot }
+            let model = OpenAIModels.currentSpeech(resolvedModel(for: slot), at: openAIBaseURL)
+            guard seen.insert(model).inserted else { return nil }
+            return ProviderSlot(provider: .openAI, model: slot.model.isEmpty ? "" : model)
+        }
     }
 
     /// Whether the given engine requires (and currently has) cloud consent to run. Both

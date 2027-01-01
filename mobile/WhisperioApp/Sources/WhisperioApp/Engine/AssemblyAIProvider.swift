@@ -22,13 +22,14 @@ struct AssemblyAIProvider: DiarizingProvider {
     private static let pollInterval: UInt64 = 2_000_000_000
     private static let maxPolls = 150
 
-    // Settings persists the design's short model ids; map them onto AssemblyAI's
-    // `speech_model` values ("universal" is Universal-2, "best" the previous generation).
-    private var apiModel: String {
+    /// `speech_models`: the older field `speech_model` is ignored by now. The newest model does not know every
+    /// language; with a second one behind it, language detection can still pick that.
+    /// https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model (read on 2027-01-01)
+    private var apiModels: [String] {
         switch model {
-        case "", "universal-2": return "universal"
-        case "universal-1": return "best"
-        default: return model
+        case "", "universal-2", "universal-1", "universal", "best": return ["universal-2"]
+        case "assemblyai-stt-3-7": return [model, "universal-2"]
+        default: return [model]
         }
     }
 
@@ -80,7 +81,7 @@ struct AssemblyAIProvider: DiarizingProvider {
         }
         struct JobRequest: Encodable {
             let audio_url: String
-            let speech_model: String
+            let speech_models: [String]
             let language_code: String?
             let language_detection: Bool?
             let speaker_labels: Bool?
@@ -91,7 +92,7 @@ struct AssemblyAIProvider: DiarizingProvider {
         create.setValue(apiKey, forHTTPHeaderField: "authorization")
         create.setValue("application/json", forHTTPHeaderField: "Content-Type")
         create.httpBody = try JSONEncoder().encode(JobRequest(
-            audio_url: audioURL, speech_model: apiModel,
+            audio_url: audioURL, speech_models: apiModels,
             language_code: auto ? nil : language,
             language_detection: auto ? true : nil,
             speaker_labels: diarize ? true : nil))

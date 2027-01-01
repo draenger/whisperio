@@ -67,7 +67,7 @@ struct ModelsView: View {
     /// SettingsView.slotModelLabel's defaults so the two screens name the same thing.
     private func cloudDefaultModel(_ id: ProviderID) -> String {
         switch id {
-        case .openAI: return "whisper-1"
+        case .openAI: return OpenAIModels.currentSpeech("", at: settings.settings.openAIBaseURL)
         case .elevenLabs: return "Scribe"
         default: return "Default model"
         }
@@ -112,8 +112,7 @@ struct ModelsView: View {
         // Keyed OpenAI — an explicit .openAI pick, or .auto with a configured key.
         if openAIReady, s.intelligenceProvider != .appleIntelligence,
            s.intelligenceProvider != .localModel {
-            let id = s.chatModel.trimmingCharacters(in: .whitespaces)
-            return ("OpenAI", id.isEmpty ? "gpt-4o-mini" : id, true)
+            return ("OpenAI", OpenAIModels.currentText(s.chatModel, at: s.openAIBaseURL), true)
         }
 
         // Nothing resolves to a working backend — honest, not a fabricated "ready".

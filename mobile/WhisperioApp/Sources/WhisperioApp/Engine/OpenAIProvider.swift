@@ -15,12 +15,22 @@ struct OpenAIProvider: DiarizingProvider {
     let model: String
     let language: String
     var prompt: String = ""
+    var now = Date()
 
     var isConfigured: Bool { !apiKey.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// With the new model; once more with the old one when OpenAI refuses, as long as the old one exists.
     func transcribe(_ clip: AudioClip) async throws -> String {
         struct R: Decodable { let text: String }
-        let data = try await send(clip, diarize: false)
+        let wanted = OpenAIModels.currentSpeech(model, at: baseURL)
+        let hasOld = OpenAIModels.isOpenAI(baseURL) && wanted == OpenAIModels.speech && now < OpenAIModels.oldSpeechEnds
+        var (data, status) = try await send(clip, model: wanted, diarize: false)
+        if hasOld, [400, 404].contains(status) {
+            let second = try await send(clip, model: OpenAIModels.oldSpeech, diarize: false)
+            // When both are refused, the first answer is about the model that stays.
+            if (200..<300).contains(second.1) { (data, status) = second }
+        }
+        guard (200..<300).contains(status) else { throw Self.refused(status, data) }
         return try JSONDecoder().decode(R.self, from: data).text
     }
 
@@ -31,13 +41,25 @@ struct OpenAIProvider: DiarizingProvider {
             let text: String
             let segments: [OpenAISegmentMapper.Segment]?
         }
-        let data = try await send(clip, diarize: true)
+        let (data, status) = try await send(clip, model: OpenAIModels.speakers, diarize: true)
+        guard (200..<300).contains(status) else {
+            let gone = OpenAIModels.isMissing(status: status, body: data) || (status == 400 && now >= OpenAIModels.oldSpeechEnds)
+            throw gone && OpenAIModels.isOpenAI(baseURL) ? Self.err(Self.noSpeakers) : Self.refused(status, data)
+        }
         let r = try JSONDecoder().decode(R.self, from: data)
         let segments = OpenAISegmentMapper.segments(from: r.segments ?? [])
         return DiarizedTranscription(text: r.text, segments: segments)
     }
 
-    private func send(_ clip: AudioClip, diarize: Bool) async throws -> Data {
+    /// The recording is not passed on to another engine by itself.
+    static let noSpeakers = "OpenAI has no model for this key that can tell speakers apart. Add ElevenLabs, Deepgram or "
+        + "AssemblyAI with its key to the model order in Settings, and take OpenAI out or move it below."
+
+    private static func refused(_ status: Int, _ body: Data) -> NSError {
+        err("OpenAI error: \(ProviderError.userMessage(status: status, body: body))")
+    }
+
+    private func send(_ clip: AudioClip, model: String, diarize: Bool) async throws -> (Data, Int) {
         let trimmedBase = baseURL.trimmingCharacters(in: .whitespaces)
         let base = trimmedBase.isEmpty ? "https://api.openai.com/v1" : trimmedBase
         // https-only (http only for loopback/private hosts); the request is built from the
@@ -57,9 +79,12 @@ struct OpenAIProvider: DiarizingProvider {
 
         var body = MultipartBody()
         req.setValue(body.contentType, forHTTPHeaderField: "Content-Type")
-        body.field("model", diarize ? "gpt-4o-transcribe-diarize" : (model.isEmpty ? "whisper-1" : model))
+        body.field("model", model)
         if diarize { body.field("response_format", "diarized_json") }
-        if language != "auto" && !language.isEmpty { body.field("language", language) }
+        if language != "auto" && !language.isEmpty {
+            // The new model takes a list, and refuses both fields together.
+            body.field(model == OpenAIModels.speech && OpenAIModels.isOpenAI(baseURL) ? "languages[]" : "language", language)
+        }
         if !prompt.trimmingCharacters(in: .whitespaces).isEmpty { body.field("prompt", prompt) }
         body.file(name: "file", filename: clip.filename,
                   contentType: "application/octet-stream", data: clip.data)
@@ -68,10 +93,7 @@ struct OpenAIProvider: DiarizingProvider {
         let (data, resp) = try await MultipartBody.uploadSession.data(for: req, delegate: SameServerRedirects.shared)
         guard let http = resp as? HTTPURLResponse else { throw Self.err("No response from OpenAI.") }
         if let refusal = SameServerRedirects.refusal(status: http.statusCode) { throw Self.err(refusal) }
-        guard (200..<300).contains(http.statusCode) else {
-            throw Self.err("OpenAI error: \(ProviderError.userMessage(status: http.statusCode, body: data))")
-        }
-        return data
+        return (data, http.statusCode)
     }
 
     static func err(_ m: String) -> NSError {

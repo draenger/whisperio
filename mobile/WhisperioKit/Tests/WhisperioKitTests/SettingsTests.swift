@@ -47,7 +47,7 @@ import Foundation
             ProviderSlot(provider: .onDevice),
             ProviderSlot(provider: .groq, model: "whisper-large-v3-turbo"),
             ProviderSlot(provider: .groq, model: "whisper-large-v3"),
-            ProviderSlot(provider: .openAI, model: "whisper-1"),
+            ProviderSlot(provider: .openAI, model: OpenAIModels.speech),
         ])
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(WhisperioSettings.self, from: data)
@@ -210,7 +210,7 @@ import Foundation
         // stay there so existing users see zero behavior change until they explicitly pin.
         let s = WhisperioSettings()
         #expect(s.intelligenceProvider == .auto)
-        #expect(s.chatModel == "gpt-4o-mini")
+        #expect(s.chatModel.isEmpty)   // the default of OpenAIModels
     }
 
     @Test func intelligenceProviderRoundTrips() throws {

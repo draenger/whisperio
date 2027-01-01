@@ -13,11 +13,10 @@ struct GroqProvider: TranscriptionProvider {
 
     var isConfigured: Bool { !apiKey.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    // Settings persists the design's short model ids; map the one whose Groq API id differs.
+    // Groq switched off distil-whisper in August 2025 and names the turbo model instead.
     private var apiModel: String {
         switch model {
-        case "": return "whisper-large-v3-turbo"
-        case "distil-whisper": return "distil-whisper-large-v3-en"
+        case "", "distil-whisper": return "whisper-large-v3-turbo"
         default: return model
         }
     }

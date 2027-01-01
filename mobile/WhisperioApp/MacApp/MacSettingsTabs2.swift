@@ -336,8 +336,7 @@ struct MacProvidersTab: View {
             && s.intelligenceProvider != .appleIntelligence
             && s.intelligenceProvider != .localModel
         if usesKeyedOpenAI {
-            let m = s.chatModel.trimmingCharacters(in: .whitespaces)
-            return ("OpenAI", m.isEmpty ? "gpt-4o-mini" : m, .cloud)
+            return ("OpenAI", OpenAIModels.currentText(s.chatModel, at: s.openAIBaseURL), .cloud)
         }
         return ("Not set", "No intelligence backend configured", .off)
     }
@@ -411,21 +410,18 @@ struct MacProvidersTab: View {
                 set: { var s = settings.settings; s.intelligenceProvider = $0; settings.settings = s })
     }
 
-    /// Blank chatModel means the gpt-4o-mini default everywhere else — surface it as selected.
+    /// Blank chatModel means the default everywhere else — surface it as selected.
     private var chatModelBinding: Binding<String> {
         Binding(
-            get: {
-                let m = settings.settings.chatModel.trimmingCharacters(in: .whitespaces)
-                return m.isEmpty ? "gpt-4o-mini" : m
-            },
+            get: { OpenAIModels.currentText(settings.settings.chatModel, at: settings.settings.openAIBaseURL) },
             set: { var s = settings.settings; s.chatModel = $0; settings.settings = s }
         )
     }
 
-    /// A hand-typed model outside the stock three stays visible (and selected) rather than
+    /// A hand-typed model outside the stock one stays visible (and selected) rather than
     /// rendering an empty picker — switching away is a real, intentional overwrite.
     private var chatModelChoices: [String] {
-        let base = ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"]
+        let base = OpenAIModels.textChoices(at: settings.settings.openAIBaseURL)
         let current = chatModelBinding.wrappedValue
         return base.contains(current) ? base : base + [current]
     }
@@ -492,7 +488,7 @@ struct MacProvidersTab: View {
                     .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            plainField("Model (optional)", binding(\.whisperModel), placeholder: "whisper-1")
+            plainField("Model (optional)", binding(\.whisperModel), placeholder: OpenAIModels.currentSpeech("", at: settings.settings.openAIBaseURL))
         case .elevenLabs:
             secureField("API Key", binding(\.elevenLabsKey), placeholder: "xi-…")
             plainField("Model (optional)", binding(\.elevenLabsModel), placeholder: "scribe_v2")

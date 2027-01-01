@@ -12,11 +12,12 @@ struct MistralProvider: TranscriptionProvider {
 
     var isConfigured: Bool { !apiKey.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    // Settings persists the design's short model ids; Mistral's API wants the -latest aliases.
+    // Settings persists the design's short model ids. The -latest names are of chat models, or of ones that go away:
+    // https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-files (read on 2027-01-01).
     private var apiModel: String {
         switch model {
-        case "", "voxtral-small": return "voxtral-small-latest"
-        case "voxtral-mini": return "voxtral-mini-latest"
+        case "", "voxtral-small", "voxtral-small-latest": return "voxtral-small-transcribe-3"
+        case "voxtral-mini", "voxtral-mini-latest": return "voxtral-mini-transcribe-3"
         default: return model
         }
     }

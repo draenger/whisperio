@@ -524,8 +524,8 @@ struct SettingsView: View {
                         .font(WZFont.mono(11)).foregroundStyle(t.muted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                plainField("Model (optional)", "whisper-1", binding(\.whisperModel))
-                Text("Same setting as the chips above — tap a chip or type any newer model id here. Empty means whisper-1.")
+                plainField("Model (optional)", OpenAIModels.currentSpeech("", at: settings.settings.openAIBaseURL), binding(\.whisperModel))
+                Text("Same setting as the chips above — tap a chip or type any newer model id here. Empty means \(OpenAIModels.currentSpeech("", at: settings.settings.openAIBaseURL)).")
                     .font(WZFont.mono(11)).foregroundStyle(t.faint).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 4)
@@ -588,9 +588,7 @@ struct SettingsView: View {
         // Real, currently-documented model ids (verified July 2026) — mirrors ENGINE_MODELS in
         // mob-settings.jsx. The free-text "Model (optional)" field below stays as an advanced
         // override for anything newer than this list.
-        .openAI: [("whisper-1", "whisper-1"),
-                  ("gpt-4o-transcribe", "gpt-4o-transcribe"),
-                  ("gpt-4o-mini-transcribe", "gpt-4o-mini")],
+        .openAI: [(OpenAIModels.speech, OpenAIModels.speech)],
         // ElevenLabs Scribe v2 (batch) shipped January 2026; v1 remains real and supported.
         .elevenLabs: [("scribe_v2", "Scribe v2"), ("scribe_v1", "Scribe v1")],
         // whisper-diarization deliberately absent: thomasmol's schema takes file_url/file_string
@@ -599,10 +597,9 @@ struct SettingsView: View {
         .replicate: [("incredibly-fast-whisper", "incredibly-fast-whisper"),
                      ("whisper-large-v3", "whisper large-v3")],
         .groq: [("whisper-large-v3-turbo", "whisper-v3 turbo"),
-                ("whisper-large-v3", "whisper large-v3"),
-                ("distil-whisper", "distil-whisper")],
+                ("whisper-large-v3", "whisper large-v3")],
         .deepgram: [("nova-3", "Nova-3"), ("nova-2", "Nova-2"), ("whisper-cloud", "Whisper cloud")],
-        .assemblyAI: [("universal-2", "Universal-2"), ("universal-1", "Universal-1")],
+        .assemblyAI: [("universal-2", "Universal-2"), ("assemblyai-stt-3-7", "STT 3.7")],
         .mistral: [("voxtral-small", "Voxtral Small"), ("voxtral-mini", "Voxtral Mini")],
         // Local Whisper is a legitimate "Add provider + model" slot (a downloaded-or-not
         // variant can be queued as a fallback — ProviderChain skips it honestly via
@@ -631,13 +628,14 @@ struct SettingsView: View {
     }
 
     /// Display-level selection for a provider's model chips: the stored value when set,
-    /// otherwise the provider's documented default — its catalog's first chip (whisper-1,
+    /// otherwise the provider's documented default — its catalog's first chip (gpt-transcribe,
     /// scribe_v2, …). Engines whose setting defaults to "" (whisperModel, elevenLabsModel,
     /// replicateModel) thus open with the real default highlighted instead of nothing, and
     /// storage stays untouched until the user actually taps a chip. Trimmed so the OpenAI
     /// free-text Model field tracks its chip even with stray whitespace.
     private func effectiveModelID(for id: ProviderID) -> String {
         let stored = engineModelBinding(id).wrappedValue.trimmingCharacters(in: .whitespaces)
+        if id == .openAI { return OpenAIModels.currentSpeech(stored, at: settings.settings.openAIBaseURL) }
         return stored.isEmpty ? (Self.engineModelChoices[id]?.first?.id ?? "") : stored
     }
 
@@ -706,21 +704,18 @@ struct SettingsView: View {
         }
     }
 
-    // Chat-model choices for the OpenAI intelligence backend — real, currently-documented
-    // chat model ids (verified July 2026). STT models live in engineModelChoices above; this
-    // one value is shared by rewrites, command mode and journal summaries (see chatModel).
-    private static let chatModelChoices: [(id: String, name: String)] = [
-        ("gpt-4o-mini", "4o mini · fast"),
-        ("gpt-4o", "4o"),
-        ("gpt-4.1-mini", "4.1 mini"),
-    ]
+    // Chat-model choices for the OpenAI intelligence backend, and the saved one when it is another.
+    // STT models live in engineModelChoices above; this one value is shared by rewrites, command
+    // mode and journal summaries (see chatModel).
+    private var chatModelChoices: [(id: String, name: String)] {
+        let used = effectiveChatModelID
+        let known = OpenAIModels.textChoices(at: settings.settings.openAIBaseURL)
+        return (known.contains(used) ? known : known + [used]).map { ($0, $0 == OpenAIModels.text ? OpenAIModels.textName : $0) }
+    }
 
-    /// Display-level selection for the chat-model chips — the effectiveModelID idiom: the
-    /// stored value when it names a chip, otherwise the gpt-4o-mini default highlighted
-    /// (storage stays untouched until the user actually taps a chip).
+    /// The model that is asked for (storage stays untouched until the user actually taps a chip).
     private var effectiveChatModelID: String {
-        let stored = settings.settings.chatModel.trimmingCharacters(in: .whitespaces)
-        return Self.chatModelChoices.contains(where: { $0.id == stored }) ? stored : "gpt-4o-mini"
+        OpenAIModels.currentText(settings.settings.chatModel, at: settings.settings.openAIBaseURL)
     }
 
     private var intelligenceSection: some View {
@@ -816,7 +811,7 @@ struct SettingsView: View {
         return VStack(alignment: .leading, spacing: 7) {
             SectionLabel(text: "Chat model").padding(.leading, 4)
             FlowLayout(spacing: 7) {
-                ForEach(Self.chatModelChoices, id: \.id) { choice in
+                ForEach(chatModelChoices, id: \.id) { choice in
                     let on = effective == choice.id
                     Button { selection.wrappedValue = choice.id } label: {
                         Text(choice.name)
@@ -887,7 +882,7 @@ struct SettingsView: View {
         if resolved.isEmpty {
             switch slot.provider {
             case .onDevice: return "Apple Speech"
-            case .openAI: return "whisper-1"
+            case .openAI: return OpenAIModels.currentSpeech("", at: settings.settings.openAIBaseURL)
             case .elevenLabs: return "Scribe"
             default: return "default"
             }

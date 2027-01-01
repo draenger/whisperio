@@ -14,7 +14,8 @@ import Testing
     }
 
     @Test func openAIDefaults() {
-        #expect(ProviderPricing.ratePerMinuteUSD(provider: .openAI, model: "") == 0.006)
+        #expect(ProviderPricing.ratePerMinuteUSD(provider: .openAI, model: "") == 0.0045)
+        #expect(ProviderPricing.ratePerMinuteUSD(provider: .openAI, model: OpenAIModels.speech) == 0.0045)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .openAI, model: "whisper-1") == 0.006)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .openAI, model: "gpt-4o-transcribe") == 0.006)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .openAI, model: "gpt-4o-mini-transcribe") == 0.003)
@@ -46,13 +47,14 @@ import Testing
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .assemblyAI, model: "") == 0.15 / 60)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .assemblyAI, model: "universal-2") == 0.15 / 60)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .assemblyAI, model: "universal-1") == 0.15 / 60)
+        #expect(ProviderPricing.ratePerMinuteUSD(provider: .assemblyAI, model: "assemblyai-stt-3-7") == 0.21 / 60)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .assemblyAI, model: "conformer-2") == nil)
     }
 
     @Test func mistralDefaults() {
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .mistral, model: "") == 0.004)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .mistral, model: "voxtral-small") == 0.004)
-        #expect(ProviderPricing.ratePerMinuteUSD(provider: .mistral, model: "voxtral-mini") == 0.003)
+        #expect(ProviderPricing.ratePerMinuteUSD(provider: .mistral, model: "voxtral-mini") == 0.0035)
         #expect(ProviderPricing.ratePerMinuteUSD(provider: .mistral, model: "voxtral-large") == nil)
     }
 

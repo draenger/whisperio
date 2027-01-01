@@ -31,18 +31,26 @@ struct OpenAIChatClient: ChatLLM {
 
         struct Body: Encodable {
             let model: String
-            let temperature: Double
+            var temperature: Double?
+            var reasoning_effort: String?
             let messages: [ChatMessage]
         }
-        req.httpBody = try JSONEncoder().encode(
-            Body(model: model.isEmpty ? "gpt-4o-mini" : model,
-                 temperature: temperature, messages: messages))
-
-        let (data, resp) = try await Self.chatSession.data(for: req, delegate: SameServerRedirects.shared)
-        guard let http = resp as? HTTPURLResponse else { throw Self.err("No response from OpenAI.") }
-        if let refusal = SameServerRedirects.refusal(status: http.statusCode) { throw Self.err(refusal) }
-        guard (200..<300).contains(http.statusCode) else {
-            throw Self.err("OpenAI error: \(ProviderError.userMessage(status: http.statusCode, body: data))")
+        let asked = OpenAIModels.currentText(model, at: baseURL)
+        // These think before they answer unless told not to, which takes seconds. Their page does not mention temperature.
+        let thinks = OpenAIModels.isOpenAI(baseURL) && asked.hasPrefix("gpt-6")
+        var body = Body(model: asked, temperature: thinks ? nil : temperature,
+                        reasoning_effort: thinks ? "none" : nil, messages: messages)
+        req.httpBody = try JSONEncoder().encode(body)
+        var (data, status) = try await Self.send(req)
+        // Not every model of the family can be told not to think.
+        if thinks, status == 400, String(decoding: data, as: UTF8.self)
+            .range(of: "reasoning_effort|(unsupported|unknown)_parameter", options: .regularExpression) != nil {
+            body.reasoning_effort = nil
+            req.httpBody = try JSONEncoder().encode(body)
+            (data, status) = try await Self.send(req)
+        }
+        guard (200..<300).contains(status) else {
+            throw Self.err("OpenAI error: \(ProviderError.userMessage(status: status, body: data))")
         }
         struct R: Decodable {
             struct Choice: Decodable { struct Message: Decodable { let content: String }; let message: Message }
@@ -52,6 +60,13 @@ struct OpenAIChatClient: ChatLLM {
             throw Self.err("OpenAI returned no completion.")
         }
         return content
+    }
+
+    private static func send(_ req: URLRequest) async throws -> (Data, Int) {
+        let (data, resp) = try await chatSession.data(for: req, delegate: SameServerRedirects.shared)
+        guard let http = resp as? HTTPURLResponse else { throw err("No response from OpenAI.") }
+        if let refusal = SameServerRedirects.refusal(status: http.statusCode) { throw err(refusal) }
+        return (data, http.statusCode)
     }
 
     // Dedicated session for chat completions: mirror the desktop 45s timeout+abort guard so a
