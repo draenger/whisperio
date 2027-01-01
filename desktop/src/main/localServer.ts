@@ -471,6 +471,18 @@ export function ensureLocalServer(modelFilename: string): Promise<void> {
   return guarded
 }
 
+/** The app's own server at this address runs, or will be started by the next dictation. */
+export function managedServerCanStart(baseUrl: string, whisperModel: string): boolean {
+  if (!isManagedUrl(baseUrl) || !isServerBinaryAvailable()) return false
+  const name = whisperModel.trim()
+  if (!name) return false
+  try {
+    return existsSync(resolveModelPath(name.toLowerCase().endsWith('.bin') ? name : `${name}.bin`))
+  } catch {
+    return false
+  }
+}
+
 /**
  * Called right before a selfhosted transcription. If the configured base URL
  * points at the managed server (127.0.0.1:8178), the platform/binary/model are

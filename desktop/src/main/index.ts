@@ -5,6 +5,7 @@ import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUp
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation } from './dictation'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
+import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
@@ -842,6 +843,7 @@ app.whenReady().then(() => {
     return { ...getParakeetModelStatus(), runtimeInstalled: isParakeetRuntimeInstalled() }
   }))
 
+  ipcMain.handle('server:check', guard((_e, address: unknown, key: unknown, keyServer: unknown, model: unknown) => checkOwnServer(address, key, keyServer, model)))
   ipcMain.handle('server:status', guard(() => getServerStatus()))
   ipcMain.handle('server:start', guard(async (_e, modelFilename: string) => {
     setServerStatusCallback((status) => {

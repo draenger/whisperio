@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Since 1.8
+- "Ready" with your own server means that it has answered. If it does not, Whisperio says what to do, and looks again when you
+  come back to the window. An address without http:// is completed, and you see what it was changed to. When the path is
+  wrong, the right one is offered. The check sends no recording, and only to the address you entered.
+
 ### Since 1.7.0
 - Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes
   back the last change, and transcribing again asks before it replaces your version. A conversation is corrected turn by turn.

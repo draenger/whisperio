@@ -1,8 +1,19 @@
 import { useState, useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
-import { serverOrigin } from '../../../shared/serverOrigin'
+import { fullAddress, serverOrigin } from '../../../shared/serverOrigin'
 import { ApiKeyField } from './ApiKeyField'
 import { makeStyles } from './styles'
+
+/** What the check of the server at this address said. */
+export interface ServerAnswer {
+  address: string
+  /** The key that went along. */
+  key: string
+  asking?: boolean
+  ok?: boolean
+  message?: string
+  suggestion?: string
+}
 
 export interface SelfhostedSettingsProps {
   openaiBaseUrl: string
@@ -15,7 +26,10 @@ export interface SelfhostedSettingsProps {
   sttApiKeyServer: string
   setSttApiKey: (v: string) => void
   /** The app's own server runs: dictation may use it from now on. */
-  onServerStarted?: () => void
+  onServerStarted?: (address: string, model: string) => void
+  /** Null when the server at the address in the field was not asked yet. */
+  answer?: ServerAnswer | null
+  onCheck?: (address: string) => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }
@@ -28,7 +42,7 @@ const DOWNLOAD_FAILED = 'The model was not downloaded. Check your connection and
 export function SelfhostedSettings({
   openaiBaseUrl, setOpenaiBaseUrl,
   whisperModel, setWhisperModel,
-  sttApiKey, sttApiKeyServer, setSttApiKey, onServerStarted,
+  sttApiKey, sttApiKeyServer, setSttApiKey, onServerStarted, answer = null, onCheck,
   s, theme
 }: SelfhostedSettingsProps): ReactElement {
   const [mode, setMode] = useState<'managed' | 'manual'>(!startsModels() || (openaiBaseUrl && !openaiBaseUrl.includes('127.0.0.1:8178')) ? 'manual' : 'managed')
@@ -116,12 +130,23 @@ export function SelfhostedSettings({
       // Through the form, which saves it. Saved past the form, its next save put the old, empty address back.
       setOpenaiBaseUrl(`http://127.0.0.1:${port}`)
       setWhisperModel(filename.replace('.bin', ''))
-      onServerStarted?.()
+      onServerStarted?.(`http://127.0.0.1:${port}`, filename.replace('.bin', ''))
     } catch {
       setProblem('The local model did not start. Try again, or choose a smaller model.')
     }
     setServerStarting(false)
     refresh()
+  }
+
+  /** What the field was changed to when the person left it. */
+  const [corrected, setCorrected] = useState('')
+  const correct = (): string => {
+    const full = fullAddress(openaiBaseUrl)
+    if (full !== openaiBaseUrl) {
+      setOpenaiBaseUrl(full)
+      if (full !== openaiBaseUrl.trim()) setCorrected(full)
+    }
+    return full
   }
 
   const server = serverOrigin(openaiBaseUrl)
@@ -153,7 +178,26 @@ export function SelfhostedSettings({
       {mode === 'manual' ? (
         <>
           <label htmlFor="stt-server-url" style={s.label}>Server URL</label>
-          <input id="stt-server-url" type="text" value={openaiBaseUrl} onChange={(e) => setOpenaiBaseUrl(e.target.value)} placeholder="http://localhost:8080/v1" style={s.input} />
+          <input id="stt-server-url" type="text" value={openaiBaseUrl}
+            onChange={(e) => { setCorrected(''); setOpenaiBaseUrl(e.target.value) }}
+            onBlur={correct}
+            onKeyDown={(e) => { if (e.key === 'Enter') onCheck?.(correct()) }}
+            placeholder="http://localhost:8080/v1" style={s.input} />
+          {corrected && corrected === openaiBaseUrl && <span role="status" style={s.hint}>Changed to {corrected}</span>}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button type="button" disabled={!openaiBaseUrl.trim() || answer?.asking} onClick={() => onCheck?.(correct())} style={{ ...s.button, flexShrink: 0 }}>
+              {answer?.asking ? 'Checking…' : 'Check server'}
+            </button>
+            {answer?.message && (
+              <span role="status" style={{ flex: 1, minWidth: '180px', fontSize: '12.5px', lineHeight: 1.5, color: answer.ok ? theme.success : theme.danger }}>{answer.message}</span>
+            )}
+          </div>
+          {answer?.suggestion && (
+            <button type="button" onClick={() => { setOpenaiBaseUrl(answer.suggestion!); onCheck?.(answer.suggestion!) }} style={{ ...s.button, alignSelf: 'flex-start' }}>
+              Use {answer.suggestion}
+            </button>
+          )}
+          <span style={s.hint}>The check sends no recording. The server gets only an empty request, and the key you entered for it.</span>
           <span style={s.hint}>
             {!startsModels() && 'Whisperio cannot start a model on this system. Start a server yourself, for example whisper-server of whisper.cpp, and enter its address. For whisper-server that is http://localhost:8080, without /v1. '}
             Any OpenAI-compatible STT server. http:// only for local/private hosts — public endpoints require https://.

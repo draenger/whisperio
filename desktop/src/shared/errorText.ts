@@ -19,6 +19,7 @@ export function friendlyError(raw: string): string {
     const provider = own ? 'Your server' : api[1]
     const status = Number(api[2])
     if (own && status === 401) return 'Your server did not accept the key, or it needs one. Check it in Settings, Providers.'
+    if (own && status === 404) return 'Your server has no speech to text at this address. Most servers need /v1 at the end; whisper-server needs the address without it. Check it in Settings, Providers.'
     if (own && status >= 500) return `Your server reported an error. Check that it runs and that its model is loaded. (error ${status})`
     if (status === 402 || text.includes('insufficient_quota')) return `Your ${provider} account has no credit left.`
     if (status === 401) return `${provider} did not accept the API key. Check it in Settings, Providers.`
@@ -40,5 +41,5 @@ export function friendlyError(raw: string): string {
 
 /** True when the way out of a failure is in Settings, Providers. */
 export function needsProviderSettings(raw: string): boolean {
-  return /API key configured|API error 40[123]\b|insufficient_quota|server URL/.test(raw)
+  return /API key configured|API error 40[123]\b|insufficient_quota|server URL|Self-hosted API error 404/.test(raw)
 }

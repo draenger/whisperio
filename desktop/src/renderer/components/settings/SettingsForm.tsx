@@ -19,6 +19,7 @@ import { RecentErrorsPanel } from './RecentErrorsPanel'
 import { TryItCard, GeneralTab } from './GeneralTab'
 import { GetStartedCard } from './GetStartedCard'
 import { ProvidersTab } from './ProvidersTab'
+import type { ServerAnswer } from './SelfhostedSettings'
 import { type MediaDeviceOption, AudioTab } from './AudioTab'
 import { HotkeysTab, hotkeyTrouble, HOLD_WORKS } from './HotkeysTab'
 import { SyncTab } from './SyncTab'
@@ -189,6 +190,7 @@ export function SettingsForm(): ReactElement {
   const [providerChain, setProviderChain] = useState<string[]>(['openai'])
   const [apiKey, setApiKey] = useState('')
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState('')
+  const savedServer = useRef('')
   const [whisperModel, setWhisperModel] = useState('')
   const [elevenlabsApiKey, setElevenlabsApiKey] = useState('')
   // STT+ (v1.5): shared with the AI Cleanup Replicate provider below — one
@@ -275,6 +277,7 @@ export function SettingsForm(): ReactElement {
       setProviderChain(settings.providerChain ?? [settings.sttProvider ?? 'openai'])
       setApiKey(settings.openaiApiKey ?? '')
       setOpenaiBaseUrl(settings.openaiBaseUrl ?? '')
+      savedServer.current = settings.openaiBaseUrl ?? ''
       setWhisperModel(settings.whisperModel ?? '')
       setElevenlabsApiKey(settings.elevenlabsApiKey ?? '')
       setReplicateApiKey(settings.replicateApiKey ?? '')
@@ -545,9 +548,38 @@ export function SettingsForm(): ReactElement {
     const off = window.api.settings.onKeyStates(ask)
     return () => { current = false; off() }
   }, [credentialsText, loading])
+  /** The key that goes to the server at the address in the field. */
+  const serverKey = sttApiKeyServer === serverOrigin(openaiBaseUrl) ? sttApiKey : ''
+  const [serverSaid, setServerSaid] = useState<ServerAnswer | null>(null)
+  const checkServer = (address: string, model = whisperModel): void => {
+    if (!address.trim()) return
+    const asked = { address, key: sttApiKeyServer === serverOrigin(address) ? sttApiKey : '' }
+    const note = (said: Partial<ServerAnswer>): void =>
+      setServerSaid((now) => (now?.address === address && now.key === asked.key ? { ...asked, ...said } : now))
+    setServerSaid({ ...asked, asking: true })
+    void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model))
+      .then((said) => note(said ?? { ok: false, message: 'The server could not be checked.' }))
+      .catch(() => note({ ok: false, message: 'The server could not be checked.' }))
+  }
+  const serverAnswer = serverSaid?.address === openaiBaseUrl && serverSaid.key === serverKey ? serverSaid : null
+  const ownServer = providerChain.includes('selfhosted') && !!openaiBaseUrl.trim()
+  // The saved address is asked by itself. One that is being typed is not: half of it may be somebody else's server.
+  const askSaved = !loading && ownServer && !serverSaid && openaiBaseUrl === savedServer.current
+  const askingServer = ownServer && (askSaved || serverAnswer?.asking === true)
+  const checkServerNow = useRef(checkServer)
+  checkServerNow.current = checkServer
+  useEffect(() => { if (askSaved) checkServerNow.current(openaiBaseUrl) }, [askSaved, openaiBaseUrl])
+  // Back from starting the server.
+  const serverFailed = ownServer && serverAnswer?.ok === false
+  useEffect(() => {
+    if (!serverFailed) return undefined
+    const again = (): void => checkServerNow.current(openaiBaseUrl)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [serverFailed, openaiBaseUrl])
   const keyOf = (id: string): string => (credentials as Record<string, string>)[id] ?? ''
   const works = (id: string): boolean => id === 'parakeet' ||
-    (id === 'selfhosted' ? /^https?:\/\/[^\s/]/i.test(keyOf(id).trim()) : !!keyOf(id).trim() && (!states || states[id] === 'known' || states[id] === 'accepted'))
+    (id === 'selfhosted' ? serverAnswer?.ok === true : !!keyOf(id).trim() && (!states || states[id] === 'known' || states[id] === 'accepted'))
   const ready = providerChain.some(works)
   const refusedName = providerChain.find((id) => !!keyOf(id).trim() && states?.[id] === 'refused')
   const uncheckedName = providerChain.find((id) => id !== 'selfhosted' && !!keyOf(id).trim() && states?.[id] !== 'refused')
@@ -564,8 +596,14 @@ export function SettingsForm(): ReactElement {
   /** Null when no hotkey works at all. */
   const workingHotkey = hotkeys ? hotkeys.dictation.active : savedHotkey
   const trouble = hotkeyTrouble(hotkeys?.dictation, savedHotkey)
+  const serverProblem = !ownServer ? null
+    : askingServer ? { label: 'Checking server', detail: 'Asking your server whether it can turn speech into text.' }
+      : serverAnswer ? { label: 'Server not ready', detail: `${serverAnswer.message ?? ''} Open Providers.` }
+        : { label: 'Server not checked', detail: 'It is not known yet whether your server works. Open Providers and press Check server.' }
   const problem: { label: string; detail: string; tab: TabId } | null = !ready
-    ? refusedName
+    ? serverProblem
+      ? { ...serverProblem, tab: 'providers' }
+    : refusedName
       ? { label: 'Key refused', detail: `${providerName(refusedName)} does not accept the key. Open Providers.`, tab: 'providers' }
       : uncheckedName
         ? { label: 'Key not checked', detail: `It is not known yet whether ${providerName(uncheckedName)} accepts the key. Open Providers and press Check key, or just dictate something.`, tab: 'providers' }
@@ -581,12 +619,12 @@ export function SettingsForm(): ReactElement {
   const [tryIt, setTryIt] = useState(false)
   const readyBefore = useRef<boolean | null>(null)
   useEffect(() => {
-    if (loading) return
+    if (loading || askingServer) return
     // Without an answer about the keys yet, only "there is no key at all" is certain.
     if (!states && canTry) return
     if (readyBefore.current === false && canTry) setTryIt(true)
     readyBefore.current = canTry
-  }, [loading, states, canTry])
+  }, [loading, states, canTry, askingServer])
   const [canStoreKeys, setCanStoreKeys] = useState(true)
   useEffect(() => {
     window.api.settings.keyStorageAvailable().then(setCanStoreKeys).catch(() => {})
@@ -742,7 +780,8 @@ export function SettingsForm(): ReactElement {
                   )}
                   {activeTab === 'general' && tryCard}
 
-                  {activeTab === 'general' && !ready && (
+                  {/* Somebody with an own server is past the first steps; the line at the top says what is wrong with it. */}
+                  {activeTab === 'general' && !ready && !ownServer && (
                     <GetStartedCard
                       providerChain={providerChain}
                       credentials={credentials}
@@ -797,6 +836,8 @@ export function SettingsForm(): ReactElement {
                   {activeTab === 'providers' && (
                     <ProvidersTab
                       credentials={credentials}
+                      serverAnswer={serverAnswer}
+                      onCheckServer={checkServer}
                       onKeyChecked={noteUnclear}
                       tryIt={tryCard}
                       providerChain={providerChain}

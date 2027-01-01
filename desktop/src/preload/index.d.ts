@@ -454,6 +454,8 @@ export interface ParakeetAPI {
 
 export interface ServerAPI {
   status: () => Promise<ServerStatus>
+  /** Asks the person's own server, and nobody else, whether it can turn speech into text. No recording is sent. */
+  check: (address: string, key: string, keyServer: string, model: string) => Promise<{ ok: boolean; message: string; suggestion?: string }>
   start: (modelFilename: string) => Promise<ServerStatus>
   stop: () => Promise<ServerStatus>
   onStatusChanged: (callback: (status: ServerStatus) => void) => () => void

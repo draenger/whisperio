@@ -7,7 +7,7 @@ import { ApiKeyField } from './ApiKeyField'
 import { isSetUp } from './setupState'
 import { makeStyles } from './styles'
 import { CogIcon, SectionHeader } from './controls'
-import { SelfhostedSettings } from './SelfhostedSettings'
+import { SelfhostedSettings, type ServerAnswer } from './SelfhostedSettings'
 import { VocabularyEditor } from './VocabularyEditor'
 import { OPENAI_STT_MODEL } from '../../../shared/openaiModels'
 import { ExperimentalParakeetCard } from './ParakeetCard'
@@ -47,6 +47,7 @@ export function ProvidersTab({
   cleanupEnabled, setCleanupEnabled,
   cleanupMode, setCleanupMode,
   cleanupAuto, setCleanupAuto,
+  serverAnswer, onCheckServer,
   cleanupTemplates, setCleanupTemplates,
   summaryWish, setSummaryWish,
   aiProvider, setAiProvider,
@@ -106,6 +107,8 @@ export function ProvidersTab({
   setCleanupMode: (v: CleanupMode) => void
   cleanupAuto: boolean
   setCleanupAuto: (v: boolean) => void
+  serverAnswer?: ServerAnswer | null
+  onCheckServer?: (address: string, model?: string) => void
   summaryWish: string
   setSummaryWish: (v: string) => void
   cleanupTemplates: CleanupTemplate[]
@@ -315,7 +318,12 @@ export function ProvidersTab({
                         sttApiKey={sttApiKey}
                         sttApiKeyServer={sttApiKeyServer}
                         setSttApiKey={setSttApiKey}
-                        onServerStarted={() => setProviderChain((now) => (now.includes('selfhosted') ? now : [...now, 'selfhosted']))}
+                        onServerStarted={(address, model) => {
+                          setProviderChain((now) => (now.includes('selfhosted') ? now : [...now, 'selfhosted']))
+                          onCheckServer?.(address, model)
+                        }}
+                        answer={serverAnswer}
+                        onCheck={onCheckServer}
                         s={s}
                         theme={theme}
                       />
