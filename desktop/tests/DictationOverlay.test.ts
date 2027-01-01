@@ -164,6 +164,14 @@ describe('the recording bar', () => {
       expect(decideUnsaved.mock.invocationCallOrder[0]).toBeLessThan(leaveBar.mock.invocationCallOrder[0])
     })
 
+    it('Tab goes round and round on the bar, so the keyboard never leaves it by accident', () => {
+      open()
+      tell('onChoose')
+      const press = (shiftKey = false): string | null => { fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey }); return focused() }
+      expect([press(), press(), press(), press(true)]).toEqual(['Save', 'Discard', 'Try again', 'Discard'])
+      expect(leaveBar).not.toHaveBeenCalled()
+    })
+
     it('"Discard" asks first and keeps the keyboard for the answer', () => {
       open()
       tell('onChoose')

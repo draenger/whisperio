@@ -454,6 +454,13 @@ function UnsavedBar({ count, saved, barKey }: { count: number; saved: boolean; b
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (byKey === null) return
     if (e.key === 'Escape') goBack()
+    else if (e.key === 'Tab') {
+      // Round and round here: past the last button the keyboard would leave the page, and Esc with it.
+      e.preventDefault()
+      const all = [...e.currentTarget.querySelectorAll('button')]
+      const next = all.indexOf(document.activeElement as HTMLButtonElement) + (e.shiftKey ? -1 : 1)
+      all[(next + all.length) % all.length]?.focus()
+    }
     // The Enter of the hotkey itself may still be held down.
     else if (e.key === 'Enter' && (e.repeat || Date.now() - byKey < 400)) e.preventDefault()
   }
