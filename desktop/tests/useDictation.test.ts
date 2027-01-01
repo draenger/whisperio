@@ -136,7 +136,10 @@ describe('useDictation — saveRecordings gate', () => {
   })
 
   it('keeps the recording while the settings wait for the person after a damage, whatever they say about saving', async () => {
-    const { save, transcribe } = mockApi({ saveRecordings: false, settingsUnknown: 'damaged' } as never)
+    const { save, transcribe } = mockApi({ saveRecordings: false })
+    ;(window.api.settings.load as ReturnType<typeof vi.fn>).mockResolvedValue({
+      saveRecordings: false, sttProvider: 'openai', providerChain: [], inputDeviceId: '', settingsUnknown: 'damaged'
+    })
     transcribe.mockRejectedValue(new Error('nothing was sent'))
     const { result } = renderHook(() => useDictation())
     await act(async () => { await result.current.startRecording() })

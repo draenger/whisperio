@@ -18,10 +18,14 @@ const saveSettingsWithKeys = vi.fn()
 // Keys held in the OS secure store (overlaid by getEffectiveSettings); null = no overlay.
 let secureKeys: Record<string, string> | null = null
 let unreadable: string[] = []
+let settingsError: Error | null = null
 vi.mock('../src/main/secure/keyAccessor', () => ({
   saveSettingsWithKeys: (p: unknown) => saveSettingsWithKeys(p),
   unreadableKeys: () => unreadable,
-  getEffectiveSettings: () => (secureKeys ? { ...settings, ...secureKeys } : settings)
+  getEffectiveSettings: () => {
+    if (settingsError) throw settingsError
+    return secureKeys ? { ...settings, ...secureKeys } : settings
+  }
 }))
 
 let storedToken = ''
@@ -418,6 +422,13 @@ describe('pushSecrets: remote sealed with another key (L1)', () => {
 })
 
 describe('pullSecrets', () => {
+  it('settings that cannot be read: says so, and not that no repository is selected', async () => {
+    const s = await load()
+    settings = {}
+    settingsError = new Error('Your settings cannot be read')
+    await expect(s.pullSecrets().finally(() => { settingsError = null })).rejects.toThrow('Your settings cannot be read')
+  })
+
   const blobOf = (obj: unknown) => ({
     contentBase64: Buffer.from(`SEALED(${JSON.stringify(obj)})`, 'utf-8').toString('base64'),
     sha: 's'
