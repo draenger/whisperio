@@ -533,13 +533,27 @@ function oneInstallation(name) {
         Where-Object { $_.DisplayName -like 'Whisperio*' } | ForEach-Object { "app: $($key.Substring(0, 4)) $($_.DisplayName)" }
     }
     foreach ($place in 'Programs', 'CommonPrograms', 'DesktopDirectory', 'CommonDesktopDirectory') {
-      Get-ChildItem ([Environment]::GetFolderPath($place)) -Recurse -Filter '*hisperio*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { "shortcut: $place $($_.Name)" }
+      Get-ChildItem ([Environment]::GetFolderPath($place)) -Recurse -Filter '*hisperio*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
+        "shortcut: $place $($_.Name)"
+        # One bit in the file is the box "Run as administrator".
+        if ([IO.File]::ReadAllBytes($_.FullName)[0x15] -band 0x20) { "as administrator: $($_.FullName)" }
+      }
+    }
+    foreach ($key in 'HKCU:\\Software', 'HKLM:\\Software', 'HKLM:\\Software\\WOW6432Node') {
+      $run = Get-Item "$key\\Microsoft\\Windows\\CurrentVersion\\Run" -ErrorAction SilentlyContinue
+      if ($run) { $run.GetValueNames() | Where-Object { $run.GetValue($_) -like '*hisperio*' } | ForEach-Object { "start: $($key.Substring(0, 4)) $($run.GetValue($_))" } }
+      $layers = Get-Item "$key\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers" -ErrorAction SilentlyContinue
+      if ($layers) { $layers.GetValueNames() | Where-Object { $_ -like '*hisperio*' -and $layers.GetValue($_) -like '*RUNASADMIN*' } | ForEach-Object { "as administrator: $_" } }
     }`], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean)
   say(`- NOTE ${name}: ${found.join('; ')}`)
   const apps = found.filter((line) => line.startsWith('app:'))
   check(`${name}: one entry in the list of apps, for all accounts`, apps.length === 1 && apps[0].includes('HKLM') && apps[0].includes(name), apps.join('; '))
   const menu = found.filter((line) => line.startsWith('shortcut:') && line.includes('Programs'))
   check(`${name}: one shortcut in the Start menu`, menu.length === 1, menu.join('; '))
+  const starts = found.filter((line) => line.startsWith('start:'))
+  check(`${name}: it starts with Windows once, for the person who wanted that`, starts.length === 1 && starts[0].startsWith('start: HKCU') && starts[0].toLowerCase().includes(String(installed()).toLowerCase()), starts.join('; '))
+  const admin = found.filter((line) => line.startsWith('as administrator:'))
+  check(`${name}: nothing says that it has to run as an administrator`, admin.length === 0, admin.join('; '))
   check(`${name}: it is in Program Files, and nowhere else`, installed()?.startsWith(process.env.ProgramFiles) === true, String(installed()))
 }
 
