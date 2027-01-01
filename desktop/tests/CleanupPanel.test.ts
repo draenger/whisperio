@@ -250,7 +250,7 @@ describe('CleanupPanel', () => {
     it('starts closed and says what is inside', () => {
       const { container } = render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, cleanupTemplates: templates })))
       const folds = [...container.querySelectorAll('details')]
-      expect(folds.map((f) => f.open)).toEqual([false, false]) // the list, and the instruction in it
+      expect(folds.map((f) => f.open)).toEqual([false, false, false]) // the list, the instruction in it, and the summaries
       expect(folds[0].querySelector('summary')!.textContent).toContain('Email')
     })
 

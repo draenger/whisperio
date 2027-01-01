@@ -109,6 +109,8 @@ const DEFAULT_SETTINGS = {
   deleteAfterWhat: 'audio',
   recordingSounds: true,
   silenceGate: false,
+  stopAfterSilence: 0,
+  summaryWish: '',
   silenceGateThresholdDbfs: -50,
   trimSilence: false,
   restoreClipboard: false,
