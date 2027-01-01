@@ -30,7 +30,8 @@ struct ModelsView: View {
     private static let variantOrder: [LocalWhisperModel] = [.small, .base, .tiny]
 
     private var engine: ProviderID { settings.settings.primaryProvider }
-    private var isCloudActive: Bool { settings.settings.isCloud(engine) }
+    /// Whether the audio of the next dictation may leave the device, fallbacks included.
+    private var audioMayLeave: Bool { settings.settings.dictationPrivacy != .onDevice }
 
     // MARK: - "In use now" panel (wz3 §1)
 
@@ -58,7 +59,7 @@ struct ModelsView: View {
             model = raw.isEmpty ? cloudDefaultModel(id) : raw
         }
         return InUseChip(eyebrow: "Speech → text (STT)", provider: id.displayName,
-                         model: model, isCloud: s.isCloud(id), icon: s.isCloud(id) ? "cloud" : "cpu")
+                         model: model, isCloud: s.audioPrivacy(of: id) != .onDevice, icon: s.isCloud(id) ? "cloud" : "cpu")
     }
 
     /// Built-in default model name for a cloud engine whose per-engine model is unset — mirrors
@@ -177,17 +178,15 @@ struct ModelsView: View {
 
     private var privacyBanner: some View {
         HStack(spacing: 9) {
-            WIcon(isCloudActive ? "cloud" : "shield", size: 18).foregroundStyle(isCloudActive ? t.amber : t.green)
-            Text(isCloudActive
-                 ? "\(engine.displayName) is active. Your audio is sent to its servers to be transcribed."
-                 : "On-device engines are active. With them, audio never leaves your iPhone.")
+            WIcon(audioMayLeave ? "cloud" : "shield", size: 18).foregroundStyle(audioMayLeave ? t.amber : t.green)
+            Text(settings.settings.dictationPrivacyNote)
                 .font(WZFont.ui(13)).foregroundStyle(t.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background((isCloudActive ? t.amber : t.green).opacity(t.dark ? 0.10 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke((isCloudActive ? t.amber : t.green).opacity(t.dark ? 0.22 : 0.20), lineWidth: 1))
+        .background((audioMayLeave ? t.amber : t.green).opacity(t.dark ? 0.10 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke((audioMayLeave ? t.amber : t.green).opacity(t.dark ? 0.22 : 0.20), lineWidth: 1))
         .padding(.bottom, 5)
     }
 
@@ -208,7 +207,7 @@ struct ModelsView: View {
 
     private var appleRow: some View {
         let active = settings.settings.primaryProvider == .onDevice
-        return SettRow(icon: "cpu", label: "Apple Speech", sub: "Built-in · on-device · System", last: false) {
+        return SettRow(icon: "cpu", label: "Apple Speech", sub: "Built-in · \(settings.settings.audioPrivacy(of: .onDevice).label) · System", last: false) {
             if active {
                 // S8: the design's "active" state is always an unboxed dot+label indicator
                 // (no pill/border/background) — matches the installed+active Whisper row below,

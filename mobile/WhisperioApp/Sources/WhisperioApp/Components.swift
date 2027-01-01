@@ -1,4 +1,5 @@
 import SwiftUI
+import WhisperioKit
 
 // Shared primitives — port of mobile/wz-core.jsx. Lucide icons are mapped to the closest
 // SF Symbol (the native idiom; the handoff says match visual output, not the prototype's
@@ -42,13 +43,14 @@ struct PrivacyBadge: View {
     @Environment(\.wz) private var t
     var mode: EngineMode = .device
     var small = false
+    var title: String? = nil
 
     var body: some View {
         let device = mode == .device
         let c = device ? t.green : t.amber
         HStack(spacing: 5) {
             WIcon(device ? "lock" : "cloud", size: small ? 11 : 12)
-            Text(device ? "On-device" : "Cloud")
+            Text(title ?? (device ? "On-device" : "Cloud"))
         }
         .font(WZFont.mono(small ? 10.5 : 11.5, .semibold))
         .foregroundStyle(c)
@@ -59,6 +61,13 @@ struct PrivacyBadge: View {
 }
 
 enum EngineMode { case device, cloud }
+
+extension PrivacyBadge {
+    /// What the settings say about the audio, in words.
+    static func of(_ privacy: AudioPrivacy, small: Bool = false) -> PrivacyBadge {
+        PrivacyBadge(mode: privacy == .onDevice ? .device : .cloud, small: small, title: privacy.title)
+    }
+}
 
 // MARK: - AI-generated notice
 // One-line disclosure under any text a language model produced (digests, summaries, rewrites).

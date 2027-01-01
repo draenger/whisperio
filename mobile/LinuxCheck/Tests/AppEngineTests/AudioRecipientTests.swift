@@ -45,11 +45,34 @@ import WhisperioKit
         let s = store([.groq, .deepgram, .openAI], fallback: true, consent: false)
         _ = await s.makeChain().transcribe(clip)
         #expect(s.makeConversationTranscriber() == nil)
-        for id in Self.hosts.keys {
+        for id in Self.hosts.keys where id != .selfHosted {
             #expect(s.makeSingleEngineChain(id) == nil)
             #expect(s.makeDiarizingProvider(id) == nil)
         }
         #expect(RecordingHosts.seen.isEmpty)
+    }
+
+    // The user typed in the address of their own server; the consent is about other companies.
+    @Test func theOwnServerIsAskedWithoutTheCloudConsent() async {
+        let s = store([.selfHosted, .groq, .deepgram], fallback: true, consent: false)
+        _ = await s.makeChain().transcribe(clip)
+        #expect(Set(RecordingHosts.seen) == Set(Self.hosts([.selfHosted])))
+        #expect(s.isEngineReady(.selfHosted) && !s.isEngineReady(.groq))
+        #expect(s.makeSingleEngineChain(.selfHosted) != nil)
+    }
+
+    /// The badges say "on-device" exactly when no request leaves, whatever the order and switches.
+    @Test(arguments: [true, false], [true, false])
+    func whatTheScreensSayIsWhereTheAudioGoes(_ fallback: Bool, _ consent: Bool) async {
+        for first in ProviderID.allCases where first != .localWhisper {
+            for second in ProviderID.allCases where second != first && second != .localWhisper {
+                let s = store([first, second], fallback: fallback, consent: consent)
+                _ = await s.makeChain().transcribe(clip)
+                let asked = Set(RecordingHosts.seen)
+                #expect((s.settings.dictationPrivacy == .onDevice) == asked.isEmpty, "\(first), \(second)")
+                #expect(asked == Set(Self.hosts(s.settings.dictationEngines)), "\(first), \(second)")
+            }
+        }
     }
 
     // "Retranscribe" goes to the engine picked in the menu, whatever the order says.

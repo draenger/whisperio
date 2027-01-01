@@ -30,7 +30,7 @@ public enum ProviderID: String, Codable, Sendable, CaseIterable {
 public extension ProviderID {
     var displayName: String {
         switch self {
-        case .onDevice: return "Apple — on-device"
+        case .onDevice: return "Apple Speech"
         case .localWhisper: return "Whisper (on-device)"
         case .openAI: return "OpenAI"
         case .elevenLabs: return "ElevenLabs"

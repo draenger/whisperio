@@ -39,8 +39,6 @@ private struct StaticBars: View {
     }
 }
 
-private func engineTag(_ isOnDevice: Bool) -> String { isOnDevice ? "on-device" : "cloud" }
-
 @available(iOS 16.2, *)
 private struct MicBadge: View {
     var body: some View {
@@ -82,7 +80,7 @@ private struct LockScreenLiveActivityView: View {
                     HStack(spacing: 7) {
                         Circle().fill(wzRed).frame(width: 7, height: 7)
                         Text("Recording").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
-                        Text(engineTag(context.state.isOnDevice)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
+                        Text(context.state.engineTag).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
                     }
                     StaticBars(color: wzAccentLite)
                 }
@@ -146,7 +144,7 @@ struct WhisperioLiveActivityWidget: Widget {
                             HStack(spacing: 7) {
                                 Circle().fill(wzRed).frame(width: 7, height: 7)
                                 Text("Recording").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
-                                Text(engineTag(context.state.isOnDevice)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
+                                Text(context.state.engineTag).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
                             }
                             StaticBars(color: wzAccentLite)
                         }

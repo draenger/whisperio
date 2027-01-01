@@ -914,7 +914,7 @@ struct OnboardingView: View {
             Text("Whisperio works in every app — keyboard, Action Button, Lock Screen and Watch.")
                 .font(WZFont.ui(14.5)).foregroundStyle(t.muted)
                 .multilineTextAlignment(.center).lineSpacing(4)
-            PrivacyBadge(mode: settings.settings.primaryProvider != .onDevice ? .cloud : .device)
+            PrivacyBadge.of(settings.settings.dictationPrivacy)
             Spacer()
         }
         .padding(.horizontal, 26)

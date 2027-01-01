@@ -33,13 +33,11 @@ public struct WhisperioLiveActivityAttributes: ActivityAttributes {
         case saved
     }
     public struct ContentState: Codable, Hashable {
-        /// Whether THIS session's primary engine is on-device — the same check RecordingView
-        /// already makes (providerChain.first is .onDevice/.localWhisper). Never hardcoded to
-        /// "on-device" regardless of the real engine, unlike the static design mock.
-        public var isOnDevice: Bool
+        /// Where the audio of this session may go (`AudioPrivacy.label`), never hardcoded.
+        public var engineTag: String
         public var phase: Phase
-        public init(isOnDevice: Bool, phase: Phase = .recording) {
-            self.isOnDevice = isOnDevice
+        public init(engineTag: String, phase: Phase = .recording) {
+            self.engineTag = engineTag
             self.phase = phase
         }
     }

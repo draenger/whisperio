@@ -63,29 +63,7 @@ struct RecordingView: View {
 
     private var clock: String { String(format: "%d:%02d", secs / 60, secs % 60) }
 
-    private var engineLabel: String {
-        switch settings.settings.providerChain.first {
-        case .openAI: return "OpenAI · cloud"
-        case .elevenLabs: return "ElevenLabs · cloud"
-        case .groq: return "Groq · cloud"
-        case .deepgram: return "Deepgram · cloud"
-        case .assemblyAI: return "AssemblyAI · cloud"
-        case .mistral: return "Mistral · cloud"
-        case .replicate: return "Replicate · cloud"
-        case .selfHosted: return "Self-hosted · your server"
-        // Explicit arm — the `default` below would otherwise mislabel local-Whisper
-        // dictations as Apple Speech now that `.localWhisper` can be primary.
-        case .localWhisper: return "Whisper · on-device"
-        default: return "Apple Speech · on-device"
-        }
-    }
-
-    // R6: whether THIS session's primary engine is on-device — feeds the Live Activity's
-    // honest engine tag (never hardcoded "on-device" regardless of the real chain).
-    private var primaryIsOnDevice: Bool {
-        let primary = settings.settings.providerChain.first ?? .onDevice
-        return primary == .onDevice || primary == .localWhisper
-    }
+    private var engineLabel: String { settings.settings.dictationLabel }
 
     // R3: real capability gate — SFSpeechRecognizer(locale:) missing or unable to run on-device
     // means this iPhone cannot do on-device Apple Speech at all, matching AppleSpeechProvider's
@@ -180,7 +158,9 @@ struct RecordingView: View {
             .overlay(alignment: .top) {
                 if fallbackBanner != nil {
                     StateBanner(tone: .warn, icon: "cloud", title: "Couldn’t reach the cloud",
-                                sub: "Transcribed on-device instead — your note is saved.")
+                                sub: settings.settings.appleAllowOnline
+                                    ? "Transcribed by Apple Speech instead — your note is saved."
+                                    : "Transcribed on-device instead — your note is saved.")
                         .padding(.horizontal, 16).padding(.top, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -278,7 +258,7 @@ struct RecordingView: View {
             SharedStore.setRecordingActive(true)
             // R6: real ActivityKit Live Activity — Lock Screen + Dynamic Island — for this
             // capture session. Honest no-op when Live Activities are unsupported/disabled.
-            LiveActivityController.shared.start(isOnDevice: primaryIsOnDevice)
+            LiveActivityController.shared.start(privacy: settings.settings.dictationPrivacy)
             phase = .listening
         } catch {
             SharedStore.setRecordingActive(false)
@@ -333,8 +313,8 @@ struct RecordingView: View {
 #endif
         SharedStore.setRecordingActive(false)
         // R6: the note has actually persisted — flip the Live Activity to "Saved · tap to
-        // record" instead of ending it silently. This path is always on-device (live dictation).
-        LiveActivityController.shared.finishSaved(isOnDevice: true)
+        // record" instead of ending it silently. This path is always Apple Speech (live dictation).
+        LiveActivityController.shared.finishSaved(privacy: settings.settings.audioPrivacy(of: .onDevice))
         if fromKeyboard { SharedStore.setPendingTranscript(text) }
         if shouldDismiss {
             onDone(rec)
@@ -371,8 +351,7 @@ struct RecordingView: View {
             // R6: the note has actually persisted — flip the Live Activity to "Saved · tap to
             // record" instead of ending it silently, reflecting the engine that actually produced
             // this result (may differ from the session's original primary on a fallback).
-            let resultIsOnDevice = (tr.provider == .onDevice || tr.provider == .localWhisper)
-            LiveActivityController.shared.finishSaved(isOnDevice: resultIsOnDevice)
+            LiveActivityController.shared.finishSaved(privacy: settings.settings.audioPrivacy(of: tr.provider))
             // Bounce-to-app from the keyboard: stash the transcript in the shared App Group
             // so the keyboard can insert it via textDocumentProxy when the user swipes back.
             if fromKeyboard { SharedStore.setPendingTranscript(text) }

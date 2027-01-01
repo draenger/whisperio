@@ -103,13 +103,14 @@ struct EngineChain: View {
 // Cloud consent sheet — the plain-words moment that says audio leaves the device.
 struct ConsentSheet: View {
     @Environment(\.wz) private var t
+    /// Names everybody who may get the audio (`WhisperioSettings.consentText`).
+    let text: String
     var onClose: () -> Void
     var onConfirm: () -> Void
 
     private let points: [(String, String)] = [
-        ("lock", "On-device stays your default — Cloud is a fallback you control"),
-        ("trash", "Providers don’t train on your audio; nothing is stored by Whisperio"),
-        ("x", "Turn it off any time — you’re back to fully offline")
+        ("lock", "You choose the engines and their order in Settings"),
+        ("x", "You can switch back to an on-device engine any time")
     ]
 
     var body: some View {
@@ -128,7 +129,7 @@ struct ConsentSheet: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.bottom, 12)
-                Text("Cloud is faster on long or noisy audio. When it runs, your audio and transcript are sent to OpenAI or ElevenLabs to process. Everything else stays on-device.")
+                Text(text)
                     .font(WZFont.ui(14.5)).foregroundStyle(t.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

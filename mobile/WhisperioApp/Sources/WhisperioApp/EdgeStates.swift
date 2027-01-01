@@ -1,4 +1,5 @@
 import SwiftUI
+import WhisperioKit
 
 // Edge states (wz-extras.jsx): empty first-run, offline (framed as a feature),
 // cloud-unreachable → on-device fallback, and older iPhone → cloud.
@@ -137,6 +138,8 @@ struct OldDeviceView: View {
     @EnvironmentObject private var settings: SettingsStore
     var onBack: () -> Void = {}
 
+    private var covered: [String] { settings.settings.consentRecipients() }
+
     private var cloudBinding: Binding<Bool> {
         Binding(
             get: { settings.settings.cloudConsentGranted },
@@ -154,7 +157,7 @@ struct OldDeviceView: View {
                                     sub: "On-device speech needs an A17 Pro or newer. Your device uses the cloud engine instead.")
                         VStack(spacing: 0) {
                             row(icon: "cloud", iconColor: t.amber, title: "Cloud transcription",
-                                sub: "OpenAI / ElevenLabs · required on this device", last: false) {
+                                sub: covered.isEmpty ? "Add a key in Settings → Models" : "Covers \(WhisperioSettings.list(covered))", last: false) {
                                 WToggle(on: cloudBinding)
                             }
                             row(icon: "lock", iconColor: t.faint, title: "On-device engine",

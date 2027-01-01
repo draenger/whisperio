@@ -156,6 +156,7 @@ struct DetailView: View {
             }
             .sheet(isPresented: $showConsent) {
                 CloudConsentSheet(provider: .openAI,
+                                  settings: settings.settings,
                                   onAccept: grantConsent,
                                   onCancel: { showConsent = false })
                     .environment(\.wz, t)
@@ -198,7 +199,7 @@ struct DetailView: View {
                     }
                     .disabled(true)
                 } else {
-                    engineOption(.onDevice, "Apple — on-device", "cpu")
+                    engineOption(.onDevice, "Apple Speech — \(settings.settings.audioPrivacy(of: .onDevice).label)", "cpu")
                     engineOption(.openAI, "OpenAI — cloud", "globe")
                     engineOption(.groq, "Groq — cloud", "globe")
                     engineOption(.mistral, "Mistral — cloud", "globe")
@@ -305,7 +306,7 @@ struct DetailView: View {
 
     private func engineName(_ id: ProviderID) -> String {
         switch id {
-        case .onDevice: return "Apple on-device"
+        case .onDevice: return "Apple Speech"
         case .localWhisper: return "Whisper · on-device"
         case .openAI: return "OpenAI"
         case .elevenLabs: return "ElevenLabs"

@@ -175,6 +175,7 @@ struct ConversationView: View {
         #endif
         .sheet(isPresented: $showConsent) {
             CloudConsentSheet(provider: settings.conversationEngineHint,
+                              settings: settings.settings,
                               onAccept: grantConsent,
                               onCancel: { showConsent = false })
                 .environment(\.wz, t)

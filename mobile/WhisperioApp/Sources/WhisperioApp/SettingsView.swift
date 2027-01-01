@@ -377,6 +377,7 @@ struct SettingsView: View {
         .sheet(item: Binding(get: { consentProvider.map { ConsentTarget(id: $0) } },
                              set: { consentProvider = $0?.id })) { target in
             CloudConsentSheet(provider: target.id,
+                              settings: settings.settings,
                               onAccept: { grantCloud(target.id) },
                               onCancel: { consentProvider = nil })
                 .environment(\.wz, t)
@@ -459,10 +460,16 @@ struct SettingsView: View {
                     .overlay(Capsule().stroke(t.green.opacity(0.25), lineWidth: 1))
                 } else {
                     // The badge reflects slot 0 of the model order — the engine that transcribes.
-                    PrivacyBadge(mode: settings.settings.isCloud(engine) ? .cloud : .device, small: true)
+                    PrivacyBadge.of(settings.settings.dictationPrivacy, small: true)
                 }
             }
             .padding(.leading, 4)
+            // Keys added after the consent are covered by it too, so the list stays in sight.
+            if settings.settings.cloudConsentGranted, !settings.settings.consentRecipients().isEmpty {
+                Text("You agreed to cloud transcription. It covers \(WhisperioSettings.list(settings.settings.consentRecipients())). The model order decides who gets your audio.")
+                    .font(WZFont.ui(12.5)).foregroundStyle(t.muted).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 4)
+            }
             AnyView(VStack(spacing: 10) {
                 connectorSection(.openAI, "OpenAI", "Cloud · Whisper API", "globe")
                 connectorSection(.elevenLabs, "ElevenLabs", "Cloud · Scribe", "globe")
@@ -1781,7 +1788,7 @@ struct SettingsView: View {
     private func toggleConnection(_ id: ProviderID) {
         if openConnection == id {
             withAnimation(.easeInOut(duration: 0.2)) { openConnection = nil }
-        } else if settings.settings.isCloud(id) && id != .selfHosted && !settings.settings.cloudConsentGranted {
+        } else if settings.settings.needsCloudConsent(id) && !settings.settings.cloudConsentGranted {
             // Self-hosted is technically "cloud" (audio leaves the device), but it's the user's
             // own server, not a third party — the consent sheet doesn't apply. The green banner
             // in its expanded panel carries the honesty instead.
@@ -1865,8 +1872,7 @@ struct SettingsView: View {
     // chevron rotates, and the status line reports the connection state.
     private func connectionRow(_ id: ProviderID, _ title: String, _ sub: String, _ icon: String) -> some View {
         let on = openConnection == id
-        let cloud = settings.settings.isCloud(id)
-        let needsConsent = cloud && !settings.settings.cloudConsentGranted
+        let needsConsent = settings.settings.needsCloudConsent(id) && !settings.settings.cloudConsentGranted
         let status = connectionStatus(id)
         return Button {
             toggleConnection(id)
@@ -2040,24 +2046,11 @@ extension SettRow where Right == EmptyView {
 // `cloudConsentGranted`; on-device (Apple Speech) never reaches this.
 struct CloudConsentSheet: View {
     @Environment(\.wz) private var t
+    /// The engine the user is about to use. The text also names every other one the consent covers.
     let provider: ProviderID
+    let settings: WhisperioSettings
     var onAccept: () -> Void
     var onCancel: () -> Void
-
-    private var name: String {
-        switch provider {
-        case .onDevice: return "Apple"   // never reaches the consent sheet
-        case .localWhisper: return "Whisper"   // never reaches the consent sheet (on-device, same as .onDevice)
-        case .openAI: return "OpenAI"
-        case .elevenLabs: return "ElevenLabs"
-        case .replicate: return "Replicate"
-        case .selfHosted: return "Self-hosted"   // never reaches the consent sheet (your own server)
-        case .groq: return "Groq"
-        case .deepgram: return "Deepgram"
-        case .assemblyAI: return "AssemblyAI"
-        case .mistral: return "Mistral"
-        }
-    }
 
     var body: some View {
         // Scrolls because the .medium detent can be shorter than this content — the
@@ -2084,17 +2077,17 @@ struct CloudConsentSheet: View {
                 Text("Turn on cloud transcription?")
                     .font(WZFont.display(21)).foregroundStyle(t.text).padding(.bottom, 10)
 
-                Text("To use \(name), your audio will leave this device and be sent to \(name)’s servers to be transcribed. That’s the only way a cloud engine can work. \(name) handles your audio under its own terms and privacy policy.")
+                Text(settings.consentText(asking: provider))
                     .font(WZFont.ui(14.5)).foregroundStyle(t.muted).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
 
                 VStack(alignment: .leading, spacing: 11) {
-                    bullet("lock", "Prefer privacy? Apple’s on-device engine is free, works in airplane mode, and never uploads anything.")
-                    bullet("shield", "You can switch back to on-device any time. Your saved transcripts stay on this device.")
+                    bullet("lock", "Prefer privacy? Apple Speech and Whisper on this device are free and need no account.")
+                    bullet("shield", "You can switch back to an on-device engine any time.")
                 }
                 .padding(.bottom, 22)
 
-                GradButton(title: "I understand — enable \(name)", icon: "cloud", action: onAccept)
+                GradButton(title: "I understand — enable \(provider.displayName)", icon: "cloud", action: onAccept)
                     .padding(.bottom, 10)
                 GhostButton(title: "Keep audio on-device", action: onCancel)
             }

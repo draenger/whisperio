@@ -76,6 +76,7 @@ struct KeyboardRewriteView: View {
         }
         .sheet(isPresented: $showConsent) {
             CloudConsentSheet(provider: .openAI,
+                              settings: settings.settings,
                               onAccept: {
                                   showConsent = false
                                   if let queuedPreset { run(queuedPreset) }

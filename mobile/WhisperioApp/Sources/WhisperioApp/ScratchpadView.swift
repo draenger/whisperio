@@ -80,7 +80,9 @@ struct ScratchpadView: View {
                     noteHeader
                     if cloudFallback != nil {
                         StateBanner(tone: .warn, icon: "cloud", title: "Couldn’t reach the cloud",
-                                    sub: "Transcribed on-device instead — your note is saved.")
+                                    sub: settings.settings.appleAllowOnline
+                                    ? "Transcribed by Apple Speech instead — your note is saved."
+                                    : "Transcribed on-device instead — your note is saved.")
                             .padding(.horizontal, 16).padding(.bottom, 10)
                             .contentShape(Rectangle())
                             .onTapGesture { self.cloudFallback = nil }

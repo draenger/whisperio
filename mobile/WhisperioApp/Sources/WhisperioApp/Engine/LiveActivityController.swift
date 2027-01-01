@@ -25,13 +25,13 @@ final class LiveActivityController {
     /// Activity — when: Live Activities are disabled system-wide (Settings toggle), the OS is
     /// too old, one is already running, or the request throws (e.g. the user disabled them for
     /// this app specifically). Recording itself is entirely unaffected either way.
-    func start(isOnDevice: Bool) {
+    func start(privacy: AudioPrivacy) {
         #if canImport(ActivityKit) && os(iOS)
         guard #available(iOS 16.2, *) else { return }
         guard Self._activity == nil else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let attributes = WhisperioLiveActivityAttributes(startedAt: Date())
-        let state = WhisperioLiveActivityAttributes.ContentState(isOnDevice: isOnDevice)
+        let state = WhisperioLiveActivityAttributes.ContentState(engineTag: privacy.label)
         do {
             Self._activity = try Activity.request(
                 attributes: attributes,
@@ -59,12 +59,12 @@ final class LiveActivityController {
     /// finalizeLive/transcribe success paths only, never speculatively) — flip the Activity to
     /// the "Saved · tap to record" phase for a short linger so the confirmation is actually seen,
     /// then end it. Never called on a failure/empty-transcript path; those call end() instead.
-    func finishSaved(isOnDevice: Bool) {
+    func finishSaved(privacy: AudioPrivacy) {
         #if canImport(ActivityKit) && os(iOS)
         guard #available(iOS 16.2, *) else { return }
         guard let activity = Self._activity else { return }
         Self._activity = nil
-        let saved = WhisperioLiveActivityAttributes.ContentState(isOnDevice: isOnDevice, phase: .saved)
+        let saved = WhisperioLiveActivityAttributes.ContentState(engineTag: privacy.label, phase: .saved)
         let lingerSeconds: TimeInterval = 6
         Task {
             await activity.update(.init(state: saved, staleDate: Date().addingTimeInterval(lingerSeconds)))

@@ -130,19 +130,17 @@ struct KeyboardRootView: View {
         .padding(.horizontal, 4)
     }
 
-    // Privacy chip that only claims what the app has actually recorded: the main app writes
-    // the primary engine's on-device/cloud state to the shared App Group on every settings
-    // save (SharedStore.setEngineOnDevice). Green "on-device" when true, amber "cloud" when
-    // false, and NO chip when the flag is unreadable (fresh install, or the App Group not yet
-    // provisioned) — an unconditional on-device promise here would be false for cloud chains.
+    // Privacy chip that only claims what the app has recorded about the next dictation, fallbacks
+    // included (SharedStore.setAudioPrivacy, on every settings save). Green only when the audio
+    // stays here or goes to the user's own server, and NO chip when nothing is recorded (fresh
+    // install, or the App Group not yet provisioned).
     @ViewBuilder private var engineChip: some View {
-        switch SharedStore.engineOnDevice() {
-        case .some(true):
-            privacyCapsule(icon: "lock.fill", label: "on-device", color: green)
-        case .some(false):
-            privacyCapsule(icon: "cloud.fill", label: "cloud", color: amberChip)
-        case .none:
-            EmptyView()
+        if let privacy = SharedStore.audioPrivacy() {
+            switch privacy {
+            case .onDevice: privacyCapsule(icon: "lock.fill", label: privacy.label, color: green)
+            case .ownServer: privacyCapsule(icon: "server.rack", label: privacy.label, color: green)
+            case .mayLeave, .cloud: privacyCapsule(icon: "cloud.fill", label: privacy.label, color: amberChip)
+            }
         }
     }
 

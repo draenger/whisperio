@@ -312,7 +312,7 @@ struct MacProvidersTab: View {
         default:
             model = resolved.isEmpty ? "Provider default" : resolved
         }
-        return (slot.provider.displayName, model, !settings.settings.isCloud(slot.provider))
+        return (slot.provider.displayName, model, settings.settings.audioPrivacy(of: slot.provider) == .onDevice)
     }
 
     /// Exactly what `makeChatClient` would serve for the current selection — same resolution order
@@ -517,7 +517,9 @@ struct MacProvidersTab: View {
             }
             plainField("Model", binding(\.selfHostedModel), placeholder: "whisper-large-v3")
         case .onDevice:
-            Text("Apple's on-device Speech framework — no configuration, no key, audio never leaves this Mac.")
+            Text("Apple Speech needs no configuration and no key. " + (settings.settings.appleAllowOnline
+                ? "Apple online speech is on, so audio may be sent to Apple."
+                : "Audio never leaves this Mac."))
                 .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
         case .localWhisper:
             plainField("Model variant", binding(\.localWhisperModel), placeholder: "openai_whisper-base")

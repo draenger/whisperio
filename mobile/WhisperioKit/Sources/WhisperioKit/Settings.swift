@@ -564,7 +564,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     }
 
     public var conversationRoute: ConversationRoute {
-        guard let id = conversationProviders.first(where: hasConversationKey) else { return .none }
+        guard let id = conversationProviders.first(where: hasSetup) else { return .none }
         return fallbackEnabled || id == primaryProvider ? .send(id) : .ask(id)
     }
 
@@ -592,19 +592,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     /// get the audio: the first of `conversationProviders` with a key. Without any key it is the first
     /// one the user could set up, or ElevenLabs when the order has none.
     public var conversationConsentProvider: ProviderID {
-        conversationProviders.first(where: hasConversationKey) ?? conversationProviders.first ?? .elevenLabs
-    }
-
-    private func hasConversationKey(_ id: ProviderID) -> Bool {
-        let key: String
-        switch id {
-        case .elevenLabs: key = elevenLabsKey
-        case .openAI: key = openAIKey
-        case .deepgram: key = deepgramKey
-        case .assemblyAI: key = assemblyAIKey
-        default: key = ""
-        }
-        return !key.trimmingCharacters(in: .whitespaces).isEmpty
+        conversationProviders.first(where: hasSetup) ?? conversationProviders.first ?? .elevenLabs
     }
 
     /// Make `id` the primary engine (slot 0). Reuses the first existing slot for that

@@ -134,6 +134,7 @@ struct JournalComposerView: View {
         }
         .sheet(isPresented: $showConsent) {
             CloudConsentSheet(provider: .openAI,
+                              settings: settings.settings,
                               onAccept: grantConsent,
                               onCancel: { showConsent = false })
                 .environment(\.wz, t)

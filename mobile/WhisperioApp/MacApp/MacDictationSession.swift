@@ -107,7 +107,7 @@ final class MacDictationSession: ObservableObject {
         overlay.phase = .armed
         overlay.elapsed = 0
         overlay.stopHint = HotkeyCenter.shared.combo(for: action)?.display ?? ""
-        overlay.onDevice = isOnDevicePrimary
+        overlay.onDevice = audioStaysOnDevice
         OverlayController.shared.show()
         installEscapeMonitors()
 
@@ -405,13 +405,10 @@ final class MacDictationSession: ObservableObject {
         }
     }
 
-    /// Feeds `OverlayModel.onDevice` — true when the configured primary transcription provider
-    /// never leaves the device (Apple Speech or local WhisperKit), mirroring
-    /// `SettingsStore`'s own `primary == .onDevice || primary == .localWhisper` check
-    /// (Engine/SettingsStore.swift:90-91, RecordingView.swift:86-87).
-    private var isOnDevicePrimary: Bool {
-        let primary = settings.settings.providerChain.first ?? .onDevice
-        return primary == .onDevice || primary == .localWhisper
+    /// Feeds `OverlayModel.onDevice`. The live preview always runs on Apple Speech, so its online
+    /// mode counts here whatever the first engine is.
+    private var audioStaysOnDevice: Bool {
+        settings.settings.dictationPrivacy == .onDevice && !settings.settings.appleAllowOnline
     }
 }
 #endif

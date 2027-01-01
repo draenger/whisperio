@@ -133,7 +133,8 @@ struct iPadSplitView: View {
         .background(t.bg.ignoresSafeArea())
         .overlay {
             if showCloudConsent {
-                ConsentSheet(onClose: { withAnimation { showCloudConsent = false } },
+                ConsentSheet(text: settings.settings.consentText(asking: pendingCloudEngine ?? .openAI),
+                             onClose: { withAnimation { showCloudConsent = false } },
                              onConfirm: confirmCloudEngine)
                     .transition(.opacity)
             }
@@ -282,7 +283,7 @@ struct iPadSplitView: View {
                 Text("Model order:").font(WZFont.ui(13)).foregroundStyle(t.muted)
                 modelOrderText.font(WZFont.mono(12.5)).foregroundStyle(t.text)
                 Spacer(minLength: 0)
-                PrivacyBadge(mode: settings.settings.isCloud(primaryEngine) ? .cloud : .device, small: true)
+                PrivacyBadge.of(settings.settings.dictationPrivacy, small: true)
             }
             .padding(.horizontal, 16).padding(.vertical, 9)
             .background(t.surface)
@@ -314,7 +315,7 @@ struct iPadSplitView: View {
     /// SettingsView's engineModelChoices/slotModelLabel, kept file-local to stay a compact
     /// one-line summary here rather than reaching into that file's private API surface.
     private func modelOrderSlotLabel(_ slot: ProviderSlot) -> String {
-        guard slot.provider != .onDevice else { return "Apple on-device" }
+        guard slot.provider != .onDevice else { return "Apple Speech" }
         let resolved = settings.settings.resolvedModel(for: slot)
         let modelName: String
         switch (slot.provider, resolved) {
@@ -343,7 +344,7 @@ struct iPadSplitView: View {
     // Settings' Connections rows instead).
     private func engineLabel(_ id: ProviderID) -> String {
         switch id {
-        case .onDevice: return "On-device"
+        case .onDevice: return "Apple Speech"
         case .localWhisper: return "Whisper · on-device"
         case .replicate: return "Replicate · cloud"
         case .selfHosted: return "Self-hosted · your server"
@@ -352,7 +353,7 @@ struct iPadSplitView: View {
     }
 
     private func engineChoice(id: ProviderID, title: String) -> some View {
-        let needsConsent = settings.settings.isCloud(id) && !cloudConsentGranted
+        let needsConsent = settings.settings.needsCloudConsent(id) && !cloudConsentGranted
         return Button {
             selectEngine(id)
         } label: {
@@ -368,7 +369,7 @@ struct iPadSplitView: View {
 
     private func selectEngine(_ id: ProviderID) {
         guard id != primaryEngine else { return }
-        if settings.settings.isCloud(id) && !settings.settings.cloudConsentGranted {
+        if settings.settings.needsCloudConsent(id) && !settings.settings.cloudConsentGranted {
             pendingCloudEngine = id
             withAnimation(.easeInOut(duration: 0.18)) { showCloudConsent = true }
             return
@@ -425,7 +426,7 @@ struct iPadSplitView: View {
                 if liveJournal {
                     // Live shell — the same real sync/privacy derivation HomeView/SettingsView use.
                     SyncStatusGlyph(isCloudBacked: recordings.isCloudBacked, isSyncing: recordings.isSyncing)
-                    PrivacyBadge(mode: settings.settings.isCloud(primaryEngine) ? .cloud : .device, small: true)
+                    PrivacyBadge.of(settings.settings.dictationPrivacy, small: true)
                 } else {
                     // Gallery/design-preview (no live store injected) — a static iCloud glyph
                     // mirrors the sample PrivacyBadge beside it, matching the phone Home header.

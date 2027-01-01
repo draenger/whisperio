@@ -1,4 +1,5 @@
 import SwiftUI
+import WhisperioKit
 
 // Concept gallery — the equivalent of the design canvas: one navigable hub that reaches
 // every surface (core app, engine directions, scenes, edge states, the style kit) so the
@@ -30,7 +31,8 @@ private struct EngineDirectionBDemo: View {
         ZStack {
             EngineChain(cleanup: $cleanup, cloud: $cloud) { withAnimation { sheet = true } }
             if sheet {
-                ConsentSheet(onClose: { withAnimation { sheet = false } },
+                ConsentSheet(text: WhisperioSettings().consentText(asking: .openAI),
+                             onClose: { withAnimation { sheet = false } },
                              onConfirm: { withAnimation { cloud = true; sheet = false } })
                 .transition(.opacity)
             }

@@ -76,13 +76,9 @@ final class SettingsStore: ObservableObject {
     }
 
     private func save() {
-        // Keep the keyboard extension's privacy chip honest: it can't read the engine chain
-        // itself, so the app records whether the primary engine is on-device via the shared
-        // App Group on every settings write (a no-op until the group container exists).
-        // Both on-device engines (Apple Speech and local WhisperKit) count — audio never
-        // leaves the device for either.
-        let primary = settings.providerChain.first ?? .onDevice
-        SharedStore.setEngineOnDevice(primary == .onDevice || primary == .localWhisper)
+        // The keyboard extension can't read the engine chain itself, so the app records for its
+        // privacy chip where the audio may go (a no-op until the group container exists).
+        SharedStore.setAudioPrivacy(settings.dictationPrivacy)
         // Secrets go to the Keychain only; everything else is persisted to UserDefaults with
         // the key fields blanked so no API secret is ever written in plaintext.
         settings.persistSecrets { value, item in Keychain.set(value, for: item) }
@@ -99,16 +95,9 @@ final class SettingsStore: ObservableObject {
     // ProviderChain).
     func makeChain(onFallback: (@Sendable (ProviderID, ProviderID) -> Void)? = nil) -> ProviderChain {
         let s = settings
-        var slots = s.modelOrder
-        if slots.isEmpty { slots = [ProviderSlot(provider: .onDevice)] }
-        if !s.fallbackEnabled { slots = [slots[0]] }
-        // Cloud engines stay disabled until the user has granted explicit consent — even
-        // as a fallback. On-device (Apple Speech) never needs consent.
-        if !s.cloudConsentGranted {
-            slots.removeAll { s.isCloud($0.provider) }
-            if slots.isEmpty { slots = [ProviderSlot(provider: .onDevice)] }
-        }
-        return ProviderChain(providers: slots.map { provider(for: $0, s) }, onFallback: onFallback)
+        // Cloud engines stay out until the user has granted explicit consent — even as a fallback.
+        // The same slots decide what the screens say about the audio (`dictationPrivacy`).
+        return ProviderChain(providers: s.dictationSlots.map { provider(for: $0, s) }, onFallback: onFallback)
     }
 
     // One-off single-engine chain for retranscribing saved audio with an explicitly chosen
@@ -116,7 +105,7 @@ final class SettingsStore: ObservableObject {
     // user has granted cloud consent.
     func makeSingleEngineChain(_ id: ProviderID) -> ProviderChain? {
         let s = settings
-        if s.isCloud(id) && !s.cloudConsentGranted { return nil }
+        if s.needsCloudConsent(id) && !s.cloudConsentGranted { return nil }
         return ProviderChain(providers: [provider(for: id, s)])
     }
 
@@ -132,25 +121,8 @@ final class SettingsStore: ObservableObject {
             return LocalWhisperModelStore.isDownloaded(
                 LocalWhisperModel(rawValue: s.localWhisperModel) ?? .base
             )
-        case .openAI:
-            return s.cloudConsentGranted && !s.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .elevenLabs:
-            return s.cloudConsentGranted && !s.elevenLabsKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .groq:
-            return s.cloudConsentGranted && !s.groqKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .deepgram:
-            return s.cloudConsentGranted && !s.deepgramKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .assemblyAI:
-            return s.cloudConsentGranted && !s.assemblyAIKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .mistral:
-            return s.cloudConsentGranted && !s.mistralKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .replicate:
-            return s.cloudConsentGranted && !s.replicateKey.trimmingCharacters(in: .whitespaces).isEmpty
-        case .selfHosted:
-            // Same cloud-consent gate as every other remote engine (audio does leave the device,
-            // even though it's the user's own server) — SettingsView.toggleConnection just skips
-            // showing the confirmation sheet for this one, granting consent silently instead.
-            return s.cloudConsentGranted && !s.selfHostedURL.trimmingCharacters(in: .whitespaces).isEmpty
+        default:
+            return (s.cloudConsentGranted || !s.needsCloudConsent(id)) && s.hasSetup(id)
         }
     }
 
