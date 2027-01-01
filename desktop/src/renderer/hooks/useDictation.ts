@@ -71,21 +71,25 @@ interface UseDictationReturn {
   cancelRecording: () => void
 }
 
+/** Null when they cannot be read: recording goes on, and the main process decides that nothing is sent. */
+const readSettings = (): Promise<Awaited<ReturnType<Window['api']['settings']['load']>> | null> =>
+  window.api.settings.load().catch(() => null)
+
 async function openMicrophone(source: CaptureSource, isCurrent: () => boolean): Promise<MediaStream | null> {
   // Honor the user's selected input device (Settings > Audio > Input
   // Device). Empty string means "System Default": omit the constraint.
-  const settings = await window.api.settings.load()
+  const settings = await readSettings()
   if (!isCurrent()) return null
   const baseConstraints: MediaTrackConstraints = {
     ...(source === 'input' ? { sampleRate: 16000 } : {}),
     echoCancellation: true,
     noiseSuppression: true
   }
-  const usedSpecificDevice = !!settings.inputDeviceId
+  const usedSpecificDevice = !!settings?.inputDeviceId
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: usedSpecificDevice
-        ? { ...baseConstraints, deviceId: { exact: settings.inputDeviceId } }
+        ? { ...baseConstraints, deviceId: { exact: settings?.inputDeviceId } }
         : baseConstraints
     })
   } catch (err) {
@@ -289,13 +293,14 @@ export function useDictation(): UseDictationReturn {
 
       // Save recording to disk before transcription — gated on the
       // 'Save recordings to disk' setting; transcription still happens either way.
-      const settings = await window.api.settings.load()
+      // Unknown settings: nothing will be sent, so the recording must be kept.
+      const settings = await readSettings()
 
-      if (settings.saveRecordings) {
+      if (!settings || settings.saveRecordings) {
         try {
           const savedRecording = await window.api.recordings.save(
             arrayBuffer,
-            { duration: durationSec, provider: settings.providerChain?.[0] ?? settings.sttProvider, sessionId }
+            { duration: durationSec, provider: settings?.providerChain?.[0] ?? settings?.sttProvider ?? 'unknown', sessionId }
           )
           savedRecordingId = savedRecording.id
           console.log(`[Whisperio] Recording saved: ${savedRecordingId}`)
@@ -314,6 +319,7 @@ export function useDictation(): UseDictationReturn {
       // it only skips the upload/transcription. Opt-in, and only acts when the clip is
       // saved (otherwise a drop would lose the audio). Fails open on decode errors.
       if (
+        settings &&
         shouldApplySilenceGate(settings.silenceGate, savedRecordingId !== null && savedRecordingId !== undefined) &&
         !(await recordingHasSpeech(arrayBuffer, settings.silenceGateThresholdDbfs))
       ) {
@@ -337,8 +343,9 @@ export function useDictation(): UseDictationReturn {
       // whisper.cpp (selfhosted) can't read webm, cloud providers want the small
       // original: always send the webm, plus a WAV only when selfhosted is in
       // the chain. Main picks the right one per provider (main/audioFormat.ts).
-      const settings2 = await window.api.settings.load()
-      const plan = planAudioFormats(settings2.providerChain, settings2.experimentalParakeet === true)
+      const settings2 = await readSettings()
+      const chain = settings2?.providerChain ?? []
+      const plan = planAudioFormats(chain, settings2?.experimentalParakeet === true)
       let wavBuffer: ArrayBuffer | null = null
       if (plan.needsWav) {
         try {
@@ -354,9 +361,9 @@ export function useDictation(): UseDictationReturn {
       // original upload AND under the provider size cap; otherwise the original goes.
       let sendBuffer = arrayBuffer
       let sendFilename = 'audio.webm'
-      if (settings.trimSilence === true) {
+      if (settings?.trimSilence === true) {
         const trimmedWav = await trimmedWavOrNull(arrayBuffer)
-        if (trimmedWav && shouldUseTrimmed(arrayBuffer.byteLength, trimmedWav.byteLength, settings2.providerChain)) {
+        if (trimmedWav && shouldUseTrimmed(arrayBuffer.byteLength, trimmedWav.byteLength, chain)) {
           console.log(`[Whisperio] Silence trimmed: ${arrayBuffer.byteLength} -> ${trimmedWav.byteLength} bytes (wav)`)
           sendBuffer = trimmedWav
           sendFilename = 'audio.wav'

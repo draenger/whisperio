@@ -16,7 +16,12 @@ export async function writeTemplate(description: unknown, goesTo: unknown): Prom
   const text = typeof description === 'string' ? description.trim() : ''
   if (!text) return no('Describe the style first.')
   if (text.length > MAX_DESCRIPTION) return no('The description is too long.')
-  const settings = getEffectiveSettings()
+  let settings: ReturnType<typeof getEffectiveSettings>
+  try {
+    settings = getEffectiveSettings()
+  } catch (err) {
+    return no((err as Error).message) // Unknown settings: nothing is sent.
+  }
   if (!settings.cleanupEnabled) return no('Turn on AI cleanup to use this.')
   const undecided = undecidedAiServer(settings)
   if (undecided) return no(`Choose below which key ${hostOf(undecided)} gets. Until then nothing is sent there.`)

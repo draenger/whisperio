@@ -29,6 +29,12 @@ describe('applyLaunchAtStartup', () => {
     expect(app.setLoginItemSettings).not.toHaveBeenCalled()
   })
 
+  it('does nothing when the settings are not the ones the user chose', () => {
+    mockLoadSettings.mockReturnValue({ launchAtStartup: true, settingsUnknown: 'damaged' })
+    expect(applyLaunchAtStartup(app, true, '/x/Whisperio.exe')).toBe(false)
+    expect(app.setLoginItemSettings).not.toHaveBeenCalled()
+  })
+
   it('does nothing in dev (not packaged)', () => {
     expect(applyLaunchAtStartup(app, false, '/x/electron.exe')).toBe(false)
     expect(app.setLoginItemSettings).not.toHaveBeenCalled()

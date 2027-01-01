@@ -91,6 +91,7 @@ type SettingsWithCleanup = Awaited<ReturnType<Window['api']['settings']['load']>
   Partial<ProviderKeySettings> & {
     /** Stored, but main could not read them, so they come as ''. */
     unreadableKeys?: string[]
+    settingsUnknown?: 'damaged'
   }
 
 type HotkeyStatus = Awaited<ReturnType<Window['api']['settings']['hotkeyStatus']>>
@@ -146,6 +147,7 @@ export function SettingsForm(): ReactElement {
   // window stuck on "Loading..." forever (setLoading(false) never ran because
   // it lived inside the .then()). See the retry screen below the loading guard.
   const [loadError, setLoadError] = useState(false)
+  const [settingsDamaged, setSettingsDamaged] = useState(false)
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState(false)
   /** The keys as main has them. Only a key that differs is sent back. */
@@ -266,6 +268,7 @@ export function SettingsForm(): ReactElement {
       const settings = loaded as SettingsWithCleanup
       knownKeys.current = keysOf(settings)
       setKeysUnreadable(!!settings.unreadableKeys?.length)
+      setSettingsDamaged(settings.settingsUnknown === 'damaged')
       setSttProvider(settings.sttProvider ?? 'openai')
       setProviderChain(settings.providerChain ?? [settings.sttProvider ?? 'openai'])
       setApiKey(settings.openaiApiKey ?? '')
@@ -503,6 +506,13 @@ export function SettingsForm(): ReactElement {
       saveNow()
     }
   }, [saveNow])
+
+  /** After a damaged file. Null takes the mark away; the update checks were off until now. */
+  const confirmSettings = async (): Promise<void> => {
+    if (!(await handleSave())) return
+    const patch = { settingsUnknown: null, checkForUpdates } as Parameters<Window['api']['settings']['save']>[0]
+    await window.api.settings.save(patch).then(() => setSettingsDamaged(false), () => setSaveError(true))
+  }
 
   const s = makeStyles(theme)
   const credentials = {
@@ -755,6 +765,15 @@ export function SettingsForm(): ReactElement {
                     />
                   )}
 
+                  {settingsDamaged && (
+                    <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
+                      The settings file was damaged. A copy was kept, and these are the default settings. Nothing is sent to any
+                      provider until you check Providers and confirm.
+                      <div style={{ marginTop: 8 }}>
+                        <button onClick={() => void confirmSettings()} style={s.button as React.CSSProperties}>Use these settings</button>
+                      </div>
+                    </div>
+                  )}
                   {(activeTab === 'providers' || activeTab === 'general') && keysUnreadable && (
                     <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
                       Stored API keys cannot be read right now, so some fields are empty. Nothing was deleted. Try again, or type

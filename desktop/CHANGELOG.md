@@ -54,6 +54,10 @@
 - The OpenAI key goes to OpenAI only. Before, AI cleanup sent it to whatever stood in "Server address", even without a
   word when a local model did not answer. Another server has a key of its own now. **If you use OpenAI through another
   address, AI cleanup waits until you choose its key** in Settings, Providers; one click brings the old way back.
+- When the settings file was held by another program or damaged, the app used the default settings. Their provider is
+  OpenAI, so with a stored OpenAI key the audio or text could go there although you had chosen another provider. Now the
+  settings read last stay in force. When there are none, nothing is sent, the recording stays in Recordings and the app
+  says why. A damaged file is kept as a copy, and nothing is sent until you confirm the new settings.
 - The key of your own server is sent only to the server it was entered for. Before, changing the address, also by a
   typing mistake, sent the old key to the new address.
 - Deleting one recording now deletes its text as well. Before, the recording disappeared from the app and its audio was

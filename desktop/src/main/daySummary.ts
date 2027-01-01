@@ -39,7 +39,12 @@ function prepare(kind: 'summary' | 'sort', day: unknown, agreed: unknown, wanted
   const days = daysIn(day)
   if (!days) return error('No day was chosen.')
   const period = isWeek(day as string) ? 'week' : 'day'
-  const settings = getEffectiveSettings()
+  let settings: AppSettings
+  try {
+    settings = getEffectiveSettings()
+  } catch (err) {
+    return error((err as Error).message) // Unknown settings: nothing is sent.
+  }
   if (!settings.cleanupEnabled) return error('Turn on AI cleanup in Settings, Providers to use this.')
   const undecided = undecidedAiServer(settings)
   if (undecided) return error(`Choose in Settings, Providers, which key ${hostOf(undecided)} gets. Until then nothing is sent there.`)

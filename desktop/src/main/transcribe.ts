@@ -61,7 +61,13 @@ export async function transcribeAudio(
   // other callers must not extend it.
   options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void } = {}
 ): Promise<string> {
-  const settings = getEffectiveSettings()
+  let settings: AppSettings
+  try {
+    settings = getEffectiveSettings()
+  } catch (err) {
+    notifyTranscriptionFailure([recordTranscriptionError(err as Error, 'settings')], options.kept)
+    throw err
+  }
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
 
   const chain = options.only ? [options.only] : chosenProviders(settings)

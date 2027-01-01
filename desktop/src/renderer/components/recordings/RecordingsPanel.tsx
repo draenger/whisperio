@@ -300,10 +300,11 @@ export function RecordingsView(): ReactElement {
       const result = await window.api.recordings.cleanup(id, options)
       if (result.stopped === 'timeout') setCleanupIpcError((prev) => ({ ...prev, [id]: CLEANUP_TIMEOUT_HINT }))
       if (!result.stopped) setCleanupResults((prev) => ({ ...prev, [id]: result }))
-    } catch {
+    } catch (err) {
       // Fail-soft: never a dialog, just the same quiet inline hint a
-      // provider-level failure would show.
-      setCleanupIpcError((prev) => ({ ...prev, [id]: CLEANUP_UNREACHABLE_HINT }))
+      // provider-level failure would show. Unknown settings have their own sentence.
+      const own = /(Your settings cannot|The settings file was).*/.exec(err instanceof Error ? err.message : '')
+      setCleanupIpcError((prev) => ({ ...prev, [id]: own?.[0] ?? CLEANUP_UNREACHABLE_HINT }))
     } finally {
       setCleanupBusyId(null)
     }

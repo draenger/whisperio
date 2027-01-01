@@ -34,6 +34,7 @@ import {
   getActiveVocabulary,
   areSettingsUnavailable,
   setSleepSyncForTests,
+  forgetSettingsForTests,
   DEFAULT_VOCABULARY_TERMS,
   DEFAULT_CLEANUP_TEMPLATES,
   DEFAULT_TONE_MAP,
@@ -125,6 +126,7 @@ describe('settingsManager', () => {
     vi.resetAllMocks()
     mockOpenSync.mockReturnValue(42)
     setSleepSyncForTests(() => {})
+    forgetSettingsForTests()
   })
 
   describe('loadSettings', () => {
@@ -153,7 +155,7 @@ describe('settingsManager', () => {
       mockExistsSync.mockReturnValue(true)
       mockReadFileSync.mockReturnValue('not json{{{')
       const result = loadSettings()
-      expect(result).toEqual(DEFAULT_SETTINGS)
+      expect(result).toEqual({ ...DEFAULT_SETTINGS, settingsUnknown: 'damaged' })
     })
   })
 
@@ -186,10 +188,10 @@ describe('settingsManager', () => {
   describe('read errors vs corruption + durable saves', () => {
     const ebusy = (): Error => Object.assign(new Error('busy'), { code: 'EBUSY' })
 
-    it('persistent EBUSY: defaults in memory, save refused, file untouched', () => {
+    it('persistent EBUSY: marked as unknown, save refused, file untouched', () => {
       mockExistsSync.mockReturnValue(true)
       mockReadFileSync.mockImplementation(() => { throw ebusy() })
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
+      expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, settingsUnknown: 'unreadable' })
       expect(areSettingsUnavailable()).toBe(true)
       expect(() => saveSettings({ openaiApiKey: 'sk-x' })).toThrow(/refusing to overwrite/)
       expect(mockRenameSync).not.toHaveBeenCalled()
@@ -229,11 +231,12 @@ describe('settingsManager', () => {
       expect(areSettingsUnavailable()).toBe(false)
     })
 
-    it('corrupt JSON: timestamped backup, defaults', () => {
+    it('corrupt JSON: timestamped backup, then a new file', () => {
       mockExistsSync.mockImplementation((p: string) => p === SETTINGS_PATH)
       mockReadFileSync.mockReturnValue('{"a":')
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
-      expect(mockRenameSync).toHaveBeenCalledTimes(1)
+      expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, settingsUnknown: 'damaged' })
+      expect(mockRenameSync).toHaveBeenCalledTimes(2)
+      expect(mockRenameSync.mock.calls[1][1]).toBe(SETTINGS_PATH)
       const [from, to] = mockRenameSync.mock.calls[0]
       expect(from).toBe(SETTINGS_PATH)
       expect(String(to)).toMatch(/settings\.corrupt-\d+\.json$/)
@@ -243,8 +246,8 @@ describe('settingsManager', () => {
     it('wrong shape (array) counts as corrupt', () => {
       mockExistsSync.mockImplementation((p: string) => p === SETTINGS_PATH)
       mockReadFileSync.mockReturnValue('[1,2]')
-      expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
-      expect(mockRenameSync).toHaveBeenCalledTimes(1)
+      expect(loadSettings().settingsUnknown).toBe('damaged')
+      expect(mockRenameSync).toHaveBeenCalledTimes(2)
     })
 
     it('never overwrites an existing backup', () => {

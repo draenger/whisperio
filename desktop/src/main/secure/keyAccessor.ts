@@ -59,6 +59,9 @@ export function _resetSessionKeysForTests(): void {
   sessionKeys.clear()
 }
 
+const SETTINGS_UNREADABLE = 'Your settings cannot be read right now, so nothing was sent. Try again in a moment.'
+const SETTINGS_DAMAGED = 'The settings file was damaged, so nothing was sent. Open Settings and check your providers.'
+
 /**
  * Read the effective settings: settings.json with the key store overlaid on
  * top for the provider-key fields above (key store wins when it has a value
@@ -71,8 +74,11 @@ export function _resetSessionKeysForTests(): void {
  * documented fallback for keys that were already on disk; new keys entered
  * while storage is unavailable are session-only (see saveSettingsWithKeys).
  */
-export function getEffectiveSettings(): AppSettings {
+export function getEffectiveSettings(use: 'send' | 'show' = 'send'): AppSettings {
   const settings = loadSettings()
+  // Everything that sends something asks here first, so this is where it stops. Settings may show the new ones after a damage.
+  if (settings.settingsUnknown === 'unreadable') throw new Error(SETTINGS_UNREADABLE)
+  if (settings.settingsUnknown === 'damaged' && use === 'send') throw new Error(SETTINGS_DAMAGED)
   const sessionOverlay: Partial<AppSettings> = {}
   for (const [field, value] of sessionKeys) sessionOverlay[field] = value
   if (!isEncryptionAvailable()) {

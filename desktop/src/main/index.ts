@@ -240,7 +240,7 @@ const withDraftsLeft = <T extends ShredReport>(report: T, left: number): T =>
 /** So that a wrong key is not "Ready" after the next start. */
 function storeUncheckedKeys(): void {
   try {
-    const settings = getEffectiveSettings()
+    const settings = getEffectiveSettings('show')
     rememberKnownKeys(settings)
     const now = uncheckedKeys(settings)
     if (now.join() !== settings.uncheckedKeys.join()) saveSettings({ uncheckedKeys: now })
@@ -396,7 +396,7 @@ app.whenReady().then(() => {
     }
   })
   ipcMain.handle('settings:load', guard(() => {
-    const settings = getEffectiveSettings()
+    const settings = getEffectiveSettings('show')
     rememberKnownKeys(settings)
     return { ...settings, unreadableKeys: unreadableKeys(settings) }
   }))
@@ -411,7 +411,7 @@ app.whenReady().then(() => {
     delete newSettings.sortRecipient
     delete newSettings.uncheckedKeys
     const before = loadSettings()
-    const prevChecks = before.checkForUpdates !== false
+    const prevChecks = !before.settingsUnknown && before.checkForUpdates !== false
     const saved = saveSettingsWithKeys(newSettings)
     if (saved.saveRecordings === false) dropDictationDrafts()
     storeUncheckedKeys()
@@ -693,7 +693,13 @@ app.whenReady().then(() => {
   // is disabled with a hint when no diarizing provider (ElevenLabs/
   // Deepgram/AssemblyAI) is configured, checked BEFORE the renderer even
   // starts capturing audio.
-  ipcMain.handle('conversation:available', guard(() => getConfiguredDiarizingProvider(getEffectiveSettings()) !== null))
+  ipcMain.handle('conversation:available', guard(() => {
+    try {
+      return getConfiguredDiarizingProvider(getEffectiveSettings()) !== null
+    } catch {
+      return true // Unknown settings: the recording is kept, and it says why nothing was sent.
+    }
+  }))
   ipcMain.handle('conversation:start', guard(() => startConversation()))
   ipcMain.handle('conversation:state', guard(() => getConversationState()))
   setConversationListener((st) => sendToAllWindows('conversation:state', st))
@@ -837,7 +843,8 @@ app.whenReady().then(() => {
   if (firstRun) openSettingsWindow()
 
   // Auto-update from GitHub releases
-  initAutoUpdater(loadSettings().checkForUpdates !== false)
+  const atStart = loadSettings()
+  initAutoUpdater(!atStart.settingsUnknown && atStart.checkForUpdates !== false)
 
   console.log('[Whisperio] Ready — press hotkey to dictate')
 }).catch((err) => {
