@@ -273,6 +273,8 @@ export interface SettingsAPI {
   linuxKeyringWarning: () => Promise<string | null>
   /** Whether Windows will start the app at login. Null = not known. */
   startsWithSystem: () => Promise<boolean | null>
+  /** Opens the list of startup apps in the settings of Windows. */
+  openStartupApps: () => Promise<void>
   onSecureStorageWarning: (callback: (message: string) => void) => () => void
 }
 
@@ -808,6 +810,7 @@ const settingsApi: SettingsAPI = {
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),
   linuxKeyringWarning: () => ipcRenderer.invoke('settings:linuxKeyringWarning'),
   startsWithSystem: () => ipcRenderer.invoke('settings:startsWithSystem'),
+  openStartupApps: () => ipcRenderer.invoke('settings:openStartupApps'),
   onSecureStorageWarning: (callback) => {
     const handler = (_e: unknown, message: string): void => callback(message)
     ipcRenderer.on('settings:secure-storage-warning', handler)

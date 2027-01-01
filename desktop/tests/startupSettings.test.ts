@@ -7,10 +7,10 @@ vi.mock('../src/main/settingsManager', () => ({
   areSettingsUnavailable: () => mockAreUnavailable()
 }))
 
-import { applyLaunchAtStartup, startsWithSystem } from '../src/main/startupSettings'
+import { applyLaunchAtStartup, startsWithSystem, switchedOffInWindows } from '../src/main/startupSettings'
 
 describe('applyLaunchAtStartup', () => {
-  const app = { setLoginItemSettings: vi.fn() }
+  const app = { setLoginItemSettings: vi.fn(), getLoginItemSettings: vi.fn() }
   beforeEach(() => {
     vi.clearAllMocks()
     mockAreUnavailable.mockReturnValue(false)
@@ -39,6 +39,24 @@ describe('applyLaunchAtStartup', () => {
     mockLoadSettings.mockReturnValue({ launchAtStartup: false, startupAsked: false })
     expect(applyLaunchAtStartup(app, true, '/x/Whisperio.exe')).toBe(false)
     expect(app.setLoginItemSettings).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['registered, and switched off there', { openAtLogin: true, executableWillLaunchAtLogin: false }, 0],
+    ['registered and on', { openAtLogin: true, executableWillLaunchAtLogin: true }, 1],
+    ['not registered yet', { openAtLogin: false, executableWillLaunchAtLogin: false }, 1]
+  ])('the switch of Windows belongs to the person: %s', (_name, inWindows, calls) => {
+    mockLoadSettings.mockReturnValue({ launchAtStartup: true, startupAsked: true })
+    app.getLoginItemSettings.mockReturnValue(inWindows)
+    expect(applyLaunchAtStartup(app, true, 'W.exe', 'win32')).toBe(calls === 1)
+    expect(app.setLoginItemSettings).toHaveBeenCalledTimes(calls)
+  })
+
+  it('Windows is asked only on Windows, and no answer changes nothing', () => {
+    app.getLoginItemSettings.mockImplementation(() => { throw new Error('no') })
+    expect(switchedOffInWindows(app, 'darwin', 'W')).toBe(false)
+    expect(app.getLoginItemSettings).not.toHaveBeenCalled()
+    expect(switchedOffInWindows(app, 'win32', 'W.exe')).toBe(false)
   })
 
   it('does nothing in dev (not packaged)', () => {

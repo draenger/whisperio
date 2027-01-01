@@ -266,6 +266,8 @@ export interface SettingsAPI {
   linuxKeyringWarning: () => Promise<string | null>
   /** Whether Windows will start the app at login. Null = not known. */
   startsWithSystem: () => Promise<boolean | null>
+  /** Opens the list of startup apps in the settings of Windows. */
+  openStartupApps: () => Promise<void>
   onSecureStorageWarning: (callback: (message: string) => void) => () => void
 }
 

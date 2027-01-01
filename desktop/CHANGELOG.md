@@ -23,6 +23,9 @@
 - "Ready" with your own server goes away within about half a minute when the server stops while Settings is open. For that
   Whisperio sends it a short request without sound every 30 seconds, only while Settings can be seen. A server that was gone
   and is back gets the whole check once.
+- Windows: when you switch off the start of Whisperio in the Task Manager or in the Windows settings, it stays off. Before,
+  Whisperio switched it on again at its next start. Settings, General says that it is off in Windows and has a button that
+  takes you there.
 - Windows: an update that you start in Whisperio no longer asks again whether to update and for whom. This works from 1.9.0 on,
   whichever version you come from. A silent install (/S) over an older version works; before, it waited for an answer.
 - "Check server" takes the first click also when the address is completed at that moment.

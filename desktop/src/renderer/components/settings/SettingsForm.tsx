@@ -171,7 +171,12 @@ export function SettingsForm(): ReactElement {
   /** False = Windows says it will not start the app, whatever the switch says. */
   const [starts, setStarts] = useState<boolean | null>(null)
   const askWindows = useCallback(() => { void window.api.settings.startsWithSystem?.().then(setStarts, () => setStarts(null)) }, [])
-  useEffect(askWindows, [askWindows])
+  useEffect(() => {
+    askWindows()
+    // Back from the settings of Windows.
+    window.addEventListener('focus', askWindows)
+    return () => window.removeEventListener('focus', askWindows)
+  }, [askWindows])
   /** The warning comes before the answer to the save that caused it. */
   const keyWarning = useRef(false)
   const [keysRefused, setKeysRefused] = useState(false)

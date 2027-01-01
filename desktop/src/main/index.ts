@@ -446,7 +446,8 @@ app.whenReady().then(() => {
     if ('checkForUpdates' in newSettings && checksOn(saved) !== prevChecks) {
       setUpdateChecksEnabled(checksOn(saved))
     }
-    if ('launchAtStartup' in newSettings && saved.startupAsked && isPackaged) {
+    // The form sends every field each time. Only the person's own change here may touch the switch of Windows.
+    if (isPackaged && saved.startupAsked && (saved.launchAtStartup !== before.launchAtStartup || !before.startupAsked)) {
       app.setLoginItemSettings({
         openAtLogin: saved.launchAtStartup,
         path: process.execPath,
@@ -466,6 +467,9 @@ app.whenReady().then(() => {
   // any functionality — keys entered while storage is unavailable still work
   // for the session, they are just not persisted (fail closed).
   ipcMain.handle('settings:startsWithSystem', guard(() => startsWithSystem(app, isPackaged, process.platform, process.execPath)))
+  ipcMain.handle('settings:openStartupApps', guard(async () => {
+    if (process.platform === 'win32') await shell.openExternal('ms-settings:startupapps')
+  }))
   ipcMain.handle('settings:linuxKeyringWarning', guard(() => (isLinuxKeyringIssue() ? LINUX_KEYRING_WARNING : null)))
   // Device names are hidden until the app may use the microphone. Ask for that, without opening it.
   ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
