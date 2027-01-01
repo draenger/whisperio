@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v1.7.0 (January 2027)
+
+It also contains the fixes of 1.6.2 and 1.6.3. Release notes: docs/release-notes-v1.7.0.md (EN),
+docs/release-notes-v1.7.0.pl.md (PL).
+
 ### A dictation that failed
 - With "Save recordings" off, a dictation that gave no text was lost. Now it waits on the bar: "Try again", "Save" or
   "Discard". It is only in memory and is gone when the app closes. It goes to the disk only when you choose "Save".
@@ -11,8 +16,8 @@
 
 ### Going back to 1.6
 - 1.6 takes a provider it does not know for OpenAI. Whoever used only the experimental on-device model, or had damaged
-  settings, and went back to 1.6 with a stored OpenAI key would have sent audio there. Now 1.6 sends nothing and asks for
-  the settings. The key and your choices stay for this version.
+  settings, and went back to 1.6 with a stored OpenAI key would have sent audio there. Once 1.7.0 has been started, 1.6 sends
+  nothing in these two cases and asks for the settings. The key and your choices stay for 1.7.0.
 
 ### Long recordings
 - A long dictation gets more time before the app gives up: one second more for every second of it, up to five minutes.

@@ -14,6 +14,11 @@ says plainly when something did not work.
   into. 1.7.0 no longer keeps titles.
 - The OpenAI key now goes only to OpenAI. AI cleanup through another address waits until you choose its key in Settings,
   Providers. If you go back to 1.6, it sends the OpenAI key to that address again.
+- Going back to 1.6 with a damaged settings file could send audio to OpenAI, although nobody had chosen it. After the first
+  start of 1.7.0 this no longer happens: 1.6 then sends nothing and asks for the settings.
+- OpenAI switches off models that older versions use: for AI cleanup on 14 January 2027, for dictation on 26 February. 1.7.0
+  uses the new ones. From 26 February OpenAI cannot tell speakers apart, so conversations will need ElevenLabs, Deepgram or
+  AssemblyAI.
 
 Your recordings, settings and keys stay.
 
@@ -53,7 +58,5 @@ Your recordings, settings and keys stay.
 - Single letters and combinations such as Ctrl+C can no longer be global hotkeys.
 - On Linux, text is pasted into the usual terminals. "Hold to talk" is gone there, because it never worked.
 - The icon is now the teal ghost from the iPhone app. Windows may show the old one until you sign out and back in.
-
-Coming from 1.6.2 or older? Read the notes for 1.6.3 as well: OpenAI switches off the models that older versions use.
 
 Everything that changed: `desktop/CHANGELOG.md`

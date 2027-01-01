@@ -14,6 +14,10 @@ gdy coś się nie udało.
   Wersja 1.7.0 już tego nie robi.
 - Klucz OpenAI trafia teraz tylko do OpenAI. AI cleanup przez inny adres czeka, aż wybierzesz dla niego klucz w Settings,
   Providers. Po powrocie do 1.6 klucz OpenAI znów trafia pod ten adres.
+- Powrót do 1.6 z uszkodzonym plikiem ustawień mógł wysłać dźwięk do OpenAI, choć nikt go nie wybrał. Po pierwszym uruchomieniu
+  1.7.0 to się już nie dzieje: 1.6 nic nie wysyła i prosi o ustawienia.
+- OpenAI wyłącza modele, których używają starsze wersje: dla AI cleanup 14 stycznia 2027, dla dyktowania 26 lutego. Wersja 1.7.0
+  używa nowych. Od 26 lutego OpenAI nie rozróżnia osób, więc do rozmów potrzebny będzie ElevenLabs, Deepgram albo AssemblyAI.
 
 Nagrania, ustawienia i klucze zostają.
 
@@ -53,7 +57,5 @@ Nagrania, ustawienia i klucze zostają.
 - Pojedyncze litery i skróty takie jak Ctrl+C nie mogą już być skrótami globalnymi.
 - Na Linuksie tekst wkleja się w popularnych terminalach. „Hold to talk” zniknęło tam, bo nigdy nie działało.
 - Ikona to teraz turkusowy duch z aplikacji na iPhone'a. Windows może pokazywać starą do wylogowania i ponownego zalogowania.
-
-Kto przechodzi z 1.6.2 lub starszej wersji, niech przeczyta też opis 1.6.3, bo OpenAI wyłącza modele, których używają starsze wersje.
 
 Wszystkie zmiany: `desktop/CHANGELOG.md` (po angielsku)
