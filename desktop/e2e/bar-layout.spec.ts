@@ -85,6 +85,8 @@ test('a conversation of more than ten hours, its pause, and the end after silenc
     await send('dictation:overlay-info', { bySilence: true })
     await send('dictation:state-changed', 'transcribing')
     await fits('Silence. Transcribing...')
+    await send('dictation:overlay-info', { enterLeftOut: true })
+    await fits('You pressed nothing, so Enter is left out')
   } finally {
     await closeApp(l)
   }
@@ -125,6 +127,13 @@ test('the question, Cancel, and the choices after a failed dictation fit on the 
     await send('dictation:unsaved', 12)
     await expect(bar.getByText('12 not transcribed')).toBeVisible()
     expect(await fits('overlay-unsaved')).toBe(true)
+    await send('dictation:bar-key', 'Ctrl+Alt+Enter')
+    await expect(bar.getByText('Ctrl+Alt+Enter to choose')).toBeVisible()
+    expect(await fits('overlay-unsaved')).toBe(true)
+    await send('dictation:choose', null)
+    await expect(bar.getByText('Tab to move')).toBeVisible()
+    expect(await fits('overlay-unsaved')).toBe(true)
+    expect(await bar.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).toBe('solid')
   } finally {
     await closeApp(l)
   }

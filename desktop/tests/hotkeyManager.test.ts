@@ -63,6 +63,8 @@ const mockGetOverlayWindow = vi.fn()
 const mockEnsureOverlayReady = vi.fn()
 const mockBroadcastToOverlays = vi.fn()
 const mockSendToPrimaryOverlay = vi.fn()
+const mockFocusOverlay = vi.fn()
+const mockUnfocusOverlay = vi.fn()
 
 vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: (...a: unknown[]) => mockDropDraft(...a), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
 const mockDropDraft = vi.fn()
@@ -83,6 +85,8 @@ vi.mock('../src/main/dictation/overlayWindow', () => ({
   },
   sendToPrimaryOverlay: (...args: unknown[]) => mockSendToPrimaryOverlay(...args),
   isRecorder: () => true,
+  focusOverlay: (...args: unknown[]) => mockFocusOverlay(...args),
+  unfocusOverlay: (...args: unknown[]) => mockUnfocusOverlay(...args),
   replaceRecorder: vi.fn()
 }))
 
@@ -91,12 +95,14 @@ const mockAutoPaste = vi.fn()
 const mockCaptureTargetWindow = vi.fn()
 const mockRestoreTargetWindow = vi.fn()
 const mockSendEnter = vi.fn()
+const mockGoBackTo = vi.fn()
 
 vi.mock('../src/main/dictation/autoPaste', () => ({
   autoPaste: (...args: unknown[]) => mockAutoPaste(...args),
   captureTargetWindow: (...args: unknown[]) => mockCaptureTargetWindow(...args),
   restoreTargetWindow: (...args: unknown[]) => mockRestoreTargetWindow(...args),
-  sendEnter: (...args: unknown[]) => mockSendEnter(...args)
+  sendEnter: (...args: unknown[]) => mockSendEnter(...args),
+  goBackTo: (...args: unknown[]) => mockGoBackTo(...args)
 }))
 
 // --- settingsManager mock (configurable per test) ---
@@ -253,6 +259,31 @@ describe('hotkeyManager', () => {
       expect(mockAutoPaste).toHaveBeenCalled()
       expect(mockSendEnter).not.toHaveBeenCalled()
       mockCaptureTargetWindow.mockReset()
+    })
+
+    it('"dictate and send" gives the text without Enter too, and the bar says so; a press still sends', async () => {
+      mockSettings.dictateAndSendHotkey = 'Ctrl+Alt+S'
+      mockSendEnter.mockReset().mockReturnValue(true)
+      mod.registerHotkey()
+      const send = mockRegister.mock.calls.findLast((c) => c[0] === 'Ctrl+Alt+S')![1] as () => Promise<void>
+      const result = async (): Promise<void> => {
+        const id = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1]
+        const give = mockIpcHandle.mock.calls.findLast((c) => c[0] === 'dictation:result')![1] as (e: unknown, t: string, id: unknown) => Promise<void>
+        await give(OWN_FRAME, 'Hello', id)
+      }
+      mockAutoPaste.mockReset().mockResolvedValue(true)
+      await send()
+      stop('silence')
+      expect(mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:overlay-info').at(-1)![1]).toMatchObject({ bySilence: true, enterLeftOut: true })
+      await result()
+      expect(mockAutoPaste).toHaveBeenCalledTimes(1)
+      expect(mockSendEnter).not.toHaveBeenCalled()
+
+      await new Promise((r) => setTimeout(r, 450)) // not a double tap
+      await send()
+      stop()
+      await result()
+      expect(mockSendEnter).toHaveBeenCalledTimes(1)
     })
 
     it('tells the bar before it ends and why it ended, but not while the key is held', async () => {
@@ -422,6 +453,106 @@ describe('hotkeyManager', () => {
       expect(mockDropDraft).toHaveBeenCalledWith(lastSession()) // the part that is still on a full disk
       click('save')
       expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    describe('from the keyboard', () => {
+      const KEY = 'Ctrl+Alt+Enter'
+      const held = new Set<string>()
+      const choose = (): void => (mockRegister.mock.calls.findLast((c) => c[0] === KEY)![1] as () => void)()
+      const leave = (back: boolean): unknown => channel('dictation:leave-bar')(OWN_FRAME, back)
+      const keyOnBar = (): unknown => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:bar-key').at(-1)?.[1]
+      beforeEach(() => {
+        held.clear()
+        mockRegister.mockImplementation((key: string) => { held.add(key); return true })
+        mockUnregister.mockImplementation((key: string) => { held.delete(key) })
+        mockUnregisterAll.mockImplementation(() => held.clear())
+        mockIsRegistered.mockImplementation((key: string) => held.has(key))
+        mockFocusOverlay.mockReset()
+        mockUnfocusOverlay.mockReset()
+        mockGoBackTo.mockReset().mockReturnValue(true)
+      })
+      afterEach(() => {
+        for (const m of [mockRegister, mockUnregister, mockUnregisterAll, mockIsRegistered]) m.mockReset()
+      })
+
+      it('the key belongs to other programs, except while something waits on the bar', async () => {
+        expect(held.has(KEY)).toBe(false)
+        await dictateInVain()
+        expect([held.has(KEY), keyOnBar()]).toEqual([true, KEY])
+        mod.reRegisterHotkeys() // the settings were saved
+        expect([held.has(KEY), keyOnBar()]).toEqual([true, KEY])
+        click('discard')
+        expect([held.has(KEY), keyOnBar()]).toEqual([false, null])
+      })
+
+      it('takes another key when the first one is in use', async () => {
+        mockRegister.mockImplementation((key: string) => { if (key === KEY) return false; held.add(key); return true })
+        await dictateInVain()
+        expect(keyOnBar()).toBe('Alt+Shift+Enter')
+      })
+
+      it('brings the keyboard to the bar, and back to the window where the person was', async () => {
+        await dictateInVain()
+        const NOW = { hwnd: 9, pid: 90 }
+        mockCaptureTargetWindow.mockReturnValue(NOW)
+        choose()
+        expect(mockFocusOverlay).toHaveBeenCalledWith('dictation:choose')
+        leave(true)
+        expect(mockGoBackTo).toHaveBeenCalledWith(NOW)
+        expect([waiting(), mockUnfocusOverlay.mock.calls.length]).toEqual([1, 0])
+        leave(true)
+        expect(mockGoBackTo).toHaveBeenCalledTimes(1)
+      })
+
+      it('lets go of the keyboard also where the system does not name windows', async () => {
+        await dictateInVain()
+        mockCaptureTargetWindow.mockReturnValue(null)
+        choose()
+        leave(true)
+        expect(mockGoBackTo).not.toHaveBeenCalled()
+        expect(mockUnfocusOverlay).toHaveBeenCalledTimes(1)
+        expect(mockShowOverlay.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(mockUnfocusOverlay.mock.invocationCallOrder.at(-1)!)
+      })
+
+      it('does not pull anybody back who has gone on to another window', async () => {
+        await dictateInVain()
+        choose()
+        leave(false)
+        expect([mockGoBackTo.mock.calls.length, mockUnfocusOverlay.mock.calls.length]).toEqual([0, 0])
+      })
+
+      it('"Try again" goes back first, and the text still goes only to the window it was meant for', async () => {
+        await dictateInVain()
+        const NOW = { hwnd: 9, pid: 90 }
+        mockCaptureTargetWindow.mockReturnValue(NOW)
+        transcribe.mockResolvedValue('Hello')
+        choose()
+        click('retry')
+        leave(true)
+        expect(mockGoBackTo).toHaveBeenCalledWith(NOW)
+        await vi.advanceTimersByTimeAsync(10)
+        expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.objectContaining({ target: TARGET, onlyInTarget: true }))
+      })
+
+      it('a new dictation starts in the window where the person was, not in the bar', async () => {
+        await dictateInVain()
+        choose()
+        vi.advanceTimersByTime(2000)
+        mockCaptureTargetWindow.mockClear()
+        await press()
+        expect(mockGoBackTo.mock.invocationCallOrder[0]).toBeLessThan(mockCaptureTargetWindow.mock.invocationCallOrder[0])
+        expect(held.has(KEY)).toBe(false)
+      })
+
+      it('the half minute of a saved one does not run while the person chooses', async () => {
+        await dictateInVain({ ...clip(), recordingId: 'rec-1' } as ReturnType<typeof clip>)
+        choose()
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(waiting()).toBe(1)
+        leave(true)
+        await vi.advanceTimersByTimeAsync(31_000)
+        expect(waiting()).toBe(0)
+      })
     })
 
     describe('that is in the history', () => {

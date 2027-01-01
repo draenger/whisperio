@@ -16,16 +16,18 @@ const load = vi.fn()
 const requestCancel = vi.fn()
 const decideUnsaved = vi.fn()
 const requestUndo = vi.fn()
+const leaveBar = vi.fn()
 
 beforeEach(() => {
   load.mockReset()
   requestCancel.mockReset()
   decideUnsaved.mockReset()
+  leaveBar.mockReset()
   const on = (name: string) => (cb: (value?: unknown) => void) => { listeners[name] = cb; return () => {} }
   // @ts-expect-error only what this component uses
   window.api = {
     settings: { load },
-    dictation: { requestCancel, decideUnsaved, requestUndo, ...Object.fromEntries(['onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
+    dictation: { requestCancel, decideUnsaved, requestUndo, leaveBar, ...Object.fromEntries(['onBarKey', 'onChoose', 'onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
   }
 })
 afterEach(cleanup)
@@ -129,6 +131,79 @@ describe('the recording bar', () => {
     tell('onOverlayInfo', { bySilence: true })
     tell('onStateChanged', 'transcribing')
     expect(screen.getByText('Silence. Transcribing...')).toBeTruthy()
+    expect(screen.queryByText(/Enter/)).toBeNull()
+    tell('onOverlayInfo', { enterLeftOut: true })
+    expect(screen.getByText('You pressed nothing, so Enter is left out')).toBeTruthy()
+  })
+
+  describe('the choices from the keyboard', () => {
+    const open = (): void => {
+      load.mockResolvedValue({})
+      render(createElement(DictationOverlay))
+      tell('onBarKey', 'Ctrl+Alt+Enter')
+      tell('onUnsaved', 1)
+    }
+    const focused = (): string | null => document.activeElement!.textContent
+    afterEach(() => { vi.useRealTimers() })
+
+    it('names the key, and only when there is one', () => {
+      open()
+      expect(screen.getByText('Ctrl+Alt+Enter to choose with the keyboard')).toBeTruthy()
+      tell('onBarKey', null)
+      expect(screen.queryByText(/keyboard/)).toBeNull()
+    })
+
+    it('starts at "Try again", and every choice gives the keyboard back', () => {
+      open()
+      tell('onChoose')
+      expect(focused()).toBe('Try again')
+      expect(screen.getByText('Tab to move, Enter to choose, Esc to go back')).toBeTruthy()
+      fireEvent.click(screen.getByText('Save'))
+      expect(decideUnsaved.mock.calls).toEqual([['save']])
+      expect(leaveBar.mock.calls).toEqual([[true]])
+      expect(decideUnsaved.mock.invocationCallOrder[0]).toBeLessThan(leaveBar.mock.invocationCallOrder[0])
+    })
+
+    it('"Discard" asks first and keeps the keyboard for the answer', () => {
+      open()
+      tell('onChoose')
+      const discard = screen.getByText('Discard')
+      act(() => discard.focus())
+      fireEvent.click(discard)
+      expect([decideUnsaved.mock.calls.length, leaveBar.mock.calls.length]).toEqual([0, 0])
+      fireEvent.click(screen.getByText('Really?'))
+      expect(decideUnsaved).toHaveBeenCalledWith('discard')
+      expect(leaveBar).toHaveBeenCalledWith(true)
+    })
+
+    it('Escape goes back and decides nothing; a click elsewhere pulls nobody back', () => {
+      open()
+      tell('onChoose')
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      expect(leaveBar.mock.calls).toEqual([[true]])
+      tell('onChoose')
+      fireEvent.blur(window)
+      expect(leaveBar.mock.calls).toEqual([[true], [false]])
+      expect(decideUnsaved).not.toHaveBeenCalled()
+    })
+
+    it('the Enter that is still held down from the hotkey chooses nothing', () => {
+      vi.useFakeTimers()
+      open()
+      tell('onChoose')
+      const enter = (repeat = false): boolean => fireEvent.keyDown(document.activeElement!, { key: 'Enter', repeat })
+      expect(enter()).toBe(false) // stopped
+      vi.advanceTimersByTime(1000)
+      expect(enter(true)).toBe(false)
+      expect(enter()).toBe(true)
+    })
+
+    it('the mouse works as before and moves no keyboard', () => {
+      open()
+      fireEvent.click(screen.getByText('Try again'))
+      expect(decideUnsaved).toHaveBeenCalledWith('retry')
+      expect(leaveBar).not.toHaveBeenCalled()
+    })
   })
 
   it('shows the notice while it is transcribing, and goes back to the usual text', () => {
