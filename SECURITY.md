@@ -4,8 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| 1.6.x | Yes |
-| Older | No, please update |
+| The newest release for your system on the [Releases page](https://github.com/draenger/whisperio/releases) | Yes |
+| Older releases, drafts and builds from branches | No, please update |
+
+Releases do not come out for every system at once. Whisperio shows your version in Settings, at the bottom left.
 
 ## Reporting a vulnerability
 
