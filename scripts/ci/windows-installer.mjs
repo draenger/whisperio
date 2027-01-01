@@ -2,11 +2,15 @@
 //   node scripts/ci/windows-installer.mjs install   installs it, starts it twice on an empty profile, uninstalls it
 //   node scripts/ci/windows-installer.mjs update    latest public version, then this one, then the public one again,
 //                                                   with the same settings, history and keys
+//   ... update-not-started   the same step over a public version that was never started
+//   ... update-from-app      the way the program does it itself: the installer with its window, started while the
+//                            old version is still open (electron-updater's quitAndInstall(false, true))
+// An installer that does not finish is photographed, and the log says what it asks and which files are held.
 // It installs programs and writes to the real profile folder, so it refuses to run anywhere else.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { answers, closeApp, evaluate, findWindow, screenshot } from './devtools.mjs'
@@ -55,14 +59,86 @@ function installed() {
   return folder ?? null
 }
 
-async function install(setup, name) {
-  const code = await new Promise((done, fail) => {
-    const installer = spawn(setup, ['/S', '/currentuser'], { stdio: 'ignore', timeout: 300_000 })
-    installer.on('error', fail)
-    installer.on('exit', done)
+const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
+
+/** The version of the installed program, from the .exe itself. */
+function installedVersion() {
+  const exe = installed() && join(installed(), 'Whisperio.exe')
+  if (!exe) return 'none'
+  return execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Item -LiteralPath $env:EXE).VersionInfo.ProductVersion'], { encoding: 'utf8', env: { ...process.env, EXE: exe } }).trim().replace(/^(\d+\.\d+\.\d+)\.0$/, '$1')
+}
+
+/** Everything that can be seen from outside while an installer stands still. */
+function evidence(file) {
+  const folder = installed() ?? ''
+  say(`\n### ${file}: the installer stands still\n`)
+  const held = []
+  if (folder) {
+    const files = filesIn(folder)
+    const longest = files.reduce((a, b) => (b.length > a.length ? b : a), '')
+    say(`- NOTE installed now: ${installedVersion()}, ${files.length} files, longest path ${longest.length} characters`)
+    // The old uninstaller moves every file away first. Which of them cannot be moved?
+    for (const path of files) {
+      try {
+        renameSync(path, `${path}.probe`)
+        renameSync(`${path}.probe`, path)
+      } catch (err) {
+        held.push(path)
+        say(`- NOTE cannot be moved (${err.code}): ${path.slice(folder.length)}`)
+      }
+    }
+    if (!held.length) say('- NOTE every file can be moved')
+  }
+  const list = join(process.env.RUNNER_TEMP, 'held.txt')
+  writeFileSync(list, held.join('\n'))
+  try {
+    say('```\n' + execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'installer-evidence.ps1'),
+      '-Folder', folder, '-Picture', join(report, `${file}.png`), '-Files', list], { encoding: 'utf8', timeout: 90_000 }).trim() + '\n```')
+  } catch (err) {
+    say(`- NOTE no picture: ${err.message.split('\n')[0]}`)
+  }
+}
+
+/** The step in which the new installer removes the old version, alone and with the same words, for its exit code. */
+async function uninstallAsInstallerDoes() {
+  const folder = installed()
+  if (!folder) return
+  const own = readdirSync(folder).find((name) => /^Uninstall .*\.exe$/.test(name))
+  if (!own) return say('- NOTE there is no uninstaller in the folder')
+  const copy = join(mkdtempSync(join(process.env.TEMP, 'trial-')), 'old-uninstaller.exe')
+  copyFileSync(join(folder, own), copy)
+  const began = Date.now()
+  const { code } = await run(copy, ['/S', '/KEEP_APP_DATA', '/currentuser', '--updated', `_?=${folder}`], 60_000)
+  say(`- NOTE the old uninstaller alone: exit code ${code} after ${Date.now() - began} ms, version now: ${installedVersion()}, files left: ${existsSync(folder) ? filesIn(folder).length : 0}`)
+}
+
+/** Runs an installer. `standing` is called when it has not ended in time, before it is stopped. */
+function run(program, args, limit, standing) {
+  return new Promise((done, fail) => {
+    const child = spawn(program, args, { stdio: 'ignore', windowsVerbatimArguments: true })
+    const timer = setTimeout(() => {
+      try { standing?.() } finally {
+        try { execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' }) } catch { /* it ended just now */ }
+      }
+    }, limit)
+    child.on('error', fail)
+    child.on('exit', (code) => { clearTimeout(timer); done({ code }) })
   })
-  check(`${name} installs silently`, code === 0 && installed() !== null, `exit code ${code}, folder ${installed() ? 'found' : 'missing'}`)
-  if (!installed()) throw new Error('Nothing to start')
+}
+
+async function install(setup, name) {
+  const began = Date.now()
+  let stood = false
+  const { code } = await run(setup, ['/S', '/currentuser'], 120_000, () => {
+    stood = true
+    evidence(`installing-${name}`)
+  })
+  const now = installedVersion()
+  check(`${name} installs silently`, !stood && code === 0 && now === name, `exit code ${code}, ${stood ? 'stood still' : 'ended by itself'}, installed is ${now}`)
+  if (!stood && code === 0) say(`- NOTE that took ${Math.round((Date.now() - began) / 1000)} s`)
+  if (now === name) return
+  await uninstallAsInstallerDoes()
+  throw new Error(`${name} is not installed, so the rest would say nothing`)
 }
 
 let output = ''
@@ -122,6 +198,7 @@ async function trialInstall() {
   check(`it is version ${version}`, shown === version, String(shown))
   check('Windows can keep the keys', await evaluate(window, 'window.api.settings.keyStorageAvailable()'))
   await picture(window, 'first-start.png')
+  await evaluate(window, "window.api.settings.save({ transcriptionLanguage: 'pl' }).then(() => true)")
   window.close()
   await quit('the first start')
 
@@ -132,13 +209,17 @@ async function trialInstall() {
   again.close()
   await quit('the second start')
 
+  const before = filesIn(profile).map((path) => path.slice(profile.length))
+  check('there are settings to lose', existsSync(join(profile, 'settings.json')))
   const folder = installed()
   const uninstaller = readdirSync(folder).find((name) => /^Uninstall .*\.exe$/.test(name))
   spawn(join(folder, uninstaller), ['/S', '/currentuser'], { stdio: 'ignore' })
   // It goes on as a copy of itself, so its exit says nothing.
   const gone = await until('', 60, () => !existsSync(join(folder, 'Whisperio.exe'))).catch(() => false)
   check('it uninstalls silently', gone)
-  check('uninstalling leaves the profile alone', existsSync(join(profile, 'settings.json')))
+  await sleep(5000) // whatever it still deletes
+  const lost = before.filter((path) => !existsSync(profile + path))
+  check('uninstalling leaves the profile alone', lost.length === 0, lost.slice(0, 10).join(', '))
 }
 
 // ---------- trial 2 ----------
@@ -278,9 +359,48 @@ async function trialUpdate() {
   }
 }
 
-const trial = { install: trialInstall, update: trialUpdate }[process.argv[2]]
+async function trialUpdateNotStarted() {
+  const { old, path } = await publicVersion()
+  await install(path, old)
+  await install(built, version)
+}
+
+async function trialUpdateFromApp() {
+  const { old, path } = await publicVersion()
+  seedProfile()
+  await install(path, old)
+  await start(old)
+  ;(await settings()).close()
+  const installer = spawn(built, ['--updated', '--force-run'], { stdio: 'ignore', detached: true })
+  const left = new Promise((done) => installer.on('exit', done))
+  await closeApp(PORT).catch(() => {})
+  const done = await until('', 120, () => installedVersion() === version).catch(() => false)
+  await sleep(5000) // the last page
+  const again = `after-update-from-${old}`
+  if (!done) evidence(again)
+  else {
+    // Its window stays open until the person presses Finish: show what it says.
+    say('```\n' + execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'installer-evidence.ps1'),
+      '-Folder', installed(), '-Picture', join(report, `${again}.png`)], { encoding: 'utf8', timeout: 90_000 }).trim() + '\n```')
+  }
+  check(`${old} updates itself to ${version}`, done, `installed is ${installedVersion()}`)
+  try { execFileSync('taskkill', ['/F', '/T', '/PID', String(installer.pid)], { stdio: 'ignore' }) } catch { /* it closed itself */ }
+  await left
+  if (!done) return uninstallAsInstallerDoes()
+  if (running()) await quit('the program that the installer started')
+  await start(`${version} after its own update`)
+  const window = await settings()
+  const shown = await evaluate(window, 'window.api.window.getVersion()')
+  check(`it is version ${version}`, shown === version, String(shown))
+  check('both recordings are there', (await evaluate(window, 'window.api.recordings.list()')).length === 2)
+  window.close()
+  await quit(`${version} after its own update`)
+}
+
+const trials = { install: trialInstall, update: trialUpdate, 'update-not-started': trialUpdateNotStarted, 'update-from-app': trialUpdateFromApp }
+const trial = trials[process.argv[2]]
 if (!trial) {
-  console.error('Which trial: install or update?')
+  console.error(`Which trial: ${Object.keys(trials).join(', ')}?`)
   process.exit(2)
 }
 say(`## Windows trial: ${process.argv[2]}\n`)
