@@ -16,7 +16,13 @@ export interface DiarizedResult {
 }
 
 const ASSEMBLYAI_BASE = 'https://api.assemblyai.com/v2'
-export const DEFAULT_ASSEMBLYAI_MODEL = 'universal'
+/**
+ * The second one is for the languages that the first does not know. Without it a recording in such a language, found by
+ * language detection, is still given to the first. https://www.assemblyai.com/docs/pre-recorded-audio (read on 2027-01-01)
+ */
+export const DEFAULT_ASSEMBLYAI_MODELS = ['assemblyai-stt-3-7', 'universal-2']
+/** Old names, and models that go away in February and March 2027. */
+const OLD_MODELS = new Set(['', 'best', 'nano', 'universal', 'slam-1', 'universal-3-pro', 'universal-3-5-pro'])
 // Poll every 2s, up to ~5 minutes, before giving up on a stuck job — same
 // budget as the mobile provider.
 const POLL_INTERVAL_MS = 2_000
@@ -83,7 +89,7 @@ async function assemblyAIRun(
   speakerLabels: boolean,
   onActivity?: () => void
 ): Promise<JobResponse> {
-  const apiModel = model?.trim() || DEFAULT_ASSEMBLYAI_MODEL
+  const wanted = model?.trim() ?? ''
 
   // 1. Upload the raw audio; the response carries a private URL for step 2.
   const uploaded = (await assemblyRequest(
@@ -106,7 +112,7 @@ async function assemblyAIRun(
   const auto = language === 'auto' || !language
   const jobBody: Record<string, unknown> = {
     audio_url: audioUrl,
-    speech_model: apiModel,
+    speech_models: OLD_MODELS.has(wanted) ? DEFAULT_ASSEMBLYAI_MODELS : [wanted],
     language_detection: auto ? true : undefined,
     language_code: auto ? undefined : language,
     speaker_labels: speakerLabels || undefined

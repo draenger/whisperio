@@ -16,6 +16,7 @@
 // cost is reported as unknown/0, never guessed.
 
 import { OPENAI_TEXT_MODEL, OPENAI_TEXT_PRICE } from '../../shared/openaiModels'
+import { CLAUDE_TEXT_MODEL, CLAUDE_TEXT_PRICE } from '../../shared/claudeModels'
 
 export type LLMCatalogProviderId = 'openai' | 'anthropic' | 'replicate'
 
@@ -47,13 +48,18 @@ const OPENAI_MODELS: LLMCatalogModel[] = [
 const ANTHROPIC_MODELS: LLMCatalogModel[] = [
   {
     provider: 'anthropic',
-    // Dateless alias — Anthropic resolves it to the pinned snapshot
-    // (currently claude-haiku-4-5-20251001). See docs.anthropic.com/en/docs/about-claude/models/overview.
-    id: 'claude-haiku-4-5',
-    label: 'Claude Haiku 4.5 (fastest, cost-effective)',
-    pricePerMTokIn: 1,
-    pricePerMTokOut: 5,
+    id: CLAUDE_TEXT_MODEL,
+    label: 'Claude Haiku 5.5 (fastest, cost-effective)',
+    pricePerMTokIn: CLAUDE_TEXT_PRICE.in,
+    pricePerMTokOut: CLAUDE_TEXT_PRICE.out,
     default: true
+  },
+  {
+    provider: 'anthropic',
+    id: 'claude-haiku-4-5',
+    label: 'Claude Haiku 4.5',
+    pricePerMTokIn: 1,
+    pricePerMTokOut: 5
   },
   {
     provider: 'anthropic',

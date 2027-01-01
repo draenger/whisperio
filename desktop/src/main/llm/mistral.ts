@@ -11,7 +11,8 @@ import { audioMimeFromFilename } from './audioMime'
 import { recordTranscriptionError } from '../errorHandler'
 
 const MISTRAL_STT_URL = 'https://api.mistral.ai/v1/audio/transcriptions'
-export const DEFAULT_MISTRAL_MODEL = 'voxtral-small-latest'
+/** From https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-files (read on 2027-01-01). */
+export const DEFAULT_MISTRAL_MODEL = 'voxtral-mini-transcribe-3'
 
 interface TranscribeResult {
   text: string
@@ -44,13 +45,30 @@ function sanitizeMultipartField(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').replace(/"/g, '\\"')
 }
 
-export function mistralTranscribe(
+/** Their description does not mention `prompt`. When it is refused, the words matter more than the spelling hints. */
+export async function mistralTranscribe(
   apiKey: string,
   audioBuffer: Buffer,
   filename: string,
   prompt: string,
   model: string,
   language = 'auto'
+): Promise<string> {
+  try {
+    return await send(apiKey, audioBuffer, filename, prompt, model, language)
+  } catch (err) {
+    if (!prompt || !/API error (400|422)$/.test((err as Error).message)) throw err
+    return send(apiKey, audioBuffer, filename, '', model, language)
+  }
+}
+
+function send(
+  apiKey: string,
+  audioBuffer: Buffer,
+  filename: string,
+  prompt: string,
+  model: string,
+  language: string
 ): Promise<string> {
   const apiModel = sanitizeMultipartField(model?.trim() || DEFAULT_MISTRAL_MODEL)
   const safeFilename = sanitizeMultipartField(filename)

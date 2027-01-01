@@ -7,6 +7,7 @@ import { join } from 'path'
 // ToneProfileId + its human-readable descriptions (Work Item B).
 import type { ToneProfileId } from './llm/prompts'
 import { currentTextModel } from '../shared/openaiModels'
+import { currentClaudeModel } from '../shared/claudeModels'
 
 export type ProviderId =
   | 'openai'
@@ -554,7 +555,8 @@ export function loadSettings(): AppSettings {
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
   const merged = { ...DEFAULT_SETTINGS, ...migrated }
-  merged.aiModel = currentTextModel(merged) ?? ''
+  const aiModel = typeof merged.aiModel === 'string' ? merged.aiModel : ''
+  merged.aiModel = merged.aiProvider === 'anthropic' ? currentClaudeModel(aiModel) : currentTextModel({ ...merged, aiModel }) ?? ''
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)

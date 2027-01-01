@@ -44,6 +44,7 @@ import { buildSpeakerSegments, openAISegments, type SpeakerSegment, type Diarize
 // True only in unpackaged (development) builds. Used to gate logging of
 // privacy-sensitive transcript content so it never reaches production stdout.
 // Guarded so it degrades to `false` (no logging) if `app` is unavailable.
+import { CLAUDE_TEXT_MODEL } from '../shared/claudeModels'
 import { isModelMissing, isOpenAiItself, OPENAI_SPEAKERS, OPENAI_STT_MODEL, OPENAI_STT_OLD, OPENAI_TEXT_MODEL } from '../shared/openaiModels'
 
 function isDev(): boolean {
@@ -108,7 +109,6 @@ interface TranscribeResult {
 // OpenAI/Anthropic/local-server model namespaces don't overlap.
 /** For a server with OpenAI's interface at the user's own address. OpenAI itself gets OPENAI_TEXT_MODEL. */
 const DEFAULT_COMPATIBLE_CLEANUP_MODEL = 'gpt-4o-mini'
-const DEFAULT_ANTHROPIC_CLEANUP_MODEL = 'claude-3-5-haiku-20241022'
 const DEFAULT_LOCAL_CLEANUP_MODEL = 'local-model'
 // LLM cleanup candidate on Replicate — distinct from DEFAULT_REPLICATE_MODEL
 // above (STT-specific, `openai/whisper`). This is llm/models.ts's `default:
@@ -197,7 +197,7 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
       new AnthropicProvider({
         id: 'anthropic',
         apiKey: settings.anthropicApiKey,
-        model: model || DEFAULT_ANTHROPIC_CLEANUP_MODEL
+        model: model || CLAUDE_TEXT_MODEL
       })
     )
   }

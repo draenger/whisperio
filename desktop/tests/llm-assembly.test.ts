@@ -20,7 +20,7 @@ vi.mock('../src/main/errorHandler', () => ({
 import {
   assemblyAITranscribe,
   assemblyAITranscribeDiarized,
-  DEFAULT_ASSEMBLYAI_MODEL
+  DEFAULT_ASSEMBLYAI_MODELS
 } from '../src/main/llm/assembly'
 
 const KEY = 'aai-SECRET-KEY-98765'
@@ -102,12 +102,12 @@ describe('assemblyAITranscribe', () => {
 
   it('submits the uploaded URL, model and explicit language code as JSON', async () => {
     queueFlow(res({ status: 'completed', text: 'x' }))
-    await run(assemblyAITranscribe(KEY, Buffer.from('a'), 'slam-1', 'pl'))
+    await run(assemblyAITranscribe(KEY, Buffer.from('a'), 'universal-2', 'pl'))
     const submit = calls()[1]
     expect((submit.init.headers as Record<string, string>)['Content-Type']).toBe('application/json')
     expect(JSON.parse(submit.init.body as string)).toEqual({
       audio_url: 'https://cdn.assemblyai.com/upload/abc',
-      speech_model: 'slam-1',
+      speech_models: ['universal-2'],
       language_code: 'pl'
     })
   })
@@ -126,10 +126,12 @@ describe('assemblyAITranscribe', () => {
     expect(JSON.parse(calls()[1].init.body as string).language_detection).toBe(true)
   })
 
-  it('falls back to the default model for blank input', async () => {
+  it.each(['   ', 'universal', 'universal-3-pro'])('asks for the default models instead of "%s"', async (model) => {
     queueFlow(res({ status: 'completed', text: 'x' }))
-    await run(assemblyAITranscribe(KEY, Buffer.from('a'), '   '))
-    expect(JSON.parse(calls()[1].init.body as string).speech_model).toBe(DEFAULT_ASSEMBLYAI_MODEL)
+    await run(assemblyAITranscribe(KEY, Buffer.from('a'), model))
+    const body = JSON.parse(calls()[1].init.body as string)
+    expect(body.speech_models).toEqual(DEFAULT_ASSEMBLYAI_MODELS)
+    expect(body).not.toHaveProperty('speech_model') // the old field takes only old names
   })
 
   it('never follows redirects and sets an abort signal on every request', async () => {

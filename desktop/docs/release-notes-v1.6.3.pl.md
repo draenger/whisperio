@@ -1,16 +1,22 @@
-# Whisperio v1.6.3: gotowy na nowe modele OpenAI
+# Whisperio v1.6.3: modele, które dalej działają
 
 Platformy: **Windows** i **Linux**. Wersja na macOS pojawi się osobno.
 
 OpenAI wyłącza modele, których używał Whisperio. Bez tej aktualizacji **czyszczenie tekstu przez AI i Command Mode
-z OpenAI przestaną działać 14 stycznia 2027, a dyktowanie przez OpenAI 26 lutego 2027**. Jeśli nie używasz OpenAI, nic się
-nie zmienia.
+z OpenAI przestaną działać 14 stycznia 2027, a dyktowanie przez OpenAI 26 lutego 2027**.
 
 - Czyszczenie przez AI i Command Mode używają teraz GPT-6 Luna. Jeśli był wybrany model, który znika, aplikacja sama
   przeszła na ten nowy.
 - Dyktowanie używa teraz `gpt-transcribe`.
 - **Rozmowy:** od 26 lutego OpenAI nie ma już modelu, który rozróżnia mówiące osoby. Włącz do nich w Providers ElevenLabs,
   Deepgram albo AssemblyAI. Whisperio nigdy sam nie wysyła rozmowy do innego dostawcy.
+
+## Inni dostawcy
+
+- **Anthropic:** jeśli żaden model nie był wybrany, czyszczenie przez AI zostawiało tekst bez zmian, bo aplikacja prosiła
+  o model, którego już nie ma. Teraz używa Claude Haiku 5.5. Claude Sonnet 5 i Opus 4.8 też znów działają.
+- **Mistral:** dyktowanie używa aktualnego modelu do transkrypcji.
+- **AssemblyAI:** przy automatycznym wykrywaniu języka języki, których nie zna najnowszy model, znów rozpoznaje starszy.
 
 Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastępują. Ustawienia, historia i klucze zostają bez
 zmian.

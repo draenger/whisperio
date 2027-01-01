@@ -12,6 +12,7 @@
 // calls `selectProvider(cfg, candidates)`. That keeps this file trivially
 // unit-testable without mocking Electron or the settings store.
 
+import { takesEffort } from '../../shared/claudeModels'
 import { isOpenAiItself } from '../../shared/openaiModels'
 
 export interface LLMMessage {
@@ -318,9 +319,11 @@ export interface AnthropicOptions {
 
 const ANTHROPIC_DEFAULT_BASE = 'https://api.anthropic.com'
 const ANTHROPIC_VERSION = '2023-06-01'
-const ANTHROPIC_DEFAULT_MAX_TOKENS = 1024
+/** Room for a long dictation, and for the thinking that newer models do before they answer. */
+const ANTHROPIC_DEFAULT_MAX_TOKENS = 16_000
 
 interface AnthropicMessagesResponse {
+  stop_reason?: string
   content?: { type: string; text?: string }[]
   usage?: { input_tokens?: number; output_tokens?: number }
 }
@@ -373,7 +376,8 @@ export class AnthropicProvider implements LLMProvider {
       max_tokens: req.maxTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS,
       messages
     }
-    if (req.temperature !== undefined) body.temperature = req.temperature
+    if (takesEffort(this.model)) body.output_config = { effort: 'low' } // tidying up a text needs little thought
+    else if (req.temperature !== undefined) body.temperature = req.temperature
     if (system) body.system = system
 
     const response = await fetchNoRedirect(`${this.baseUrl}/v1/messages`, {
@@ -388,6 +392,10 @@ export class AnthropicProvider implements LLMProvider {
     }
 
     const data = (await response.json()) as AnthropicMessagesResponse
+    // Half of a text, or a refusal, must not replace what was said.
+    if (data.stop_reason === 'max_tokens' || data.stop_reason === 'refusal') {
+      throw new Error(`${this.id} message request ended early: ${data.stop_reason}`)
+    }
     const text = (data.content ?? []).map((block) => block.text ?? '').join('')
     if (!text) {
       throw new Error(`${this.id} message request returned no content`)

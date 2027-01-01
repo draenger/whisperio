@@ -1,6 +1,7 @@
 import { useState, useEffect, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import type { AiProvider } from './CleanupPanel'
+import { CLAUDE_TEXT_MODEL } from '../../../shared/claudeModels'
 import { OPENAI_TEXT_MODEL } from '../../../shared/openaiModels'
 import {
   listModelsForProvider,
@@ -14,7 +15,7 @@ const CUSTOM_OPTION_VALUE = '__custom__'
 
 const AI_MODEL_PLACEHOLDER: Record<AiProvider, string> = {
   openai: OPENAI_TEXT_MODEL,
-  anthropic: 'claude-haiku-4-5',
+  anthropic: CLAUDE_TEXT_MODEL,
   replicate: 'meta/meta-llama-3-8b-instruct',
   local: 'llama3'
 }

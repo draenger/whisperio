@@ -558,8 +558,18 @@ describe('settingsManager', () => {
     [{ aiModel: 'gpt-4o-mine' }, 'gpt-4o-mine'],
     [{ aiModel: 'gpt-4o-mini', aiBaseUrl: 'http://192.168.1.5:1234' }, 'gpt-4o-mini'],
     [{ aiModel: 'gpt-4o', aiProvider: 'local' }, 'gpt-4o'],
-    [{ aiModel: 'claude-haiku-4-5', aiProvider: 'anthropic' }, 'claude-haiku-4-5']
-  ])('a model that OpenAI retires is replaced, and only at OpenAI: %j', (saved, model) => {
+    [{ aiModel: 'claude-haiku-4-5', aiProvider: 'anthropic' }, 'claude-haiku-4-5'],
+    [{ aiModel: 'claude-3-5-haiku-20241022', aiProvider: 'anthropic' }, 'claude-haiku-5-5'],
+    [{ aiModel: 'claude-3-haiku-20240307', aiProvider: 'anthropic' }, 'claude-haiku-5-5'],
+    [{ aiModel: 'claude-3-7-sonnet-latest', aiProvider: 'anthropic' }, 'claude-sonnet-5'],
+    [{ aiModel: 'claude-sonnet-4-20250514', aiProvider: 'anthropic' }, 'claude-sonnet-5'],
+    [{ aiModel: 'claude-sonnet-4-5', aiProvider: 'anthropic' }, 'claude-sonnet-5'],
+    [{ aiModel: 'claude-sonnet-4-6', aiProvider: 'anthropic' }, 'claude-sonnet-4-6'],
+    [{ aiModel: 'claude-opus-4-1-20250805', aiProvider: 'anthropic' }, 'claude-opus-4-8'],
+    [{ aiModel: 'claude-opus-4-5', aiProvider: 'anthropic' }, 'claude-opus-4-8'],
+    [{ aiModel: 'claude-opus-4-8', aiProvider: 'anthropic' }, 'claude-opus-4-8'],
+    [{ aiModel: 'claude-opus-5', aiProvider: 'anthropic' }, 'claude-opus-5']
+  ])('a retired model is replaced, and only at its own provider: %j', (saved, model) => {
     mockExistsSync.mockReturnValue(true)
     mockReadFileSync.mockReturnValue(JSON.stringify(saved))
     expect(loadSettings().aiModel).toBe(model)

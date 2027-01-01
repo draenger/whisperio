@@ -317,14 +317,14 @@ describe('AnthropicProvider', () => {
   })
 
   it('is never local', () => {
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
     expect(provider.isLocal).toBe(false)
   })
 
   it('posts to /v1/messages with x-api-key + anthropic-version, moving system into the system field', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'cleaned' }] }))
 
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant-test', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant-test', model: 'claude-haiku-4-5' })
     const result = await provider.complete({
       messages: [
         { role: 'system', content: 'You are helpful.' },
@@ -343,7 +343,7 @@ describe('AnthropicProvider', () => {
 
     const body = JSON.parse(init.body)
     expect(body).toEqual({
-      model: 'claude-3-5-sonnet',
+      model: 'claude-haiku-4-5',
       max_tokens: 300,
       temperature: 0.1,
       system: 'You are helpful.',
@@ -353,20 +353,33 @@ describe('AnthropicProvider', () => {
 
   it('defaults max_tokens when not provided and omits system when there is none', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
 
     await provider.complete({ messages: [{ role: 'user', content: 'hi' }] })
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.max_tokens).toBe(1024)
+    expect(body.max_tokens).toBe(16_000)
     expect(body.system).toBeUndefined()
+  })
+
+  it.each(['claude-haiku-5-5', 'claude-sonnet-5', 'claude-opus-4-8'])('tells %s to think little and sends no temperature, which it would refuse', async (model) => {
+    fetchMock.mockResolvedValue(jsonResponse({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'ok' }] }))
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model })
+    expect(await provider.complete({ messages: [{ role: 'user', content: 'hi' }], temperature: 0.2 })).toBe('ok')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ model, max_tokens: 16_000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'hi' }] })
+  })
+
+  it.each(['max_tokens', 'refusal'])('does not take half an answer for the whole one (%s)', async (stop_reason) => {
+    fetchMock.mockResolvedValue(jsonResponse({ stop_reason, content: [{ type: 'text', text: 'The first half' }] }))
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-5-5' })
+    await expect(provider.complete({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(stop_reason)
   })
 
   it('joins multiple text content blocks', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ content: [{ type: 'text', text: 'part one ' }, { type: 'text', text: 'part two' }] })
     )
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
 
     const result = await provider.complete({ messages: [{ role: 'user', content: 'hi' }] })
     expect(result).toBe('part one part two')
@@ -374,7 +387,7 @@ describe('AnthropicProvider', () => {
 
   it('passes the AbortSignal through to fetch', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
     const controller = new AbortController()
 
     await provider.complete({ messages: [{ role: 'user', content: 'hi' }], signal: controller.signal })
@@ -384,14 +397,14 @@ describe('AnthropicProvider', () => {
 
   it('throws on non-OK HTTP response', async () => {
     fetchMock.mockResolvedValue(jsonResponse({}, false, 429))
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
 
     await expect(provider.complete({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow('HTTP 429')
   })
 
   it('throws when no content blocks are returned', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ content: [] }))
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
 
     await expect(provider.complete({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
       'no content'
@@ -401,7 +414,7 @@ describe('AnthropicProvider', () => {
   it('caches available() using the injected clock', async () => {
     const clock = makeClock(0)
     fetchMock.mockResolvedValue(jsonResponse({}))
-    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet', clock })
+    const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5', clock })
 
     expect(await provider.available()).toBe(true)
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -451,7 +464,7 @@ describe('AnthropicProvider', () => {
           usage: { input_tokens: 20, output_tokens: 40 }
         })
       )
-      const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+      const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
       const onUsage = vi.fn()
 
       await provider.complete({ messages: [{ role: 'user', content: 'hi' }], onUsage })
@@ -461,7 +474,7 @@ describe('AnthropicProvider', () => {
 
     it('does not call onUsage when the response has no usage field', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ content: [{ type: 'text', text: 'ok' }] }))
-      const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-3-5-sonnet' })
+      const provider = new AnthropicProvider({ apiKey: 'sk-ant', model: 'claude-haiku-4-5' })
       const onUsage = vi.fn()
 
       await provider.complete({ messages: [{ role: 'user', content: 'hi' }], onUsage })
