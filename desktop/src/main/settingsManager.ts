@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { clampRestoreDelay } from './dictation/clipboardRestore'
-import { readFileSync, writeFileSync, existsSync, renameSync, openSync, fsyncSync, closeSync, unlinkSync } from 'fs'
-import { join } from 'path'
+import { readFileSync, writeFileSync, existsSync, renameSync, openSync, fsyncSync, closeSync, unlinkSync, readdirSync, statSync } from 'fs'
+import { dirname, join } from 'path'
 // Type-only — no runtime dependency on the LLM prompt-building module (same
 // pattern postprocess.ts already uses for CleanupMode). prompts.ts owns
 // ToneProfileId + its human-readable descriptions (Work Item B).
@@ -180,9 +180,6 @@ export interface AppSettings {
   // through setHistoryEncryption (IPC history:encryption:set); settings:save strips this key so the
   // renderer cannot flip it via the generic setter.
   encryptHistory: boolean
-  // Set when these are not the settings the person chose: the file cannot be read ('unreadable', never stored) or was
-  // damaged ('damaged', stored until the person confirms the new ones by saving null). Nothing is sent then.
-  settingsUnknown?: 'unreadable' | 'damaged' | null
   // GitHub secret-store selection (NON-SECRET metadata only). The access token
   // and the encryption key are never stored here — they live Keychain-wrapped
   // via secretVault.ts. Secrets themselves are only ever committed to the repo
@@ -445,6 +442,13 @@ function migrateToneMap(parsed: Partial<AppSettings>): Partial<AppSettings> {
   return { ...parsed, toneMap: { ...DEFAULT_TONE_MAP } }
 }
 
+/** What loadSettings gives. The mark is not a setting, so it is not a part of AppSettings. */
+export interface LoadedSettings extends AppSettings {
+  // Set when these are not the settings the person chose: the file cannot be read ('unreadable', never stored) or was
+  // damaged ('damaged', stored until the person confirms the new ones by saving null). Nothing is sent then.
+  settingsUnknown?: 'unreadable' | 'damaged' | null
+}
+
 // A transient lock (antivirus, backup agent, indexer) on settings.json must
 // never be mistaken for corruption: retry, then fall back to what was read
 // last WITHOUT ever overwriting the file.
@@ -483,23 +487,67 @@ export function areSettingsUnavailable(): boolean {
 }
 
 // What was read or saved last. In force while the file cannot be read: the defaults would send audio to OpenAI.
-let last: { path: string; settings: AppSettings } | null = null
-// A damaged file was moved away in this session. Until there is a new one, its absence is not a first start.
-let movedAside = ''
+let last: { path: string; settings: LoadedSettings } | null = null
+// The file was there in this session, but could not be read, and nothing was read before.
+let unreadSince = ''
 
-function remember(path: string, settings: AppSettings): void {
+/** True when something in this session had to do without the settings. */
+export const wereSettingsUnreadable = (): boolean => unreadSince !== ''
+
+/** One quick try, without the waiting of loadSettings. */
+export function canReadSettingsNow(): boolean {
+  try {
+    readFileSync(getSettingsPath(), 'utf-8')
+    return true
+  } catch (err) {
+    return errCode(err) === 'ENOENT'
+  }
+}
+
+/** Really not there. existsSync also says no when the system only refuses to look. */
+function isMissing(path: string): boolean {
+  try {
+    statSync(path)
+    return false
+  } catch (err) {
+    return errCode(err) === 'ENOENT'
+  }
+}
+
+/** There is no file. False when there was one: it went away in this session, or a damaged one was moved aside. */
+function isFirstStart(path: string): boolean {
+  if (last?.path === path || unreadSince === path) return false
+  try {
+    return !readdirSync(dirname(path)).some((name) => name.startsWith('settings.corrupt-'))
+  } catch {
+    return true // No folder yet.
+  }
+}
+
+function remember(path: string, settings: LoadedSettings): void {
   last = { path, settings: structuredClone(settings) }
 }
 
 /** What was read last, or the defaults marked as not chosen by anybody. */
-function withoutFile(path: string, why: 'unreadable' | 'damaged'): AppSettings {
+function withoutFile(path: string, why: 'unreadable' | 'damaged'): LoadedSettings {
   return last?.path === path ? structuredClone(last.settings) : { ...DEFAULT_SETTINGS, settingsUnknown: why }
+}
+
+/** The file is gone or was damaged: write what is in force, so that it is the same after a restart. */
+function writeAgain(path: string): LoadedSettings {
+  const settings = withoutFile(path, 'damaged')
+  try {
+    writeSettingsFile(path, settings)
+  } catch (err) {
+    console.error(`[Whisperio] settings.json could not be written again (${errCode(err)}).`)
+  }
+  return settings
 }
 
 /** Test hook: as after a start. */
 export function forgetSettingsForTests(): void {
   last = null
-  movedAside = ''
+  unreadSince = ''
 }
 
 class SettingsUnavailableError extends Error {
@@ -548,11 +596,11 @@ export function clampSilenceGateThreshold(v: unknown): number {
   return Math.min(-30, Math.max(-70, n))
 }
 
-export function loadSettings(): AppSettings {
+export function loadSettings(): LoadedSettings {
   const filePath = getSettingsPath()
-  if (!existsSync(filePath)) {
+  if (isMissing(filePath)) {
     settingsUnavailable = false
-    return movedAside === filePath ? withoutFile(filePath, 'damaged') : { ...DEFAULT_SETTINGS }
+    return isFirstStart(filePath) ? { ...DEFAULT_SETTINGS } : writeAgain(filePath)
   }
   let raw: string
   try {
@@ -560,6 +608,7 @@ export function loadSettings(): AppSettings {
   } catch (err) {
     // Not corruption: leave the file alone, refuse saves.
     settingsUnavailable = true
+    if (last?.path !== filePath) unreadSince = filePath
     console.error(`[Whisperio] settings.json could not be read (${errCode(err)}); saves disabled until it is readable.`)
     return withoutFile(filePath, 'unreadable')
   }
@@ -573,16 +622,7 @@ export function loadSettings(): AppSettings {
     // Syntax error or wrong shape: genuinely corrupt (e.g. truncated by a
     // crash). Preserve it so the loss is recoverable, then write a new one.
     settingsUnavailable = !quarantineCorrupt(filePath)
-    const settings = withoutFile(filePath, 'damaged')
-    if (!settingsUnavailable) {
-      movedAside = filePath
-      try {
-        writeSettingsFile(filePath, settings)
-      } catch (err) {
-        console.error(`[Whisperio] settings.json could not be written again (${errCode(err)}).`)
-      }
-    }
-    return settings
+    return settingsUnavailable ? withoutFile(filePath, 'damaged') : writeAgain(filePath)
   }
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
@@ -596,7 +636,7 @@ export function loadSettings(): AppSettings {
   return merged
 }
 
-export function saveSettings(settings: Partial<AppSettings>): AppSettings {
+export function saveSettings(settings: Partial<LoadedSettings>): LoadedSettings {
   const current = loadSettings()
   if (settingsUnavailable) throw new SettingsUnavailableError()
   const merged = { ...current, ...settings }

@@ -71,7 +71,7 @@ export function createTray(): Tray {
   return tray
 }
 
-function rebuildMenu(): void {
+export function rebuildMenu(): void {
   if (!tray || tray.isDestroyed()) return
   const items = buildTrayMenuTemplate({
     platform: process.platform,

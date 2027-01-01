@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -121,5 +121,27 @@ describe('settings that cannot be read', () => {
     expect(readdirSync(h.dir).some((n) => n.startsWith('settings.corrupt-'))).toBe(true)
     expect(existsSync(file())).toBe(true)
     expect((await start()).getEffectiveSettings().providerChain).toEqual(['groq'])
+  })
+
+  it('deleted while the app runs: what was read last stays in force, also after a restart', async () => {
+    const app = await start()
+    app.loadSettings()
+    rmSync(file())
+    expect(app.getEffectiveSettings().providerChain).toEqual(['groq'])
+    expect((await start()).getEffectiveSettings()).toMatchObject({ providerChain: ['groq'], groqApiKey: 'gsk-1' })
+  })
+
+  it('killed after a damaged file was moved away, before the new one was written: still not a first start', async () => {
+    renameSync(file(), join(h.dir, 'settings.corrupt-1.json'))
+    await expectNothingSent(await start(), 'was damaged, so nothing was sent')
+  })
+
+  it('held since the start and then gone: still not a first start', async () => {
+    const app = await start()
+    h.busy = true
+    expect(app.loadSettings().settingsUnknown).toBe('unreadable')
+    rmSync(file())
+    h.busy = false
+    await expectNothingSent(app, 'was damaged, so nothing was sent')
   })
 })

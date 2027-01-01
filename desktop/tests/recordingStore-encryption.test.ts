@@ -34,7 +34,7 @@ import {
   setEncryptHistoryReader,
   HistoryLockedError
 } from '../src/main/recordingStore'
-import { loadSettings } from '../src/main/settingsManager'
+import { loadSettings, forgetSettingsForTests } from '../src/main/settingsManager'
 import { shredDataKey, getDataKeyForEncrypt } from '../src/main/dataVault'
 import { encryptWithKeyAad, serializeEnvelope } from '../src/main/secretCrypto'
 
@@ -60,6 +60,7 @@ async function seed(): Promise<string> {
 
 describe('recordingStore - sealed index', () => {
   beforeEach(() => {
+    forgetSettingsForTests() // the folder is a new one
     h.available = true
     setEncryptHistoryReader(null)
     if (existsSync(testDir)) rmSync(testDir, { recursive: true })

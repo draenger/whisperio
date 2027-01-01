@@ -327,7 +327,7 @@ export function useDictation(): UseDictationReturn {
       // Unknown settings: nothing will be sent, so the recording must be kept.
       const settings = await readSettings()
 
-      if (!settings || settings.saveRecordings) {
+      if (!settings || 'settingsUnknown' in settings || settings.saveRecordings) {
         try {
           const savedRecording = await window.api.recordings.save(
             arrayBuffer,
