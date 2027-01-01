@@ -81,6 +81,14 @@ describe('the pieces', () => {
     expect(await names(rest.owed)).toEqual(['p2', 'p3'])
   })
 
+  it('what is said after a failure is owed too, also in a part that ends with a pause', async () => {
+    const { live, say, names } = setup(async () => { throw new Error('offline') })
+    await say()
+    await say() // after the failure nothing is cut any more: this is in p2
+    live.heard(ms(3000, ROOM))
+    expect(await names((await live.rest()).owed)).toEqual(['p1', 'p2'])
+  })
+
   it('a piece that is on its way when the recording ends is owed, unless its text was taken', async () => {
     let answer: { give: (text: string) => void; fail: (err: Error) => void }
     const send = (): Promise<string> => new Promise((give, fail) => { answer = { give, fail } })

@@ -42,6 +42,8 @@ export function startLivePieces(record: () => PieceRecorder, send: (piece: Blob)
   let current = record()
   let last: Promise<Blob> | null = null
   let failed = false
+  /** Something was said after the failure, in the piece that is being recorded. */
+  let saidSince = false
   let sending: Promise<void> | null = null
 
   const sendAll = async (): Promise<void> => {
@@ -60,7 +62,11 @@ export function startLivePieces(record: () => PieceRecorder, send: (piece: Blob)
   const end = (): void => { last ??= current.stop() }
   return {
     heard(framesDb) {
-      if (last || failed || !pauses.heard(framesDb)) return
+      if (last || !pauses.heard(framesDb)) return
+      if (failed) {
+        saidSince = true
+        return
+      }
       const done = current
       current = record() // before the other one stops, so that nothing falls between them
       waiting.push(done.stop())
@@ -71,7 +77,7 @@ export function startLivePieces(record: () => PieceRecorder, send: (piece: Blob)
       end()
       await sending
       const owed = [...waiting]
-      if (pauses.sound()) owed.push(last!)
+      if (saidSince || pauses.sound()) owed.push(last!)
       return { said, owed: await Promise.all(owed) }
     }
   }
