@@ -144,6 +144,7 @@ import Testing
 
 // MARK: - Recording additive fields survive the entity round-trip
 
+#if canImport(SwiftData)
 // Nested in SwiftDataSerialTests: SwiftData suites must not run in parallel with each other.
 extension SwiftDataSerialTests {
 @Suite struct ConversationPersistenceTests {
@@ -197,3 +198,4 @@ extension SwiftDataSerialTests {
     }
 }
 }
+#endif

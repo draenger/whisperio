@@ -50,6 +50,7 @@ import Foundation
         #expect(SyncGating.nextNudgeInterval(mode: .interval, minutes: -5) == 60)
     }
 
+    #if canImport(SwiftData)
     // MARK: - persistedSyncMode() — read fresh from UserDefaults on every CloudKit event, unlike
     // storageMode which is pinned at ModelConfiguration init. Isolates the shared settings key
     // (save/restore in `defer`, mirroring DigestSyncStoreTests' UserDefaults isolation pattern) so
@@ -81,4 +82,5 @@ import Foundation
         #expect(RecordingSyncStore.persistedSyncMode() == .interval)
         #expect(DigestSyncStore.persistedSyncMode() == .interval)
     }
+    #endif
 }
