@@ -207,6 +207,19 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
   })
 })
 
+describe('RecordingsPanel — room for audio', () => {
+  it('says from which day the oldest audio is deleted, and nothing when there is room', async () => {
+    mockApi({ recordings: { roomMadeFrom: vi.fn().mockResolvedValue(new Date(2030, 2, 9, 12).getTime()) } })
+    render(createElement(RecordingsView))
+    expect((await screen.findByTestId('space-notice')).textContent).toMatch(/more than 2 GB\. From 9 March Whisperio\s+deletes the oldest audio.*The texts stay/)
+    cleanup()
+    mockApi({ recordings: { roomMadeFrom: vi.fn().mockResolvedValue(null) } })
+    render(createElement(RecordingsView))
+    await screen.findByText(/^Latest first/)
+    expect(screen.queryByTestId('space-notice')).toBeNull()
+  })
+})
+
 describe('RecordingsPanel — summary of a day', () => {
   const digest = { text: 'You planned the report.', at: 1, by: 'OpenAI', from: ['rec-1'] }
 

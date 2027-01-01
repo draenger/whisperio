@@ -363,6 +363,8 @@ export interface RecordingsAPI {
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
   /** The user's own version of the text, or of one turn of a conversation. Null, and nothing changed, when `base` is not the text that stands there. */
   editText: (id: string, text: string, base: string, turn?: number) => Promise<RecordingEntry | null>
+  /** When the oldest audio starts to be deleted to make room, or null. */
+  roomMadeFrom: () => Promise<number | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
@@ -783,6 +785,7 @@ const recordingsApi: RecordingsAPI = {
   onChanged: (callback) => listen<void>('recordings:changed', callback),
   editText: (id, text, base, turn) => ipcRenderer.invoke('recordings:editText', id, text, base, turn),
   update: (id, updates) => ipcRenderer.invoke('recordings:update', id, updates),
+  roomMadeFrom: () => ipcRenderer.invoke('recordings:roomMadeFrom'),
   delete: (id) => ipcRenderer.invoke('recordings:delete', id),
   deleteAll: (notepadToo) => ipcRenderer.invoke('recordings:deleteAll', notepadToo),
   deleteByDate: (date, pageToo) => ipcRenderer.invoke('recordings:deleteByDate', date, pageToo),

@@ -31,6 +31,7 @@ import {
   deleteRecordingsByDate,
   getMaxDiskBytes,
   setMaxDiskBytes,
+  tellAboutSpace,
   setHistoryEncryption,
   getHistoryEncryptionStatus,
   setEncryptHistoryReader,
@@ -104,6 +105,10 @@ describe('recordingStore - sealed index', () => {
     const limit = getMaxDiskBytes()
     await setHistoryEncryption(true)
     const id = await seed()
+    setMaxDiskBytes(1)
+    const longAgo = vi.spyOn(Date, 'now').mockReturnValue(1)
+    await tellAboutSpace()
+    longAgo.mockRestore()
     setMaxDiskBytes(6)
     try { await saveRecording(Buffer.from('audio'), { duration: 1, provider: 'openai' }) } finally { setMaxDiskBytes(limit) }
     expect(audioCount()).toBe(1)

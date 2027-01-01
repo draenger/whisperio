@@ -48,6 +48,9 @@ import { getRecentErrors, notifyError, notifyInfo, setErrorClickHandler } from '
 import { openRecordingsWindow } from './recordingsWindow'
 import {
   deleteAudio,
+  roomMadeFrom,
+  setSpaceNoticeListener,
+  tellAboutSpace,
   deleteDigest,
   editText,
   deleteOlderThan,
@@ -223,6 +226,13 @@ function announceRecovered(): void {
   notifyInfo('Recording recovered', 'It was interrupted before it was transcribed. You will find it in Recordings.')
 }
 
+/** Before the first audio is deleted to make room. Recordings shows the same until then. */
+function announceSpace(from: number): void {
+  sendToAllWindows('recordings:changed')
+  const day = new Date(from).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+  notifyInfo('The audio of your recordings takes more than 2 GB', `From ${day} Whisperio deletes the oldest audio to make room. The texts stay. See Recordings.`)
+}
+
 /**
  * As the user set it in Audio. At start and then once a day, but never with a choice made since the start: a
  * wrong one can still be changed. And never right after the clock jumped.
@@ -262,6 +272,7 @@ async function recoverLastRun(): Promise<void> {
     if (recovered > 0) announceRecovered()
     else if (stuck > 0) sendToAllWindows('recordings:changed')
     await deleteOldRecordings()
+    await tellAboutSpace()
   } catch (err) {
     // Locked or unreadable history: nothing was touched, the next start tries again.
     console.error('[Whisperio] Recovery postponed:', (err as Error).name)
@@ -641,6 +652,7 @@ app.whenReady().then(() => {
   void resumeAudioMigration()
   try { sealNotepad() } catch { /* the folder cannot be read; the next start tries again */ }
   retentionAtStart = retentionChoice()
+  setSpaceNoticeListener(announceSpace)
   void recoverLastRun()
   setInterval(() => { deleteOldRecordings().catch((err) => console.error('[Whisperio] Old recordings were not deleted:', (err as Error).name)) }, 86_400_000)
   ipcMain.handle('recordings:list', guard(() => getRecordings()))
@@ -679,6 +691,7 @@ app.whenReady().then(() => {
     return editText(String(id), text, String(base), turn === undefined ? undefined : Number(turn)).finally(() => sendToAllWindows('recordings:changed'))
   }))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
+  ipcMain.handle('recordings:roomMadeFrom', guard(() => roomMadeFrom()))
   ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))
   ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))
   ipcMain.handle('recordings:deleteAll', guard(async (_e, notepadToo?: unknown) => {

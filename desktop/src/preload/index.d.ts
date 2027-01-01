@@ -356,6 +356,8 @@ export interface RecordingsAPI {
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
   /** The user's own version of the text, or of one turn of a conversation. Null, and nothing changed, when `base` is not the text that stands there. */
   editText: (id: string, text: string, base: string, turn?: number) => Promise<RecordingEntry | null>
+  /** When the oldest audio starts to be deleted to make room, or null. */
+  roomMadeFrom: () => Promise<number | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
