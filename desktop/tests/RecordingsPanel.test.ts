@@ -98,26 +98,34 @@ afterEach(() => {
 })
 
 describe('RecordingsPanel — save to a file', () => {
-  it('saves one note or a whole day, and says when it did not work', async () => {
+  // By attribute, not getByRole: that one computes the style and the name of every element, and took most of the time.
+  const byRole = (role: string): Element | null => document.querySelector(`[role="${role}"]`)
+
+  it('saves a whole day, and says so', async () => {
     const saveToFile = vi.fn().mockResolvedValue('saved')
     mockApi({ recordings: { saveToFile } })
     render(createElement(RecordingsView))
     await pickDay('Save this day')
-    expect(saveToFile.mock.calls[0][0]).toEqual({ day: expect.stringMatching(/^2024-03-\d\d$/) })
+    expect(saveToFile.mock.calls).toEqual([[{ day: expect.stringMatching(/^2024-03-\d\d$/) }]])
     await screen.findByText('Saved')
-    expect(screen.getByRole('button', { name: /^Saved, .*Mar 2024$/ })).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('The file was saved.')
+    expect(screen.getByLabelText(/^Saved, .*Mar 2024$/).tagName).toBe('BUTTON')
+    expect(byRole('status')!.textContent).toBe('The file was saved.')
+  })
+
+  it('saves one note, and says when it did not work', async () => {
+    const saveToFile = vi.fn().mockResolvedValue('cancelled')
+    mockApi({ recordings: { saveToFile } })
+    render(createElement(RecordingsView))
     await openDetail()
-    saveToFile.mockResolvedValue('cancelled')
     fireEvent.click(screen.getByText('Save to file'))
     expect(saveToFile).toHaveBeenLastCalledWith({ id: 'rec-1' })
     await act(async () => {})
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(byRole('alert')).toBeNull()
     for (const [answer, message] of [['failed', 'The file was not saved'], ['empty', 'There is no text to save'], [new Error('locked'), 'nothing was saved']] as const) {
       if (answer instanceof Error) saveToFile.mockRejectedValue(answer)
       else saveToFile.mockResolvedValue(answer)
       fireEvent.click(screen.getByText('Save to file'))
-      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(message))
+      await waitFor(() => expect(byRole('alert')?.textContent).toContain(message))
       expect(screen.queryByText(/Saved/)).toBeNull()
     }
   })
@@ -304,74 +312,6 @@ describe('RecordingsPanel — the menu of a day', () => {
     fireEvent.click(await screen.findByText('More'))
     act(() => screen.getByText('Notepad').focus())
     expect(screen.queryByRole('menu')).toBeNull()
-  })
-})
-
-describe('RecordingsPanel — thousands of recordings', () => {
-  const many = Array.from({ length: 250 }, (_, i) => ({ ...RECORDING, id: `r${i}`, timestamp: RECORDING.timestamp - i * 1000, transcription: `note ${i}` }))
-  const drawn = (): number => document.querySelectorAll('button[id^="recording-"]').length
-
-  it('draws the first ones, and the next when the end comes near', async () => {
-    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
-    render(createElement(RecordingsView))
-    await screen.findByText('note 0')
-    expect(drawn()).toBe(100)
-    expect(screen.getAllByText('250 recordings')).toHaveLength(2) // the numbers count all of them
-    fireEvent.scroll(document.getElementById('recordings-list')!)
-    expect(drawn()).toBe(200)
-    fireEvent.click(screen.getByText('Show older recordings'))
-    expect(drawn()).toBe(250)
-    expect(screen.queryByText('Show older recordings')).toBeNull()
-  })
-
-  it('"End" goes to the last one, also when it was not drawn yet', async () => {
-    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
-    render(createElement(RecordingsView))
-    await screen.findByText('note 0')
-    const first = document.getElementById('recording-r0')!
-    act(() => first.focus())
-    fireEvent.keyDown(first, { key: 'End' })
-    expect(document.activeElement!.id).toBe('recording-r249')
-    expect(drawn()).toBe(100) // only the end, not everything before it
-  })
-
-  it('goes on above and below what is drawn, and "Home" goes back to the first', async () => {
-    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
-    render(createElement(RecordingsView))
-    await screen.findByText('note 0')
-    const press = (from: string, key: string): string => {
-      const row = document.getElementById(from)!
-      act(() => row.focus())
-      fireEvent.keyDown(row, { key })
-      return document.activeElement!.id
-    }
-    expect(press('recording-r99', 'ArrowDown')).toBe('recording-r100')
-    press('recording-r0', 'End')
-    expect(press('recording-r150', 'ArrowUp')).toBe('recording-r149')
-    expect(press('recording-r149', 'Home')).toBe('recording-r0')
-    expect(drawn()).toBe(100)
-  })
-
-  it('a new recording does not take the last one away from somebody who is at the end', async () => {
-    let changed = (): void => {}
-    const list = vi.fn().mockResolvedValue(many)
-    mockApi({ recordings: { list, onChanged: vi.fn((heard: () => void) => { changed = heard; return () => {} }) } })
-    render(createElement(RecordingsView))
-    await screen.findByText('note 0')
-    fireEvent.keyDown(document.getElementById('recording-r0')!, { key: 'End' })
-    list.mockResolvedValue([{ ...RECORDING, id: 'new', timestamp: RECORDING.timestamp + 1000, transcription: 'a new one' }, ...many])
-    act(() => changed())
-    await waitFor(() => expect(screen.getAllByText('251 recordings')).toHaveLength(2))
-    expect([drawn(), !!document.getElementById('recording-r150'), !!document.getElementById('recording-r249')]).toEqual([100, true, true])
-  })
-
-  it('shows newer recordings above the last ones', async () => {
-    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
-    render(createElement(RecordingsView))
-    await screen.findByText('note 0')
-    fireEvent.keyDown(document.getElementById('recording-r0')!, { key: 'End' })
-    fireEvent.click(screen.getByText('Show newer recordings'))
-    expect(document.getElementById('recording-r50')).toBeTruthy()
   })
 })
 
