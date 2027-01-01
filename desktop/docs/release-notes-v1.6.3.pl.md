@@ -33,5 +33,12 @@ Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastę
 - Gdy pliku ustawień nie dało się odczytać, był uszkodzony albo skasowany, Whisperio mogło wysłać dźwięk lub tekst do
   OpenAI, jeśli klucz OpenAI był zapisany, mimo że wybrany był inny dostawca. Teraz trzyma się ustawień, które odczytało
   ostatnio. Jeśli ich nie ma, nic nie wysyła i mówi dlaczego.
+- Pasek nagrywania pokazywał „on-device”, choć dźwięk mógł pójść do dostawcy w chmurze, gdy model lokalny zawiódł, albo na
+  Twój serwer pod innym adresem. Teraz pokazuje to tylko wtedy, gdy dźwięk nie może opuścić tego komputera.
+
+## Skrót
+
+- Skrót naciśnięty, gdy Whisperio jeszcze zamieniało mowę na tekst, kasował ten tekst. Teraz najpierw pyta, a dopiero
+  drugie naciśnięcie anuluje.
 
 Ustawienia, historia i klucze zostają bez zmian.

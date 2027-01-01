@@ -1,3 +1,4 @@
+import { audioStaysHere } from '../../../shared/audioStaysHere'
 import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useDictation } from '../../hooks/useDictation'
@@ -23,6 +24,8 @@ interface OverlayInfo {
   /** true when the dictate hotkey runs hold-to-talk (release ends recording) */
   hold?: boolean
   recordingType: 'input' | 'output'
+  /** Shown in place of "Transcribing...". */
+  notice?: string | null
 }
 
 const OVL_ICONS = {
@@ -61,10 +64,7 @@ function Icon({ d, size = 12, style }: { d: string; size?: number; style?: React
   )
 }
 
-/** Green "on-device" pill — shown in armed/recording/transcribing whenever the
- * resolved primary STT provider (settings.providerChain[0], falling back to
- * settings.sttProvider, same resolution transcribe.ts uses) is the local/
- * selfhosted engine. Real data, no fabrication. */
+/** Green "on-device" pill: shown only when audioStaysHere() is certain. */
 function OnDeviceBadge(): JSX.Element {
   return (
     <span style={styles.onDeviceBadge}>
@@ -147,25 +147,20 @@ export function DictationOverlay(): JSX.Element {
   // Listen for overlay info from main process
   useEffect(() => {
     const unsub = window.api.dictation.onOverlayInfo((info: OverlayInfo) => {
-      setOverlayInfo(info)
+      // A notice comes alone and is added to what is known already.
+      setOverlayInfo((known) => (known || info.sourceName ? { ...known, ...info } : null))
     })
     return unsub
   }, [])
 
-  // Resolve whether the primary provider in the chain is the local/selfhosted
-  // engine — same precedence transcribe.ts uses (providerChain[0], else
-  // sttProvider). Refreshed at the start of every session.
+  // Whether the audio can only stay on this computer. Asked at the start of every session.
   useEffect(() => {
     const resolveLocalProvider = async (): Promise<void> => {
+      setIsLocalProvider(false) // until it is certain
       try {
-        const settings = await window.api.settings.load()
-        const chain =
-          settings.providerChain && settings.providerChain.length > 0
-            ? settings.providerChain
-            : [settings.sttProvider || 'openai']
-        setIsLocalProvider(chain[0] === 'selfhosted')
+        setIsLocalProvider(audioStaysHere(await window.api.settings.load()))
       } catch (err) {
-        console.error('[Whisperio] Failed to resolve primary provider for overlay badge:', err)
+        console.error('[Whisperio] Failed to resolve the providers for the overlay badge:', err)
       }
     }
 
@@ -316,11 +311,13 @@ export function DictationOverlay(): JSX.Element {
         {phase === 'transcribing' && (
           <>
             <Ghost mode="thinking" size={28} bodyColor={accentColor} />
-            <span style={styles.text}>Transcribing...</span>
-            <span style={styles.progressTrack}>
-              <span style={styles.progressSweep} />
-            </span>
-            {isLocalProvider && <OnDeviceBadge />}
+            <span style={styles.text} role="status">{overlayInfo?.notice ?? 'Transcribing...'}</span>
+            {!overlayInfo?.notice && (
+              <span style={styles.progressTrack}>
+                <span style={styles.progressSweep} />
+              </span>
+            )}
+            {isLocalProvider && !overlayInfo?.notice && <OnDeviceBadge />}
           </>
         )}
         {phase === 'pasting' && (

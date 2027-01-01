@@ -44,6 +44,13 @@ Settings that cannot be read:
   says why. A damaged file is kept as a copy, and nothing is sent until you confirm the new settings.
 - When the file was held at the start, hotkeys and update checks come back by themselves once it is free.
 
+Recording bar:
+- A hotkey pressed while the app was still transcribing threw the text away without a word. Now the first press asks "Still
+  transcribing. Press again to cancel." and only a second one within three seconds cancels.
+- "on-device" was shown when the first provider was your own server, also one at another address, and although the audio
+  could go to the next provider after a failure. Now it is shown only when every provider that could get the audio runs on
+  this computer.
+
 ## v1.6.2 — 2027-01-01
 
 Privacy fixes for conversation recordings and for the OpenAI key. Built on 1.6.0; it does not contain the 1.6.1

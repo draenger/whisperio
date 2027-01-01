@@ -34,5 +34,12 @@ OpenAI lists lower prices for both new models than for the default ones they rep
 - If the settings file could not be read, was damaged or was deleted, Whisperio could send audio or text to OpenAI, when an
   OpenAI key was stored, although you had chosen another provider. Now it keeps to the settings it read last. If it has
   none, it sends nothing and says why.
+- The recording bar said "on-device" although the audio could go to a cloud provider after the local model failed, or to
+  your own server at another address. Now it says so only when the audio cannot leave this computer.
+
+## Hotkey
+
+- Pressing the hotkey while Whisperio was still transcribing threw the text away. Now it asks first, and a second press
+  cancels.
 
 Your settings, history and keys stay as they are.

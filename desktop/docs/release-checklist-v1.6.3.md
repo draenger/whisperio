@@ -60,6 +60,10 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 3. Human smoke test of the package (runbook 1.2): hotkey, record, paste into another app, Settings, Recordings, tray
    quit. Also: turn on Groq only, check that **New Conversation** is disabled and the hint is shown. Choose a local model
    for AI cleanup, switch the model off, press **Clean up**: the text stays as it was and a short hint is shown.
+   Dictate something long, stop, and press the hotkey once while it is transcribing: the bar asks, and the text is still
+   pasted. Do it again with two presses: nothing is pasted, and the recording is in Recordings. Hold the hotkey down for a
+   few seconds instead: nothing is cancelled. With a local model first and a cloud provider with a key behind it, the bar
+   does not say "on-device"; with the local model alone it does.
 4. Create the draft (the tag appears only when it is published):
    ```bash
    gh release create v1.6.3 --draft --target SHA --title "Whisperio v1.6.3" \
