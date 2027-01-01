@@ -56,6 +56,7 @@
     <string name="error_audio_lost">To nagranie nie zostało zachowane, trzeba je nagrać jeszcze raz.</string>
     <string name="error_limit">Dostawca odmówił z powodu limitu. Poczekaj chwilę, a jeśli to nie pomoże, sprawdź limity swojego konta.</string>
     <string name="error_own_server_bad_answer">Pod tym adresem odpowiada coś innego niż serwer transkrypcji. Sprawdź adres swojego serwera w ustawieniach Whisperio.</string>
+    <string name="error_own_server_key">Twój serwer nie przyjął klucza. Sprawdź go w ustawieniach Whisperio.</string>
     <string name="key_bad_characters">Klucz ma znak, którego nie da się wysłać, na przykład polską literę. Sprawdź go albo zmień hasło.</string>
     <string name="key_url_insecure">Adres http:// działa tylko w sieci domowej lub firmowej. Dla publicznego serwera użyj https://.</string>
     <string name="history_interrupted">Nagranie zostało przerwane, zanim powstał tekst.</string>
@@ -140,6 +141,8 @@
     <string name="server_offline">Nie udało się połączyć z Twoim serwerem. Sprawdź jego adres. Jeśli serwer jest tylko wyłączony, możesz zapisać mimo to.</string>
     <string name="server_save_anyway">Zapisz mimo to</string>
     <string name="server_saved_offline">Zapisano, ale Twój serwer nie odpowiedział. Dyktowanie zadziała, gdy serwer będzie włączony i osiągalny.</string>
+    <string name="server_key_dropped">Stary klucz został usunięty, bo należał do innego serwera. Jeśli ten wymaga klucza, wpisz go ponownie.</string>
+    <string name="server_key_invalid">Twój serwer nie przyjął klucza albo go wymaga, a pole jest puste.</string>
     <string name="key_invalid">Dostawca nie przyjął tego klucza. Sprawdź, czy jest wklejony w całości i ma potrzebne uprawnienia.</string>
     <string name="key_network">Nie udało się połączyć. Sprawdź internet albo adres własnego serwera.</string>
     <string name="key_unexpected">Nie udało się sprawdzić klucza. Sprawdź adres, jeśli był zmieniany, albo spróbuj później.</string>

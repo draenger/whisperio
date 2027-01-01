@@ -99,6 +99,7 @@ open class ProviderErrorGridTest {
             R.string.error_key_rejected, R.string.error_no_credit, R.string.error_limit, R.string.error_no_access,
             R.string.error_not_found, R.string.error_too_large, R.string.error_too_many_requests, R.string.error_rejected,
             R.string.error_server_down, R.string.error_bad_answer, R.string.error_own_server_failed, R.string.error_own_server_bad_answer,
+            R.string.error_own_server_key,
         ).map(app::getString).toSet()
         val noCredit = app.getString(R.string.error_no_credit)
         val wrong = cases.indices.mapNotNull { i ->

@@ -63,6 +63,8 @@ class ErrorTextsTest {
                 app.getString(R.string.error_limit),
             DictationState.Error(DictationError.PROVIDER, "Unexpected response from ${ProviderId.SELFHOSTED.displayName}.") to
                 app.getString(R.string.error_own_server_bad_answer),
+            DictationState.Error(DictationError.PROVIDER, "${ProviderId.SELFHOSTED.displayName} error: HTTP 401: Invalid API key") to
+                app.getString(R.string.error_own_server_key),
         )
         assertEquals(cases.map { it.second }, texts(cases) { dictationStatusText(it.first) })
     }
@@ -93,6 +95,18 @@ class ErrorTextsTest {
             KeyUi.InvalidUrl(BaseUrlError.Invalid.description) to R.string.key_invalid_url,
         )
         assertEquals(cases.map { app.getString(it.second) }, texts(cases) { keyUiText(it.first) })
+    }
+
+    @Test fun theOwnServerIsNotCalledTheProviderAndADeletedKeyIsExplained() {
+        val cases = listOf(
+            Triple(KeyUi.Invalid, ProviderId.SELFHOSTED, app.getString(R.string.server_key_invalid)),
+            Triple(KeyUi.Invalid, ProviderId.OPENAI, app.getString(R.string.key_invalid)),
+            Triple(
+                KeyUi.Valid(serverOnly = true, keyDropped = true), ProviderId.SELFHOSTED,
+                app.getString(R.string.server_valid) + " " + app.getString(R.string.server_key_dropped),
+            ),
+        )
+        assertEquals(cases.map { it.third }, texts(cases) { keyUiText(it.first, it.second) })
     }
 
     @Test fun aKeyThatCannotBeSentTurnsTheFieldRed() {

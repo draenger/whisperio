@@ -69,4 +69,15 @@ class BaseUrlPolicyTest {
         assertEquals("Enter a URL.", BaseUrlError.Empty.description)
         assertTrue(BaseUrlError.InsecureHttp("example.com").description.contains("example.com is a public host"))
     }
+
+    @Test
+    fun `the key of an own server may follow a change of the path only`() {
+        val saved = "http://nas.local:9000/v1"
+        for (same in listOf(saved, "http://nas.local:9000", "nas.local:9000/other", " HTTP://NAS.LOCAL:9000/ "))
+            assertTrue(BaseUrlPolicy.isSameServer(saved, same), same)
+        for (other in listOf("http://nas.locl:9000/v1", "http://nas.local/v1", "http://nas.local:9001/v1", "https://nas.local:9000/v1", "http://nas.local.example.com:9000", "http://nas.local:9000@evil.local/", "", "::"))
+            assertFalse(BaseUrlPolicy.isSameServer(saved, other), other)
+        assertTrue(BaseUrlPolicy.isSameServer("https://nas.example.com", "https://nas.example.com:443/v1"))
+        assertFalse(BaseUrlPolicy.isSameServer("", ""))
+    }
 }

@@ -21,8 +21,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
+/** [provider] matters for the user's own server, which is not "the provider". */
 @Composable
-fun keyUiText(ui: KeyUi): String? = when (ui) {
+fun keyUiText(ui: KeyUi, provider: ProviderId? = null): String? = when (ui) {
     KeyUi.Idle, KeyUi.Validating -> null
     is KeyUi.Valid -> stringResource(
         when {
@@ -31,8 +32,8 @@ fun keyUiText(ui: KeyUi): String? = when (ui) {
             ui.serverOnly -> R.string.server_valid
             else -> R.string.key_valid
         },
-    )
-    KeyUi.Invalid -> stringResource(R.string.key_invalid)
+    ) + if (ui.keyDropped) " " + stringResource(R.string.server_key_dropped) else ""
+    KeyUi.Invalid -> stringResource(if (provider == ProviderId.SELFHOSTED) R.string.server_key_invalid else R.string.key_invalid)
     KeyUi.Missing -> stringResource(R.string.key_lost)
     KeyUi.BadCharacters -> stringResource(R.string.key_bad_characters)
     // The technical details stay out: they are in English and tell the user nothing to do.
@@ -64,7 +65,7 @@ fun KeyEntry(
 ) {
     // The user's own server may only be switched off, so not reaching it must not stop the setup.
     val offline = provider == ProviderId.SELFHOSTED && ui is KeyUi.Network
-    val message = if (offline) stringResource(R.string.server_offline) else keyUiText(ui)
+    val message = if (offline) stringResource(R.string.server_offline) else keyUiText(ui, provider)
     val isError = ui is KeyUi.Invalid || ui is KeyUi.Network || ui is KeyUi.Unexpected || ui is KeyUi.InvalidUrl ||
         ui is KeyUi.BadCharacters
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {

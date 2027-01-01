@@ -50,7 +50,7 @@ class ProviderFailureTest {
         val own = ProviderId.SELFHOSTED
         assertEquals(ProviderFailure.OWN_SERVER_UNREACHABLE, ProviderFailure.of(ProviderError.Network(own, "refused").message!!))
         assertEquals(ProviderFailure.OWN_SERVER_FAILED, ProviderFailure.of(ProviderError.http(own, 500, "").message!!))
-        assertEquals(ProviderFailure.KEY_REJECTED, ProviderFailure.of(ProviderError.http(own, 401, "").message!!))
+        assertEquals(ProviderFailure.OWN_SERVER_KEY_REJECTED, ProviderFailure.of(ProviderError.http(own, 401, "").message!!))
     }
 
     @Test

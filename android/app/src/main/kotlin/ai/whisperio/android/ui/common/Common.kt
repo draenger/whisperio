@@ -102,6 +102,7 @@ fun providerFailureText(message: String, justNow: Boolean = true): String? = whe
     ProviderFailure.UNREACHABLE -> stringResource(R.string.error_unreachable)
     ProviderFailure.OWN_SERVER_FAILED -> stringResource(R.string.error_own_server_failed)
     ProviderFailure.OWN_SERVER_UNREACHABLE -> stringResource(R.string.error_own_server_unreachable)
+    ProviderFailure.OWN_SERVER_KEY_REJECTED -> stringResource(R.string.error_own_server_key)
     ProviderFailure.OWN_SERVER_BAD_ANSWER -> stringResource(R.string.error_own_server_bad_answer)
     null -> null
 }

@@ -292,9 +292,54 @@ class KeyEnrollmentTest {
         assertEquals("http://nas.local:9000", settings.current().baseUrls[ProviderId.SELFHOSTED])
         assertEquals(0, checker.calls)
         // Without a password the stored one stays, as with "Check and save".
-        e.saveAnyway("", "https://nas.example.com")
+        assertEquals(KeyUi.Valid(serverOnly = true, checked = false, answered = false), e.saveAnyway("", "http://nas.local:9000/v1"))
         assertEquals("server-key", secrets.get(ProviderId.SELFHOSTED))
+        // Another server never gets it.
+        val dropped = KeyUi.Valid(serverOnly = true, checked = false, answered = false, keyDropped = true)
+        assertEquals(dropped, e.saveAnyway("", "https://nas.example.com"))
+        assertNull(secrets.get(ProviderId.SELFHOSTED))
         assertEquals("https://nas.example.com", settings.current().baseUrls[ProviderId.SELFHOSTED])
+    }
+
+    @Test fun theKeyOfOneServerIsNotSentToAnother() = runBlocking {
+        for (address in listOf("http://nas.locl:9000", "http://nas.local:9001", "https://nas.local:9000", "nas.lan:9000")) {
+            val (e, secrets, checker) = parts(KeyValidation.Valid)
+            e.validateAndSave(ProviderId.SELFHOSTED, "server-key", "http://nas.local:9000")
+            assertEquals(address, KeyUi.Valid(serverOnly = true, keyDropped = true), e.validateAndSave(ProviderId.SELFHOSTED, " ", address))
+            assertNull(address, checker.lastKey)
+            assertNull(address, secrets.get(ProviderId.SELFHOSTED))
+            assertEquals(address, settings.current().baseUrls[ProviderId.SELFHOSTED])
+            // Nothing is left to delete the next time.
+            assertEquals(KeyUi.Valid(serverOnly = true), e.validateAndSave(ProviderId.SELFHOSTED, "", "http://other.local"))
+        }
+    }
+
+    @Test fun theSameServerKeepsItsKeyAndIsCheckedWithIt() = runBlocking {
+        for (address in listOf("http://nas.local:9000/v1", "nas.local:9000", "HTTP://NAS.local:9000/")) {
+            val (e, secrets, checker) = parts(KeyValidation.Valid)
+            e.validateAndSave(ProviderId.SELFHOSTED, "server-key", "http://nas.local:9000")
+            assertEquals(address, KeyUi.Valid(serverOnly = true), e.validateAndSave(ProviderId.SELFHOSTED, "", address))
+            assertEquals(address, "server-key", checker.lastKey)
+            assertEquals(address, "server-key", secrets.get(ProviderId.SELFHOSTED))
+        }
+    }
+
+    @Test fun aNewServerThatIsNotSavedTakesNothingAway() = runBlocking {
+        val (e, secrets, checker) = parts(KeyValidation.Valid)
+        e.validateAndSave(ProviderId.SELFHOSTED, "server-key", "http://nas.local:9000")
+        checker.result = KeyValidation.Network("refused")
+        e.validateAndSave(ProviderId.SELFHOSTED, "", "http://nas.locl:9000")
+        assertNull(checker.lastKey)
+        assertEquals("server-key", secrets.get(ProviderId.SELFHOSTED))
+        assertEquals("http://nas.local:9000", settings.current().baseUrls[ProviderId.SELFHOSTED])
+    }
+
+    @Test fun aNewKeyForANewServerReplacesTheOldOne() = runBlocking {
+        val (e, secrets, _) = parts(KeyValidation.Valid)
+        e.validateAndSave(ProviderId.SELFHOSTED, "old", "http://nas.local:9000")
+        assertEquals(KeyUi.Valid(serverOnly = true), e.validateAndSave(ProviderId.SELFHOSTED, "new", "http://other.local"))
+        assertEquals("new", secrets.get(ProviderId.SELFHOSTED))
+        assertEquals("http://other.local", settings.current().baseUrls[ProviderId.SELFHOSTED])
     }
 
     @Test fun whatCanNeverWorkIsNotSavedAnyway() = runBlocking {

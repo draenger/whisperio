@@ -58,6 +58,16 @@ object BaseUrlPolicy {
         }
     }
 
+    /**
+     * Whether two addresses of an own server lead to the same one, so that its key may be sent to both. Only the path
+     * may differ: another port can belong to another program, and plain http would show the key to the network.
+     */
+    fun isSameServer(a: String, b: String): Boolean {
+        val one = (validate(a, assumeHttpForBareHost = true) as? BaseUrlResult.Ok)?.url ?: return false
+        val other = (validate(b, assumeHttpForBareHost = true) as? BaseUrlResult.Ok)?.url ?: return false
+        return one.scheme == other.scheme && one.host == other.host && one.port == other.port
+    }
+
     private fun parse(s: String): HttpUrl? = s.toHttpUrlOrNull()?.takeIf { it.host.isNotEmpty() }
 
     /** Loopback / private-network host check (same semantics as desktop `isLocalHost`). */

@@ -9,7 +9,7 @@ enum class ProviderFailure {
     UNREACHABLE,
 
     /** The user's own server, where "try later" and "check your internet" would be wrong advice. */
-    OWN_SERVER_FAILED, OWN_SERVER_UNREACHABLE, OWN_SERVER_BAD_ANSWER;
+    OWN_SERVER_FAILED, OWN_SERVER_UNREACHABLE, OWN_SERVER_BAD_ANSWER, OWN_SERVER_KEY_REJECTED;
 
     companion object {
         private val status = Regex("\\bHTTP (\\d{3})\\b")
@@ -47,7 +47,7 @@ enum class ProviderFailure {
                 code == 402 || (code in setOf(400, 401, 403, 429) && isEmptyAccount(message)) -> NO_CREDIT
                 code == 429 && (rateLimit.containsMatchIn(message) || retryAfterSeconds(message) != null) -> TOO_MANY_REQUESTS
                 code in setOf(401, 403, 429) && someLimit.containsMatchIn(message) -> LIMIT
-                code == 401 -> KEY_REJECTED
+                code == 401 -> if (message.startsWith("$ownServer error")) OWN_SERVER_KEY_REJECTED else KEY_REJECTED
                 code == 403 -> NO_ACCESS
                 code == 404 -> NOT_FOUND
                 code == 413 -> TOO_LARGE

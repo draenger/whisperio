@@ -56,6 +56,7 @@
     <string name="error_audio_lost">This recording was not kept, so it has to be recorded once more.</string>
     <string name="error_limit">The provider refused because of a limit. Wait a moment, and if that does not help, check the limits of your account.</string>
     <string name="error_own_server_bad_answer">Something other than a transcription server answers at this address. Check your server\'s address in Whisperio settings.</string>
+    <string name="error_own_server_key">Your server did not accept the key. Check it in Whisperio settings.</string>
     <string name="key_bad_characters">The key has a character that cannot be sent, such as a letter with an accent. Check it or change the password.</string>
     <string name="key_url_insecure">An http:// address only works in your home or office network. Use https:// for a public server.</string>
     <string name="history_interrupted">The recording was interrupted before it was turned into text.</string>
@@ -140,6 +141,8 @@
     <string name="server_offline">Could not reach your server. Check its address. If the server is only switched off, you can save it anyway.</string>
     <string name="server_save_anyway">Save anyway</string>
     <string name="server_saved_offline">Saved, but your server did not answer. Dictation will work once the server is running and can be reached.</string>
+    <string name="server_key_dropped">The old key was deleted, because it belonged to another server. If this one needs a key, enter it again.</string>
+    <string name="server_key_invalid">Your server did not accept the key, or it needs one and the field is empty.</string>
     <string name="key_invalid">The provider did not accept this key. Check that it was pasted whole and has the permissions it needs.</string>
     <string name="key_network">Could not connect. Check your internet connection, or the address of your own server.</string>
     <string name="key_unexpected">The key could not be checked. Check the address if you changed it, or try again later.</string>

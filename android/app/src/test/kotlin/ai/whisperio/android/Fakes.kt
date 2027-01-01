@@ -139,7 +139,9 @@ class FakeHistory(private val recordingsDir: File? = null) : HistoryStore {
 
 class FakeKeyChecker(var result: KeyValidation = KeyValidation.Valid) : KeyChecker {
     var calls = 0
-    override suspend fun validate(id: ProviderId, key: String?, baseUrl: String?): KeyValidation { calls++; return result }
+    /** The key of the last check; null = it was asked without one. */
+    var lastKey: String? = null
+    override suspend fun validate(id: ProviderId, key: String?, baseUrl: String?): KeyValidation { calls++; lastKey = key; return result }
 }
 
 class FakeCatalog : ModelCatalog {

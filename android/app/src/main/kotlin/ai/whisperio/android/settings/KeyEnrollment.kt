@@ -15,8 +15,14 @@ sealed interface KeyUi {
     /**
      * Saved. [serverOnly] = the user's own server answered; whether it looks at the key at all is not known.
      * [checked] false = it answered, but could not be checked. [answered] false = the user saved it although it did not.
+     * [keyDropped] = the address leads to another server now, so the key of the old one was deleted.
      */
-    data class Valid(val serverOnly: Boolean = false, val checked: Boolean = true, val answered: Boolean = true) : KeyUi
+    data class Valid(
+        val serverOnly: Boolean = false,
+        val checked: Boolean = true,
+        val answered: Boolean = true,
+        val keyDropped: Boolean = false,
+    ) : KeyUi
     data object Invalid : KeyUi
 
     /** Nothing stored to re-check (never set, or wiped as unreadable): the user must paste the key again. */
@@ -41,15 +47,17 @@ class KeyEnrollment(
     private val settings: SettingsRepository,
 ) {
     suspend fun validateAndSave(id: ProviderId, rawKey: String, rawBaseUrl: String?): KeyUi {
-        val key = rawKey.trim().ifEmpty { null }
+        val typed = rawKey.trim().ifEmpty { null }
         val url = rawBaseUrl?.trim()?.ifEmpty { null }
+        // An empty field keeps the saved key of the same server, so that one is checked as well.
+        val key = typed ?: if (id == ProviderId.SELFHOSTED && leadsToSavedServer(url)) secrets.get(id)?.trim()?.ifEmpty { null } else null
         // Self-hosted may run without a key; every other provider needs one.
         if (key == null && id != ProviderId.SELFHOSTED) return KeyUi.Invalid
         if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
         return when (val v = checker.validate(id, key, url)) {
             KeyValidation.Valid, KeyValidation.Unverified -> {
-                save(id, key, url)
-                v.toKeyUi(serverOnly = id == ProviderId.SELFHOSTED)
+                val dropped = save(id, typed, url)
+                v.toKeyUi(serverOnly = id == ProviderId.SELFHOSTED, keyDropped = dropped)
             }
             else -> v.toKeyUi()
         }
@@ -62,14 +70,26 @@ class KeyEnrollment(
         if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
         (BaseUrlPolicy.validate(url, assumeHttpForBareHost = true) as? BaseUrlResult.Rejected)
             ?.let { return KeyUi.InvalidUrl(it.error.description) }
-        save(ProviderId.SELFHOSTED, key, url)
-        return KeyUi.Valid(serverOnly = true, checked = false, answered = false)
+        val dropped = save(ProviderId.SELFHOSTED, key, url)
+        return KeyUi.Valid(serverOnly = true, checked = false, answered = false, keyDropped = dropped)
     }
 
-    private suspend fun save(id: ProviderId, key: String?, url: String?) {
+    /**
+     * Without a new [key] the saved one stays, but only for the server it was entered for: a wrong address must not
+     * get it. It goes before the new address is written, so that the two are never saved together. True = it was deleted.
+     */
+    private suspend fun save(id: ProviderId, key: String?, url: String?): Boolean {
+        val drop = key == null && id == ProviderId.SELFHOSTED && !leadsToSavedServer(url) && !secrets.get(id).isNullOrBlank()
+        if (drop) secrets.remove(id)
+        // A new key for a new server: the old address must not be left with it either.
+        if (key != null && id == ProviderId.SELFHOSTED && !leadsToSavedServer(url)) settings.setBaseUrl(id, null)
         if (key != null) secrets.put(id, key)
         if (id == ProviderId.OPENAI || id == ProviderId.SELFHOSTED) settings.setBaseUrl(id, url)
+        return drop
     }
+
+    private suspend fun leadsToSavedServer(url: String?): Boolean =
+        BaseUrlPolicy.isSameServer(url.orEmpty(), settings.current().baseUrls[ProviderId.SELFHOSTED].orEmpty())
 
     /**
      * Re-validates the key already stored for [id] (CONTRACT 7.4). Read-only: whatever the outcome, nothing is written
@@ -83,9 +103,9 @@ class KeyEnrollment(
         return checker.validate(id, key, url).toKeyUi(serverOnly = id == ProviderId.SELFHOSTED)
     }
 
-    private fun KeyValidation.toKeyUi(serverOnly: Boolean = false): KeyUi = when (this) {
-        KeyValidation.Valid -> KeyUi.Valid(serverOnly = serverOnly)
-        KeyValidation.Unverified -> KeyUi.Valid(serverOnly = serverOnly, checked = false)
+    private fun KeyValidation.toKeyUi(serverOnly: Boolean = false, keyDropped: Boolean = false): KeyUi = when (this) {
+        KeyValidation.Valid -> KeyUi.Valid(serverOnly = serverOnly, keyDropped = keyDropped)
+        KeyValidation.Unverified -> KeyUi.Valid(serverOnly = serverOnly, checked = false, keyDropped = keyDropped)
         KeyValidation.InvalidKey -> KeyUi.Invalid
         is KeyValidation.Unexpected -> KeyUi.Unexpected(status)
         is KeyValidation.Network -> KeyUi.Network(message)
