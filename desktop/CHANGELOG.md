@@ -4,7 +4,7 @@
 
 ### Updates
 - When the newest release has no file for your system, which happens on a Mac when Windows comes first, the app says so
-  instead of "You're up to date".
+  instead of "You're up to date". It also no longer says that when it could not check, for example without a connection.
 
 ### OpenAI switches off the models this app used (also in 1.6.3)
 - AI cleanup and Command Mode with OpenAI use `gpt-6-luna`. `gpt-4o-mini`, `gpt-4o` and `gpt-4.1` stop working on

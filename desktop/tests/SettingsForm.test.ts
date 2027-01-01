@@ -637,6 +637,16 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText("You're up to date")).toBeNull()
   })
 
+  it.each([[undefined, "Couldn't check right now"], ['2.0.0', 'The update did not work']])('does not claim to be up to date after an error (version %s)', async (version, text) => {
+    mockCoreApi()
+    window.api.updater.getStatus = vi.fn().mockResolvedValue({ status: 'error', currentVersion: '1.6.0', version })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Updates'))
+    expect(await screen.findByText(text)).toBeTruthy()
+    expect(screen.queryByText("You're up to date")).toBeNull()
+  })
+
   it('does not claim to be up to date when the newest release has no file for this system', async () => {
     mockCoreApi()
     window.api.updater.getStatus = vi.fn().mockResolvedValue({ status: 'not-available', currentVersion: '1.6.0', noFileForThisSystem: true })

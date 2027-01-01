@@ -185,17 +185,22 @@ describe('autoUpdater', () => {
       expect(h.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
     })
 
-    it('fails soft on checkForUpdates rejection -> not-available, no raw error surfaced', async () => {
-      h.autoUpdater.checkForUpdates.mockRejectedValue(new Error('404 missing artifact'))
+    it.each([
+      ['no connection', new Error('net::ERR_INTERNET_DISCONNECTED')],
+      ['the limit of GitHub', Object.assign(new Error('403 rate limit exceeded'), { statusCode: 403 })],
+      ['a page that is gone', Object.assign(new Error('404'), { statusCode: 404 })],
+      ['a damaged file', Object.assign(new Error('Cannot parse update info'), { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' })]
+    ])('does not say "up to date" after %s, and shows no raw error', async (_why, err) => {
+      h.autoUpdater.checkForUpdates.mockRejectedValue(err)
       const { checkForUpdatesManual, getUpdateState } = await loadModule()
 
       checkForUpdatesManual()
-      // Let the rejected promise's .catch run.
-      await vi.waitFor(() => expect(getUpdateState().status).toBe('not-available'))
+      await vi.waitFor(() => expect(getUpdateState().status).toBe('error'))
 
       const state = getUpdateState()
-      expect(state.status).not.toBe('error')
       expect(state.error).toBeUndefined()
+      expect(state.version).toBeUndefined()
+      expect(state.manualDownloadUrl).toBeUndefined()
     })
   })
 
@@ -253,7 +258,7 @@ describe('autoUpdater', () => {
 
       h.fire('error', new Error('Could not get code signature for running application'))
 
-      expect(getUpdateState().status).toBe('not-available')
+      expect(getUpdateState().status).toBe('error')
       expect(await installUpdate()).toBe(false)
     })
 
@@ -760,16 +765,18 @@ describe('autoUpdater', () => {
       expect(state.percent).toBeUndefined()
     })
 
-    it("'error' fails soft -> not-available, error undefined (NOT 'error')", async () => {
+    it("an ordinary 'error' names the version only when its download failed", async () => {
       const { initAutoUpdater, getUpdateState } = await loadModule()
       initAutoUpdater()
 
+      h.fire('checking-for-update')
       h.fire('error', new Error('ENOTFOUND github.com'))
+      expect(getUpdateState()).toMatchObject({ status: 'error', error: undefined, version: undefined })
 
-      const state = getUpdateState()
-      expect(state.status).toBe('not-available')
-      expect(state.status).not.toBe('error')
-      expect(state.error).toBeUndefined()
+      h.fire('checking-for-update')
+      h.fire('update-available', { version: '2.0.0' })
+      h.fire('error', new Error('net::ERR_CONNECTION_RESET'))
+      expect(getUpdateState()).toMatchObject({ status: 'error', error: undefined, version: '2.0.0' })
     })
 
     it('says when the newest release has no file for this system, until the next result', async () => {
@@ -791,7 +798,7 @@ describe('autoUpdater', () => {
 
       h.fire('error', 'plain string failure')
 
-      expect(getUpdateState().status).toBe('not-available')
+      expect(getUpdateState().status).toBe('error')
     })
 
     it('checks for updates after the 10s timeout', async () => {

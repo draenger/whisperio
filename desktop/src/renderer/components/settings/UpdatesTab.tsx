@@ -127,10 +127,13 @@ export function UpdatesTab({ state, s, theme, automatic }: {
   } else if (failed && state?.manualDownloadUrl) {
     headline = "Update couldn't be verified"
     detail = state.error ?? 'Download the latest version from the Releases page.'
+  } else if (failed && state?.version) {
+    headline = 'The update did not work'
+    detail = `Whisperio ${state.version} could not be downloaded or prepared. Choose Check now to try again.`
   } else if (failed) {
     // Never show the raw updater error — keep it calm and non-blocking.
     headline = "Couldn't check right now"
-    detail = "No problem — keep using Whisperio. It'll check again automatically later."
+    detail = automatic ? "No problem — keep using Whisperio. It'll check again automatically later." : 'Choose Check now to try again.'
   } else if (status === 'idle') {
     headline = 'Not checked yet'
     detail = 'Choose Check now to look for a newer version.'

@@ -109,10 +109,12 @@ function handleUpdaterError(err: unknown): void {
   }
   // A failed re-check must not take away an installer that is already downloaded.
   if (state.status === 'downloaded' && checkPending) return
-  // Fail soft for everything else (404 / missing artifact / offline): show "no update".
+  const noFile = e?.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
+  // Everything else (offline, a limit of GitHub, a damaged file) leaves it open whether there is a newer version.
+  // A version stays named when it was found and only its download failed.
   setState({
-    status: 'not-available', version: undefined, percent: undefined, error: undefined, manualDownloadUrl: undefined,
-    noFileForThisSystem: e?.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' || undefined
+    status: noFile ? 'not-available' : 'error', version: noFile || checkPending ? undefined : state.version,
+    percent: undefined, error: undefined, manualDownloadUrl: undefined, noFileForThisSystem: noFile || undefined
   })
 }
 
@@ -146,7 +148,6 @@ export function checkForUpdatesManual(): void {
   if (!updaterActive()) return
   markChecking()
   autoUpdater.checkForUpdates().catch((err) => {
-    // Fail soft for ordinary failures; a signature rejection is surfaced (see handleUpdaterError).
     handleUpdaterError(err)
   })
 }
