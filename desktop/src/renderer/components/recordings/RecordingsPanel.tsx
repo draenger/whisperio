@@ -352,14 +352,26 @@ export function RecordingsView(): ReactElement {
 
   /** What was saved last, for a moment: a recording id or a day. */
   const [savedKey, setSavedKey] = useState<string | null>(null)
+  useEffect(() => {
+    if (!savedKey) return undefined
+    const t = setTimeout(() => setSavedKey(null), 1500)
+    return () => clearTimeout(t)
+  }, [savedKey])
   const handleSaveToFile = useCallback(async (scope: { id: string } | { day: string }) => {
     setActionError(null)
-    const result = await window.api.recordings.saveToFile(scope).catch(() => 'failed' as const)
-    if (result === 'failed') setActionError('The file was not saved. Choose another folder and try again.')
-    if (result !== 'saved') return
-    setSavedKey('id' in scope ? scope.id : scope.day)
-    setTimeout(() => setSavedKey(null), 1500)
+    setSavedKey(null) // "Saved" from the last time must not stand next to a new failure
+    const result = await window.api.recordings.saveToFile(scope).catch(() => 'unread' as const)
+    if (result === 'failed') setActionError('The file was not saved. The disk may be full, or the file open in another program. Try another name or folder.')
+    if (result === 'unread') setActionError('The notes could not be read, so nothing was saved. Please try again.')
+    if (result === 'empty') setActionError('There is no text to save.')
+    if (result === 'saved') setSavedKey('id' in scope ? scope.id : scope.day)
   }, [setActionError])
+  /** The button says "Saved" for the eyes; this says it to a screen reader. */
+  const savedStatus = (
+    <span role="status" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
+      {savedKey ? 'The file was saved.' : ''}
+    </span>
+  )
 
   const startConversation = useCallback(async () => {
     setActionError(null)
@@ -404,6 +416,7 @@ export function RecordingsView(): ReactElement {
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        {savedStatus}
         {actionError && (
           <div
             role="alert"
@@ -464,6 +477,7 @@ export function RecordingsView(): ReactElement {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      {savedStatus}
       {/* Toolbar */}
       <div style={s.toolbar}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
@@ -662,7 +676,7 @@ export function RecordingsView(): ReactElement {
                 acc[k] = (acc[k] ?? 0) + 1
                 return acc
               }, {})
-              const dayWithText = new Set(recordings.filter((r) => r.status === 'completed' && r.transcription).map((r) => dayKeyOf(r.timestamp)))
+              const dayWithText = new Set(recordings.filter((r) => r.status === 'completed' && r.transcription?.trim()).map((r) => dayKeyOf(r.timestamp)))
               let lastDayKey: string | null = null
 
               return recordings.map((rec) => {
@@ -685,6 +699,7 @@ export function RecordingsView(): ReactElement {
                               onClick={() => handleSaveToFile({ day: dayKey })}
                               style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
                               title="Save the text of this day's recordings to a file"
+                              aria-label={`${savedKey === dayKey ? 'Saved' : 'Save this day'}, ${dayKey}`}
                             >
                               {savedKey === dayKey ? 'Saved' : 'Save this day'}
                             </button>
@@ -695,6 +710,9 @@ export function RecordingsView(): ReactElement {
                               ...s.toolbarButton,
                               padding: '4px 10px',
                               fontSize: '11px',
+                              // "Confirm?" is shorter: without this, "Save this day" moves under the second click.
+                              minWidth: '9em',
+                              justifyContent: 'center',
                               color: dayConfirming ? theme.bg : theme.danger,
                               background: dayConfirming ? theme.danger : theme.bgSecondary,
                               borderColor: dayConfirming ? theme.danger : theme.border

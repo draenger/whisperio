@@ -97,15 +97,56 @@ describe('RecordingsPanel — save to a file', () => {
     fireEvent.click(await screen.findByText('Save this day'))
     expect(saveToFile.mock.calls[0][0]).toEqual({ day: expect.stringMatching(/^2024-03-\d\d$/) })
     await screen.findByText('Saved')
+    expect(screen.getByRole('button', { name: /^Saved, 2024-03-\d\d$/ })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('The file was saved.')
     await openDetail()
     saveToFile.mockResolvedValue('cancelled')
     fireEvent.click(screen.getByText('Save to file'))
     expect(saveToFile).toHaveBeenLastCalledWith({ id: 'rec-1' })
     await act(async () => {})
     expect(screen.queryByRole('alert')).toBeNull()
-    saveToFile.mockResolvedValue('failed')
+    for (const [answer, message] of [['failed', 'The file was not saved'], ['empty', 'There is no text to save'], [new Error('locked'), 'nothing was saved']] as const) {
+      if (answer instanceof Error) saveToFile.mockRejectedValue(answer)
+      else saveToFile.mockResolvedValue(answer)
+      fireEvent.click(screen.getByText('Save to file'))
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(message))
+      expect(screen.queryByText(/Saved/)).toBeNull()
+    }
+  })
+
+  it('does not go on saying "Saved" when the next try fails', async () => {
+    const saveToFile = vi.fn().mockResolvedValueOnce('saved').mockResolvedValueOnce('failed')
+    mockApi({ recordings: { saveToFile } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Save this day'))
+    fireEvent.click(await screen.findByText('Saved'))
+    await screen.findByRole('alert')
+    expect(screen.queryByText('Saved')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('says "Saved" on the button of a note for a moment', async () => {
+    mockApi({ recordings: { saveToFile: vi.fn().mockResolvedValue('saved') } })
+    render(createElement(RecordingsView))
+    await openDetail()
     fireEvent.click(screen.getByText('Save to file'))
-    expect((await screen.findByRole('alert')).textContent).toContain('The file was not saved')
+    await screen.findByText('✓ Saved')
+    await screen.findByText('Save to file', {}, { timeout: 3000 })
+  })
+
+  it('offers no file for a recording that failed', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, status: 'failed', error: 'It did not work' }]) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('It did not work'))
+    await screen.findByText('Recording detail')
+    expect(screen.queryByText('Save to file')).toBeNull()
+  })
+
+  it('offers no file for a day without text', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, transcription: ' ' }]) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('Delete this day')
+    expect(screen.queryByText('Save this day')).toBeNull()
   })
 })
 
