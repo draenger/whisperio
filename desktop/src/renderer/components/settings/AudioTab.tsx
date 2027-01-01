@@ -135,7 +135,8 @@ export function AudioTab({
           <span style={s.hint}>
             It waits until you have spoken for about a second; after a single short word end it yourself. Two seconds before the end
             the bar says so, and a word is enough to go on. With music or much noise around you it may not notice the silence.
-            Not for conversations, and not while you hold the key. &quot;Always press Enter&quot; does not press it then.
+            Not for conversations, and not while you hold the key. Enter is never pressed after such an end, also not with the
+            hotkey that dictates and sends: you read the text and send it yourself.
           </span>
         )}
         <ToggleRow

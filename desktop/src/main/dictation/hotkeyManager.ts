@@ -8,9 +8,11 @@ import {
   broadcastToOverlays,
   sendToPrimaryOverlay,
   isRecorder,
+  focusOverlay,
+  unfocusOverlay,
   replaceRecorder
 } from './overlayWindow'
-import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
+import { autoPaste, captureTargetWindow, goBackTo, restoreTargetWindow, sendEnter } from './autoPaste'
 import type { PasteTarget } from './pasteTarget'
 import { getRecordings } from '../recordingStore'
 import { loadSettings } from '../settingsManager'
@@ -292,7 +294,52 @@ export function setUnsavedActions(actions: UnsavedActions): void {
 function tellUnsaved(): void {
   broadcastToOverlays('dictation:waiting-saved', firstIsSaved())
   broadcastToOverlays('dictation:unsaved', unsavedCount())
+  updateBarKey()
 }
+
+/** Brings the keyboard to the bar. Only while something waits there; the rest of the time other programs have these keys. */
+const BAR_KEYS = ['Ctrl+Alt+Enter', 'Alt+Shift+Enter']
+let barKey: string | null = null
+/** The keyboard is on the bar. `from` is the window the person was in, where the system says. */
+let choosing: { from: PasteTarget | null } | null = null
+
+function dropBarKey(): void {
+  if (!barKey) return
+  globalShortcut.unregister(barKey)
+  barKey = null
+  broadcastToOverlays('dictation:bar-key', null)
+}
+
+function updateBarKey(): void {
+  if (state !== 'idle' || unsavedCount() === 0 || undo) return dropBarKey()
+  if (barKey) return
+  barKey = BAR_KEYS.find((key) => !globalShortcut.isRegistered(key) && globalShortcut.register(key, chooseOnBar)) ?? null
+  if (barKey) broadcastToOverlays('dictation:bar-key', barKey)
+}
+
+function chooseOnBar(): void {
+  if (state !== 'idle' || unsavedCount() === 0) return
+  clearPasted()
+  // Time to read and to move: the half minute starts again afterwards.
+  if (savedTimer) clearTimeout(savedTimer)
+  savedTimer = null
+  const from = captureTargetWindow()
+  if (from || !choosing) choosing = { from } // pressed again, the bar itself is in front
+  focusOverlay('dictation:choose')
+}
+
+/** `back` = return to where the person was; not when they have gone somewhere else themselves. */
+function leaveBar(back: boolean): void {
+  const left = choosing
+  choosing = null
+  if (!left) return
+  if (back && !(left.from && goBackTo(left.from))) {
+    unfocusOverlay()
+    if (state !== 'idle') showOverlay()
+  }
+  if (state === 'idle' && !pastedTimer) hideBar()
+}
+const guardedLeaveBar = guardOn((_event, back: unknown) => leaveBar(back === true))
 
 /** How long the bar offers a second try for a recording that is in the history anyway. */
 const SAVED_WAITS_MS = 30_000
@@ -350,7 +397,7 @@ function hideBar(): void {
   if (savedTimer) clearTimeout(savedTimer)
   savedTimer = null
   if (state !== 'idle' || (unsavedCount() === 0 && !undo)) return hideOverlay()
-  if (firstIsSaved()) savedTimer = setTimeout(() => { if (forgetSaved()) refreshUnsaved() }, SAVED_WAITS_MS)
+  if (firstIsSaved() && !choosing) savedTimer = setTimeout(() => { if (forgetSaved()) refreshUnsaved() }, SAVED_WAITS_MS)
   tellUnsaved()
   showOverlay()
 }
@@ -447,6 +494,7 @@ function setState(newState: DictationState): void {
   if (wasOpen && !isCapturing(newState) && (startWasHeard || !barSeen)) cue('end')
   updateMicSign()
   if (wasConversation !== isConversation()) onConversationChange?.(getConversationState())
+  updateBarKey()
 
   // Start/clear watchdog for transcribing state
   transcribeWatchdog.stop()
@@ -464,6 +512,7 @@ async function beginCapture(
     notifyError('Set up a provider first', 'Whisperio needs an API key or a local model to turn speech into text. Click to choose one.')
     return false
   }
+  leaveBar(true) // the text belongs to the window behind the bar
   const target = captureTargetWindow()
   const overlay = await ensureOverlayReady()
   if (!overlay) {
@@ -786,8 +835,11 @@ const silenceMayEnd = (): boolean => isCapturing(state) && !isConversation() && 
 const guardedStop = guardOn((_event, why?: unknown) => {
   if (why !== 'silence') return stopRecording()
   if (!silenceMayEnd()) return
-  if (capture) capture.alwaysSend = false // maybe only a pause to think: the text comes, but Enter does not
-  overlayInfo = { ...overlayInfo, bySilence: true }
+  // Maybe only a pause to think. Nobody pressed anything, so the text comes, but no Enter that could send it half done.
+  const enterLeftOut = capture?.alwaysSend === true || sendEnterForSession === currentSessionId
+  if (capture) capture.alwaysSend = false
+  sendEnterForSession = null
+  overlayInfo = { ...overlayInfo, bySilence: true, enterLeftOut }
   broadcastToOverlays('dictation:overlay-info', overlayInfo)
   stopRecording()
 })
@@ -809,6 +861,7 @@ const guardedOverlayReady = guardOn((event) => {
   if (unsavedCount() > 0) {
     event.sender.send('dictation:waiting-saved', firstIsSaved())
     event.sender.send('dictation:unsaved', unsavedCount())
+    event.sender.send('dictation:bar-key', barKey)
   }
   if (state === 'idle') return unsavedCount() > 0 ? showOverlay() : undefined
   event.sender.send('dictation:state-changed', state)
@@ -1062,6 +1115,7 @@ function withoutTypingKeys(settings: ReturnType<typeof loadSettings>): ReturnTyp
 export function registerHotkey(): void {
   // Clear any stale shortcuts from previous crashed instances
   globalShortcut.unregisterAll()
+  barKey = null
 
   const settings = withoutTypingKeys(loadSettings())
 
@@ -1144,8 +1198,10 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:level', guardedLevel)
   ipcMain.on('dictation:silence', guardedSilence)
   ipcMain.on('dictation:unsaved-action', guardedUnsaved)
+  ipcMain.on('dictation:leave-bar', guardedLeaveBar)
   ipcMain.on('dictation:undo-cancel', guardedUndo)
   ipcMain.handle('dictation:result', guard(handleResult))
+  updateBarKey() // after the person's own hotkeys, which come first
   onHotkeysChanged?.(getHotkeyStatus())
 }
 
@@ -1172,6 +1228,7 @@ function registerFromCandidates(): void {
 
 export function unregisterHotkey(): void {
   cancelHoldWatch()
+  dropBarKey()
   if (activeHotkey) {
     globalShortcut.unregister(activeHotkey)
     activeHotkey = null
@@ -1199,6 +1256,7 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:level', guardedLevel)
   ipcMain.removeListener('dictation:silence', guardedSilence)
   ipcMain.removeListener('dictation:unsaved-action', guardedUnsaved)
+  ipcMain.removeListener('dictation:leave-bar', guardedLeaveBar)
   ipcMain.removeListener('dictation:undo-cancel', guardedUndo)
   ipcMain.removeHandler('dictation:result')
 }
@@ -1213,6 +1271,7 @@ export function pauseHotkeys(): void {
   if (activeSendHotkey) globalShortcut.unregister(activeSendHotkey)
   if (activeOutputHotkey) globalShortcut.unregister(activeOutputHotkey)
   if (activeCommandHotkey) globalShortcut.unregister(activeCommandHotkey)
+  dropBarKey()
   console.log('[Whisperio] Hotkeys paused for recording')
 }
 
@@ -1221,6 +1280,7 @@ export function resumeHotkeys(): void {
   if (activeSendHotkey) globalShortcut.register(activeSendHotkey, onSend)
   if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, onOutput)
   if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, onCommand)
+  updateBarKey()
   console.log('[Whisperio] Hotkeys resumed')
 }
 

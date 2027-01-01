@@ -52,6 +52,12 @@ export interface DictationAPI {
   /** Whether the one on the bar is in the history. */
   onWaitingSaved: (callback: (saved: boolean) => void) => () => void
   decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
+  /** The hotkey that brings the keyboard to the bar. Null = none works now. */
+  onBarKey: (callback: (key: string | null) => void) => () => void
+  /** It was pressed, and this bar has the keyboard. */
+  onChoose: (callback: () => void) => () => void
+  /** `back` = to the window the person was in before. */
+  leaveBar: (back: boolean) => void
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void

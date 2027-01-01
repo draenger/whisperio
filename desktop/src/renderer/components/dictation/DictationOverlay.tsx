@@ -38,6 +38,8 @@ interface OverlayInfo {
   endsIn?: number | null
   /** The silence ended it, nobody pressed anything. */
   bySilence?: boolean
+  /** ... and the Enter that was asked for is not pressed. */
+  enterLeftOut?: boolean
 }
 
 const OVL_ICONS = {
@@ -103,6 +105,7 @@ export function DictationOverlay(): JSX.Element {
   const [unsaved, setUnsaved] = useState(0)
   const [waitingSaved, setWaitingSaved] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
+  const [barKey, setBarKey] = useState<string | null>(null)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
   const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording, pauseRecording, setAside, undoCancel, forgetRecording } =
@@ -127,6 +130,7 @@ export function DictationOverlay(): JSX.Element {
   useEffect(() => window.api.dictation.onPasted(setDoneWordCount), [])
 
   useEffect(() => window.api.dictation.onWaitingSaved?.(setWaitingSaved), [])
+  useEffect(() => window.api.dictation.onBarKey?.(setBarKey), [])
   useEffect(() => window.api.dictation.onUnsaved?.((count) => {
     setUnsaved(count)
     setIsLocalProvider(false) // a second try may go elsewhere, and only a new session asks
@@ -238,7 +242,7 @@ export function DictationOverlay(): JSX.Element {
 
   if (mainState === 'idle' && doneWordCount === null) {
     if (canUndo) return <UndoBar />
-    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} /> : <div />
+    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} barKey={barKey} /> : <div />
   }
 
   // 'armed' = session started but the mic isn't live yet — a real, brief window
@@ -386,6 +390,9 @@ export function DictationOverlay(): JSX.Element {
           </>
         )}
         </div>
+        {phase === 'transcribing' && overlayInfo?.enterLeftOut && !overlayInfo.notice && (
+          <div style={styles.hint} role="status">You pressed nothing, so Enter is left out</div>
+        )}
         {hint && (
           <div style={styles.hint} data-testid="overlay-hint">
             <span style={styles.hintFinish}>{hint.finish}</span>
@@ -417,18 +424,48 @@ function UndoBar(): JSX.Element {
 }
 
 /** No text came. A recording that exists only in memory stays until the person decides; a saved one is in Recordings anyway. */
-function UnsavedBar({ count, saved }: { count: number; saved: boolean }): JSX.Element {
+function UnsavedBar({ count, saved, barKey }: { count: number; saved: boolean; barKey: string | null }): JSX.Element {
   const [sure, setSure] = useState(false)
-  const decide = window.api.dictation.decideUnsaved
+  const first = useRef<HTMLButtonElement>(null)
+  /** When the hotkey brought the keyboard here; null = it is elsewhere, and the bar works with the mouse. */
+  const [byKey, setByKey] = useState<number | null>(null)
+  useEffect(() => window.api.dictation.onChoose?.(() => {
+    setByKey(Date.now())
+    first.current?.focus()
+  }), [])
+  useEffect(() => {
+    if (byKey === null) return undefined
+    const gone = (): void => {
+      setByKey(null)
+      window.api.dictation.leaveBar(false)
+    }
+    window.addEventListener('blur', gone)
+    return () => window.removeEventListener('blur', gone)
+  }, [byKey])
+  const goBack = (): void => {
+    if (byKey === null) return
+    setByKey(null)
+    window.api.dictation.leaveBar(true)
+  }
+  const decide = (action: 'retry' | 'save' | 'discard'): void => {
+    window.api.dictation.decideUnsaved(action)
+    goBack()
+  }
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (byKey === null) return
+    if (e.key === 'Escape') goBack()
+    // The Enter of the hotkey itself may still be held down.
+    else if (e.key === 'Enter' && (e.repeat || Date.now() - byKey < 400)) e.preventDefault()
+  }
   return (
-    <div style={styles.container}>
+    <div style={styles.container} onKeyDown={onKeyDown} data-keys={byKey === null ? undefined : ''}>
       <div
         style={{ ...styles.pill, border: '1px solid var(--wsp-pill-border)', boxShadow: '0 2px 12px rgba(0, 0, 0, 0.45)' }}
         data-testid="overlay-unsaved"
       >
         <div style={styles.row}>
           <span style={styles.text} role="status">{count > 1 ? `${count} not transcribed` : 'Not transcribed'}</span>
-          <button type="button" onClick={() => decide('retry')} style={styles.button}>Try again</button>
+          <button ref={first} type="button" onClick={() => decide('retry')} style={styles.button}>Try again</button>
           {saved && <button type="button" title="It stays in Recordings" onClick={() => decide('discard')} style={styles.button}>Close</button>}
           {!saved && <button type="button" title="Save the recording in Recordings" onClick={() => decide('save')} style={styles.button}>Save</button>}
           {!saved && <button
@@ -441,6 +478,11 @@ function UnsavedBar({ count, saved }: { count: number; saved: boolean }): JSX.El
             {sure ? 'Really?' : 'Discard'}
           </button>}
         </div>
+        {(byKey !== null || barKey) && (
+          <div style={styles.hint} role="status">
+            {byKey !== null ? 'Tab to move, Enter to choose, Esc to go back' : `${barKey} to choose with the keyboard`}
+          </div>
+        )}
       </div>
     </div>
   )

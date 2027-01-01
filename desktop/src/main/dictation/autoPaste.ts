@@ -155,6 +155,17 @@ function staysInStartWindow(): boolean {
   }
 }
 
+/** Puts a window in front again. False when it is gone or the system does not let us. */
+export function goBackTo(target: PasteTarget): boolean {
+  try {
+    const native = nativeWindows()
+    return !!native && native.pidOf(target.hwnd) === target.pid && native.focus(target.hwnd)
+  } catch (err) {
+    console.warn('[Whisperio] The window before the bar could not be reached:', (err as Error)?.message)
+    return false
+  }
+}
+
 /** The window that got the last text; Enter may only follow it there. */
 let pastedInto = 0
 

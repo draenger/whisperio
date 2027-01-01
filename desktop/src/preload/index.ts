@@ -693,6 +693,9 @@ const dictationApi: DictationAPI = {
   requestUndo: () => ipcRenderer.send('dictation:undo-cancel'),
   onWaitingSaved: (callback) => listen('dictation:waiting-saved', callback),
   onUnsaved: (callback) => listen('dictation:unsaved', callback),
+  onBarKey: (callback) => listen('dictation:bar-key', callback),
+  onChoose: (callback) => listen('dictation:choose', callback),
+  leaveBar: (back) => ipcRenderer.send('dictation:leave-bar', back),
   decideUnsaved: (action) => ipcRenderer.send('dictation:unsaved-action', action),
   appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),
   onActivate: (callback: (sessionId?: number) => void) => {

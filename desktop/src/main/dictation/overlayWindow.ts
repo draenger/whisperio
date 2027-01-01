@@ -271,6 +271,23 @@ export function showOverlay(): void {
   }
 }
 
+/** Gives the keyboard to the bar on the display where the person is working, and tells its page. */
+export function focusOverlay(channel: string): void {
+  const here = overlayWindows.get(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)
+  const win = here && !here.isDestroyed() ? here : getOverlayWindow()
+  if (!win) return
+  win.show()
+  win.focus()
+  win.webContents.send(channel)
+}
+
+/** The system gives the keyboard to the window behind a window that is hidden. */
+export function unfocusOverlay(): void {
+  for (const win of overlayWindows.values()) {
+    if (!win.isDestroyed() && win.isFocused()) win.hide()
+  }
+}
+
 export function hideOverlay(): void {
   for (const win of overlayWindows.values()) {
     if (!win.isDestroyed()) {
