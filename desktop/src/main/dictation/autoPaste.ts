@@ -36,6 +36,22 @@ function isMac(): boolean {
 // xdotool normally returns at once; never let a stuck X server block dictation.
 const XDOTOOL_TIMEOUT_MS = 3000
 
+/** Terminals where Ctrl+V is a control character and Ctrl+Shift+V pastes, by window class. (xterm and urxvt know neither.) */
+const TERMINALS = new Set([
+  'gnome-terminal', 'gnome-terminal-server', 'kgx', 'org.gnome.console', 'org.gnome.ptyxis', 'konsole', 'org.kde.konsole', 'yakuake',
+  'xfce4-terminal', 'mate-terminal', 'lxterminal', 'qterminal', 'io.elementary.terminal', 'deepin-terminal', 'tilix', 'terminator',
+  'guake', 'tilda', 'kitty', 'alacritty', 'org.wezfurlong.wezterm', 'com.mitchellh.ghostty'
+])
+
+/** Linux: whether the window in front is such a terminal. False when xdotool is missing or too old to say. */
+function isTerminalInFront(): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile('xdotool', ['getactivewindow', 'getwindowclassname'], { timeout: XDOTOOL_TIMEOUT_MS }, (err, stdout) => {
+      resolve(!err && TERMINALS.has(String(stdout).trim().toLowerCase()))
+    })
+  })
+}
+
 // Platform-specific keystroke simulation
 // Resolves once the keystroke was sent; false means it could not be sent.
 let sendKeystroke: (vk: 'paste' | 'enter') => boolean | Promise<boolean>
@@ -81,8 +97,10 @@ if (isWindows()) {
   }
 } else {
   // Linux — xdotool
-  sendKeystroke = (vk) => {
-    const key = vk === 'paste' ? 'ctrl+v' : 'Return'
+  sendKeystroke = async (vk) => {
+    const terminal = vk === 'paste' && (await isTerminalInFront())
+    const key = vk !== 'paste' ? 'Return' : terminal ? 'ctrl+shift+v' : 'ctrl+v'
+    const byHand = terminal ? 'Ctrl+Shift+V' : 'Ctrl+V'
     return new Promise<boolean>((resolve) => {
       execFile('xdotool', ['key', key], { timeout: XDOTOOL_TIMEOUT_MS }, (err) => {
         if (err) {
@@ -92,8 +110,8 @@ if (isWindows()) {
             new Notification({
               title: 'Whisperio — text not pasted',
               body: missing
-                ? 'Your text is on the clipboard (press Ctrl+V). To paste automatically, install xdotool.'
-                : 'Your text is on the clipboard (press Ctrl+V).'
+                ? `Your text is on the clipboard (press ${byHand}). To paste automatically, install xdotool.`
+                : `Your text is on the clipboard (press ${byHand}).`
             }).show()
           }
         }
