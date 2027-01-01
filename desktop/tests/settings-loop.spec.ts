@@ -117,6 +117,8 @@ const CONTROL_ALLOWLIST: Record<string, string> = {
     'The "Send to ..." button under the header of a day (DaySummary.tsx) sets it through recordings:summarizeDay. ' +
     'settings:save drops it on purpose, so no window can store a yes the user has not given.',
   sortRecipient: 'The same as summaryRecipient, for "Sort with AI" (recordings:sortDay).',
+  uncheckedKeys:
+    'Internal (keyStates.ts): which pasted keys no provider has accepted yet. The user changes it by checking the key.',
   customCategories:
     'Made and deleted in a recording (Categories.tsx) through recordings:addCategory and recordings:removeCategory, ' +
     'not in the settings window.'

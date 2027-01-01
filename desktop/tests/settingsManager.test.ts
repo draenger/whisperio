@@ -84,6 +84,7 @@ const DEFAULT_SETTINGS = {
   sortRecipient: '',
   aiModel: '',
   anthropicApiKey: '',
+  uncheckedKeys: [],
   launchAtStartup: true,
   allowUrlControl: false,
   allowUrlStart: false,
