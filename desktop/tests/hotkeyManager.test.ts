@@ -1033,6 +1033,24 @@ describe('hotkeyManager', () => {
     expect(mockHandleCommandError).not.toHaveBeenCalled()
   })
 
+  it('Escape also ends a command that is still being transcribed, but not a dictation', async () => {
+    mockSettings.commandHotkey = 'Ctrl+Shift+C'
+    const held = new Set<string>()
+    mockRegister.mockImplementation((...args: unknown[]) => { held.add(args[0] as string); return true })
+    mockIsRegistered.mockImplementation((...args: unknown[]) => held.has(args[0] as string))
+    mockUnregister.mockImplementation((...args: unknown[]) => { held.delete(args[0] as string) })
+    mod.registerHotkey()
+    const run = (key: string): (() => Promise<void>) => (mockRegister.mock.calls.findLast((c) => c[0] === key) as unknown[])[1] as () => Promise<void>
+
+    await run('Ctrl+Shift+C')()
+    await run('Ctrl+Shift+C')()
+    expect(mod.getState()).toBe('transcribing')
+    expect(held.has('Escape')).toBe(true)
+    run('Escape')()
+    expect(mod.getState()).toBe('idle')
+    expect(held.has('Escape')).toBe(false)
+  })
+
   it('drops a command rewrite that finishes after the user reset the session, and leaves the new session alone', async () => {
     mockSettings.commandHotkey = 'Ctrl+Shift+C'
     mockClipboardReadText.mockReturnValue('Dear team, we ship tomorrow.')

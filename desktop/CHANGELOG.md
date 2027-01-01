@@ -4,7 +4,7 @@
 
 ### Clean up and Command Mode
 - Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the
-  AI works, with a Cancel button; Escape works too. What was cleaned up before stays.
+  AI works. Cancel and Escape work from the first moment until the answer is there. What was cleaned up before stays.
 
 ### Recordings
 - A day shows "Summarize day" and "More". Sorting, saving and deleting the day are in that menu, which works from the keyboard.

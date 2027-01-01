@@ -26,6 +26,8 @@ interface OverlayInfo {
   conversation?: boolean
   sends?: boolean
   canCancel?: boolean
+  /** A spoken command: it can be cancelled until the answer is there. */
+  command?: boolean
   /** The AI is working on the clipboard (command mode). */
   rewriting?: boolean
 }
@@ -318,7 +320,7 @@ export function DictationOverlay(): JSX.Element {
             <span style={styles.progressTrack}>
               <span style={styles.progressSweep} />
             </span>
-            {overlayInfo?.rewriting ? (
+            {overlayInfo?.command ? (
               <button
                 type="button"
                 title={overlayInfo.canCancel ? 'Cancel (Esc)' : 'Cancel'}

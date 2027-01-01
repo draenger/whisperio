@@ -10,6 +10,8 @@ export interface OverlayInfo {
   recordingType: 'input' | 'output'
   /** A multi-speaker recording: saved to the history, not pasted. */
   conversation?: boolean
+  /** A spoken command: it can be cancelled until the answer is there. */
+  command?: boolean
   /** The AI is working on the clipboard (command mode). */
   rewriting?: boolean
 }

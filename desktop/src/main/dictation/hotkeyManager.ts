@@ -127,6 +127,7 @@ const transcribeWatchdog = createWatchdog({
     // Invalidate so a result that arrives after this is dropped
     // rather than auto-pasted into whatever now has focus.
     invalidateSession()
+    unregisterEscape()
     setState('idle')
     hideOverlay()
     restoreTargetWindow()
@@ -329,7 +330,8 @@ async function beginCapture(
     sends: send || alwaysSend,
     hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform),
     recordingType: kind === 'output' ? 'output' : 'input',
-    conversation: kind === 'conversation'
+    conversation: kind === 'conversation',
+    command: kind === 'command'
   }
   showOverlay()
   broadcastToOverlays('dictation:overlay-info', overlayInfo)
@@ -341,7 +343,7 @@ function stopCapture(): void {
   if (!isCapturing(state)) return
   if (opening) return endWithoutRecording()
   cancelHoldWatch()
-  unregisterEscape()
+  if (!activeSessionIsCommand) unregisterEscape() // a command can be cancelled until its answer is there
   setState('transcribing')
   // Tag the result the renderer is about to produce with this session id.
   sendToPrimaryOverlay('dictation:deactivate', currentSessionId)

@@ -25,8 +25,10 @@ import { WeekRecap } from './WeekRecap'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
-/** So many recordings are drawn at first, and again each time the end comes near: thousands at once take seconds. */
+/** So many recordings are drawn at first, and more each time the end comes near: thousands at once take seconds. */
 const ROWS = 100
+/** Each time a bit more than the last: every step draws the whole list again, and fifty of them to the end of 5000 took 17 seconds. */
+const moreRows = (rows: number): number => rows + Math.max(ROWS, Math.round(rows / 2))
 
 const CLEANUP_UNREACHABLE_HINT = 'The AI gave no usable answer. Your text is unchanged.'
 const CLEANUP_TIMEOUT_HINT = 'The AI took too long. Your text is unchanged.'
@@ -799,7 +801,7 @@ export function RecordingsView(): ReactElement {
         }}
         onScroll={(e) => {
           const { scrollTop, clientHeight, scrollHeight } = e.currentTarget
-          if (rows < shown.length && scrollHeight - scrollTop - clientHeight < 1500) setRows(rows + ROWS)
+          if (rows < shown.length && scrollHeight - scrollTop - clientHeight < 1500) setRows(moreRows(rows))
         }}
         style={{ ...s.scrollArea, outline: 'none' }}
       >
@@ -998,7 +1000,7 @@ export function RecordingsView(): ReactElement {
             })()
           )}
           {!searchActive && rows < shown.length && (
-            <button style={{ ...s.toolbarButton, alignSelf: 'center' }} onClick={() => setRows(rows + ROWS)}>Show older recordings</button>
+            <button style={{ ...s.toolbarButton, alignSelf: 'center' }} onClick={() => setRows(moreRows(rows))}>Show older recordings</button>
           )}
         </div>
       </div>
