@@ -120,6 +120,14 @@ const coordinator = new ClipboardRestoreCoordinator(
 )
 setSharedCoordinator(coordinator)
 
+/** Goes up with every cancel, so that a paste that is still waiting knows it is not wanted any more. */
+let drops = 0
+
+/** Cancelled: a paste that has not pressed its keys yet must not press them. */
+export function dropPaste(): void {
+  drops++
+}
+
 export async function autoPaste(
   text: string,
   opts: { restoreClipboard?: boolean; restoreDelayMs?: number } = {}
@@ -134,6 +142,7 @@ export async function autoPaste(
   // Snapshot BEFORE overwriting the clipboard (reuses the original snapshot
   // if a previous paste's restore is still pending).
   const handle: PasteHandle | null = restore ? coordinator.begin(text) : null
+  const dropsBefore = drops
   clipboard.writeText(text)
 
   // macOS: without Accessibility permission the ⌘V keystroke silently no-ops.
@@ -152,7 +161,8 @@ export async function autoPaste(
   await new Promise((r) => setTimeout(r, 300))
 
   // await: on macOS this resolves when osascript finished (a no-op on Windows/Linux).
-  await sendKeystroke('paste')
+  const wanted = drops === dropsBefore
+  if (wanted) await sendKeystroke('paste')
 
   if (handle) {
     // The target app reads the clipboard asynchronously after the keystroke;
@@ -166,7 +176,7 @@ export async function autoPaste(
       console.warn('[Whisperio] clipboard restore scheduling failed:', (err as Error)?.message)
     }
   }
-  console.log('[Whisperio] autoPaste done')
+  console.log(wanted ? '[Whisperio] autoPaste done' : '[Whisperio] autoPaste cancelled')
 }
 
 export function sendEnter(): void {

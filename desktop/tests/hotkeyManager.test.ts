@@ -144,7 +144,7 @@ describe('hotkeyManager', () => {
       vi.advanceTimersByTime(1000)
       await press()
     }
-    vi.advanceTimersByTime(250)
+    vi.advanceTimersByTime(350)
   }
 
   describe('the hotkey while the text is still being made', () => {
@@ -1334,7 +1334,7 @@ describe('hotkeyManager', () => {
       vi.advanceTimersByTime(100)
       await activate() // queued auto-repeat: must not force-reset
       expect(mod.getState()).toBe('transcribing')
-      vi.advanceTimersByTime(400)
+      vi.advanceTimersByTime(800)
       await activate() // a deliberate later press asks first
       expect(mod.getState()).toBe('transcribing')
       expect(notices()).toEqual(['Still transcribing. Press again to cancel.'])

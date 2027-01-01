@@ -7,7 +7,7 @@ import {
   broadcastToOverlays,
   sendToPrimaryOverlay
 } from './overlayWindow'
-import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
+import { autoPaste, captureTargetWindow, dropPaste, restoreTargetWindow, sendEnter } from './autoPaste'
 import { loadSettings } from '../settingsManager'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // COMMAND mode (v1.7): rewrite the clipboard per a spoken instruction instead
@@ -138,12 +138,13 @@ function setState(newState: DictationState): void {
   if (newState === 'transcribing') transcribeWatchdog.start()
 }
 
-/** Presses closer together than this are one: a double tap by accident, or a key that is held down and repeats. */
-const ONE_PRESS_MS = 400
+/** Presses closer together than this are one: a double tap by accident, or a key that is held down and repeats. Longer than
+ * the usual wait before the first repeat (500 to 660 ms): a key let go right after it looks like two presses. */
+const ONE_PRESS_MS = 700
 /** How long the question stays, and how long a second press counts as the answer. */
 const ASK_MS = 3000
 /** A key that is held down repeats within this time; a person who pressed twice does not. */
-const REPEAT_MS = 200
+const REPEAT_MS = 300
 /** After giving up, the key may still be held down. It must not start a new recording. */
 const AFTER_GIVING_UP_MS = 700
 let lastPressAt = 0
@@ -423,6 +424,7 @@ function cancel(): void {
   // Invalidate so any in-flight transcription's result is dropped rather than
   // pasted after the user cancelled.
   invalidateSession()
+  dropPaste()
   unregisterEscape()
   sendToPrimaryOverlay('dictation:cancel')
   setState('idle')
@@ -477,6 +479,7 @@ async function handleResult(
     )
     return
   }
+  const session = currentSessionId
   const shouldSend = sendEnterForSession !== null && sendEnterForSession === currentSessionId
   sendEnterForSession = null
   const isCommand = activeSessionIsCommand
@@ -501,13 +504,15 @@ async function handleResult(
     if (shouldSend) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))
+      if (session !== currentSessionId) return
       sendEnter()
       console.log('[Whisperio] Sent Enter after paste (dictate-and-send)')
     }
   } catch (err) {
     console.error('[Whisperio] Error during paste:', err)
   } finally {
-    setState('idle')
+    // After a cancel the state may already belong to the next recording.
+    if (session === currentSessionId) setState('idle')
   }
 }
 
@@ -520,6 +525,7 @@ async function handleResult(
  * REWRITTEN result — never the spoken words themselves.
  */
 async function handleCommandResult(spokenInstruction: string): Promise<void> {
+  const session = currentSessionId
   try {
     setState('pasting')
     hideOverlay()
@@ -533,6 +539,7 @@ async function handleCommandResult(spokenInstruction: string): Promise<void> {
     }
 
     const result = await rewriteClipboardForCommand(clipboardText, spokenInstruction)
+    if (session !== currentSessionId) return // cancelled while it was being rewritten
     if (!result.ok) {
       // Fail-soft, same discipline as transcript cleanup: never paste
       // something the model didn't actually produce. The clipboard is left
@@ -547,9 +554,9 @@ async function handleCommandResult(spokenInstruction: string): Promise<void> {
     // NotConfiguredError (no LLM provider set up) lands here — surfaced to
     // the overlay/user via errorHandler.ts's handleCommandError rather than
     // silently pasting the spoken words or the untouched clipboard.
-    handleCommandError(err instanceof Error ? err : new Error(String(err)))
+    if (session === currentSessionId) handleCommandError(err instanceof Error ? err : new Error(String(err)))
   } finally {
-    setState('idle')
+    if (session === currentSessionId) setState('idle')
   }
 }
 

@@ -34,7 +34,7 @@ export function audioStaysHere(settings: WhoGetsAudio): boolean {
     const first = settings.sttProvider || 'openai'
     chain = settings.fallbackEnabled ? [first, first === 'openai' ? 'elevenlabs' : 'openai'] : [first]
   }
-  const isLocal = (id: string): boolean => id === 'parakeet' || (id === 'selfhosted' && isThisComputer(settings.openaiBaseUrl))
+  const isLocal = (id: string): boolean => id === 'selfhosted' && isThisComputer(settings.openaiBaseUrl)
   const getsNothing = (id: string): boolean => {
     const key = `${id}ApiKey`
     return id !== 'selfhosted' && !settings[key as keyof WhoGetsAudio] && !settings.unreadableKeys?.includes(key)
