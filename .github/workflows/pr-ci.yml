@@ -104,6 +104,8 @@ jobs:
       - run: npm run build
       - name: Package, without a signature and without publishing
         run: npx --no-install electron-builder --win --config ../.devops/electron-builder.yml --publish never
+      - name: The old icon is nowhere in it
+        run: node scripts/check-icons.mjs dist/win-unpacked dist/Whisperio-Setup-*.exe
       # 1.6.1 has no public installer, but some computers have it. It is built here from its tag.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: matrix.trial == 'update-all-accounts'

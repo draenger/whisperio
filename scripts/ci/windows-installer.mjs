@@ -8,7 +8,8 @@
 //   ... update-all-accounts  an installation for all accounts of the computer, from an installer that is given in OLD_SETUP:
 //                            to this version by hand, back, and again from the program; where nothing is asked also
 //                            silently. The machine is an administrator already, so Windows never asks for permission here,
-//                            and what the installer does after that question on other computers is not tried
+//                            and what the installer does after that question on other computers is not tried. The desktop
+//                            is started again without those rights, as on other computers, to see who starts the program
 //   ... update-cancelled     the person changes their mind at the installer's question
 // Over an installed version the installers up to 1.7 always ask whether to update, and until then they have forgotten the
 // folder of the old version; only the page "for whom" looks it up again. A silent update (/S) with them waits for an
@@ -16,7 +17,7 @@
 // through their pages like a person. Where installer.nsh does not ask (/SD IDOK), silent is tried as well.
 // An installer that does not finish is photographed, and the log says what it asks and which files are held.
 // It installs programs and writes to the real profile folder, so it refuses to run anywhere else.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
@@ -155,6 +156,34 @@ const QUESTION = 'is already installed'
 const programs = () => Number(execFileSync('powershell', ['-NoProfile', '-Command',
   "@(Get-CimInstance Win32_Process -Filter \"Name='Whisperio.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' }).Count"], { encoding: 'utf8' }).trim())
 
+const rightsOf = (name) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'process-rights.ps1'), '-Name', name], { encoding: 'utf8' })
+  .trim().split(/\r?\n/).filter(Boolean)
+
+/** True once the desktop belongs to a person without the rights of an administrator. */
+let personsDesktop = false
+function endDesktop() {
+  execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon', '/v', 'AutoRestartShell', '/t', 'REG_DWORD', '/d', '0', '/f'], { stdio: 'ignore' })
+  execFileSync('taskkill', ['/F', '/IM', 'explorer.exe'], { stdio: 'ignore' })
+}
+async function desktopOfAPerson() {
+  say(`- NOTE the desktop before: ${rightsOf('explorer.exe').join('; ')}`)
+  endDesktop()
+  await until('the desktop is gone', 20, () => !rightsOf('explorer.exe').length)
+  execFileSync('runas', ['/trustlevel:0x20000', 'C:\\Windows\\explorer.exe'], { stdio: 'ignore' })
+  const now = await until('the desktop is back', 60, () => { const found = rightsOf('explorer.exe'); return found.length && found })
+  await sleep(5000)
+  personsDesktop = now.every((line) => line.includes(' person '))
+  check('the desktop runs without the rights of an administrator', personsDesktop, now.join('; '))
+}
+
+/** The installer is an administrator. What it starts for the person must not be. Older versions are only noted. */
+function startedForThePerson(name) {
+  if (!personsDesktop) return
+  const found = rightsOf('Whisperio.exe')
+  if (name === version) check(`${name} runs with the rights of the person, not of an administrator`, found.length > 0 && found.every((line) => line.includes(' person ')), found.join('; ') || 'it does not run')
+  else say(`- NOTE ${name} started by its installer: ${found.join('; ')}`)
+}
+
 /** Ends a program that the installer started, which has no port to ask it politely. */
 async function endStarted() {
   try { execFileSync('taskkill', ['/F', '/T', '/IM', 'Whisperio.exe'], { stdio: 'ignore' }) } catch { /* none */ }
@@ -192,6 +221,7 @@ async function finished(name, home, left) {
   await sleep(8000)
   const open = programs()
   check(`${name} is started for the person, and only once`, open === 1, String(open))
+  startedForThePerson(name)
 }
 
 let accounts = '/currentuser'
@@ -296,6 +326,10 @@ async function trialInstall() {
   await picture(again, 'second-start.png')
   again.close()
   await quit('the second start')
+
+  // With the uninstaller, which exists only in an installed folder.
+  const icons = spawnSync(process.execPath, [join(desktop, 'scripts', 'check-icons.mjs'), installed()], { encoding: 'utf8' })
+  check('no old icon is in the installed folder', icons.status === 0, icons.stdout)
 
   const before = filesIn(profile).map((path) => path.slice(profile.length))
   check('there are settings to lose', existsSync(join(profile, 'settings.json')))
@@ -529,6 +563,7 @@ async function trialUpdateAllAccounts() {
     await prepare(old, path, server)
     await quit(`${old}, entering the keys`)
     oneInstallation(old)
+    await desktopOfAPerson()
     await inspect(`${old} before`, old, server, '1-before.png')
     await byHand(built, version, '2-updated')
     await byHand(path, old, '3-back')
@@ -549,9 +584,18 @@ async function trialUpdateAllAccounts() {
     question.stop()
     check(`${version}: the silent update for all accounts asks nothing`, code === 0 && (await question.seen) === '', `exit code ${code}`)
     check(`${version} is installed silently in the same folder`, installedVersion() === version && installed() === home, `${installedVersion()} in ${installed()}`)
+    await until('', 20, () => running()).catch(() => {})
+    await sleep(5000)
+    check(`${version} is started once after the silent update`, programs() === 1, String(programs()))
+    startedForThePerson(version)
     if (running()) await endStarted()
     oneInstallation(version)
     await inspect(`${version}, silently`, version, server, '6-silently.png')
+
+    endDesktop()
+    const alone = await run(built, ['/S', '--updated'], 120_000, () => evidence('no-desktop'))
+    await sleep(8000)
+    check(`${version}: where there is no desktop, the silent update starts nothing`, alone.code === 0 && programs() === 0, `exit code ${alone.code}, ${rightsOf('Whisperio.exe').join('; ')}`)
   } finally {
     server.close()
   }
