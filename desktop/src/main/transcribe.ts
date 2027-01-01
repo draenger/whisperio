@@ -15,6 +15,8 @@ import { assemblyAITranscribe } from './llm/assembly'
 import { mistralTranscribe } from './llm/mistral'
 import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
 import { isDev, STT_TIMEOUT_MS } from './stt/common'
+import { withOneRetry } from './stt/retry'
+import { noteTranscriptionAnswer } from './keyStates'
 import { DEFAULT_OPENAI_BASE, whisperTranscribe } from './stt/openai'
 import { applyCleanup } from './cleanup'
 import { elevenLabsTranscribe } from './stt/elevenlabs'
@@ -56,7 +58,7 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean } = {}
+  options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean } = {}
 ): Promise<string> {
   const settings = getEffectiveSettings()
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
@@ -93,7 +95,10 @@ export async function transcribeAudio(
       continue
     }
     try {
-      text = await transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
+      const send = (): Promise<string> => transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
+      // With another provider behind it there is no need to wait.
+      text = i === configuredChain.length - 1 ? await withOneRetry(send, noteActivity) : await send()
+      noteTranscriptionAnswer(settings, provider)
       // PACZKA METERING (v1.6): report usage after every successful STT call,
       // including local/self-hosted (isLocal forces cost to 0 there, but the
       // request/audio-seconds counters still stay complete). recordSTT()
@@ -117,6 +122,7 @@ export async function transcribeAudio(
       break
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err))
+      noteTranscriptionAnswer(settings, provider, e)
       if (!firstError) firstError = e
       failures.push(describeTranscriptionError(e, provider))
     }
@@ -124,7 +130,7 @@ export async function transcribeAudio(
 
   if (text === null) {
     const finalError = firstError || new Error('No providers configured. Open Settings to set up a provider.')
-    notifyTranscriptionFailure(failures.length ? failures : [describeTranscriptionError(finalError, configuredChain[0] ?? 'unknown')])
+    notifyTranscriptionFailure(failures.length ? failures : [describeTranscriptionError(finalError, configuredChain[0] ?? 'unknown')], options.kept)
     throw finalError
   }
 

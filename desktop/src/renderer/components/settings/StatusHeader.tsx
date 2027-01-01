@@ -57,7 +57,7 @@ export function StatusHeader({
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
         <MicroLabel theme={theme}>Status</MicroLabel>
         {!problem ? (
-          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px', height: '24px' }}>
             <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: theme.success, boxShadow: `0 0 6px ${theme.success}`, flexShrink: 0 }} />
             <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>Ready</span>
           </span>
@@ -86,9 +86,9 @@ export function StatusHeader({
 
       <Divider />
 
-      {/* ENGINE CHAIN — the one part that may shorten when the window is narrow */}
+      {/* PROVIDER CHAIN — the one part that may shorten when the window is narrow */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-        <MicroLabel theme={theme}>Engine Chain</MicroLabel>
+        <MicroLabel theme={theme}>Provider</MicroLabel>
         <span
           title={chain.map(providerName).join(' → ')}
           style={{ fontSize: '12px', fontWeight: 600, color: theme.textSecondary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}

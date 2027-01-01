@@ -33,6 +33,9 @@ export interface DictationAPI {
   reportBarVisible: (visible: boolean) => void
   /** A sound for when the bar cannot be seen. */
   onCue: (callback: (kind: 'start' | 'end') => void) => () => void
+  /** How loud the open microphone is, 0 to 1, for the bars on every display. */
+  reportLevel: (level: number) => void
+  onLevel: (callback: (level: number) => void) => () => void
   /** ... and it has been painted: the microphone opens at once. */
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
@@ -44,7 +47,7 @@ export interface DictationAPI {
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
   reportError?: (title: string, body: string) => Promise<void>
-  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
+  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, kept?: boolean) => Promise<string>
 }
 
 export interface ModelInfo {
@@ -192,6 +195,9 @@ export interface SettingsAPI {
   onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
   /** Sends the key to its own provider once, to see whether it is accepted. */
   checkKey: (provider: string, key: string) => Promise<{ ok: boolean | null; message: string }>
+  /** What is known about these keys (provider id -> key): in use before, accepted, refused, or new. */
+  keyStates: (keys: Record<string, string>) => Promise<Record<string, 'known' | 'accepted' | 'refused' | 'new'>>
+  onKeyStates: (callback: () => void) => () => void
   /** Opens the provider's page for making a key, in the browser. */
   openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */
@@ -548,6 +554,8 @@ const dictationApi: DictationAPI = {
   reportBarReady: (sessionId) => ipcRenderer.send('dictation:bar-ready', sessionId),
   reportBarVisible: (visible) => ipcRenderer.send('dictation:bar-visible', visible),
   onCue: (callback) => listen('dictation:cue', callback),
+  reportLevel: (level) => ipcRenderer.send('dictation:level', level),
+  onLevel: (callback) => listen('dictation:level', callback),
   reportBarShown: (sessionId) => ipcRenderer.send('dictation:bar-shown', sessionId),
   requestStop: () => ipcRenderer.send('dictation:stop'),
   appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),
@@ -608,8 +616,8 @@ const dictationApi: DictationAPI = {
       : ipcRenderer.invoke('dictation:result', text, sessionId),
   reportError: (title: string, body: string) =>
     ipcRenderer.invoke('dictation:error', title, body),
-  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) =>
-    ipcRenderer.invoke('dictation:transcribe', Buffer.from(audioData), filename, wavData ? Buffer.from(wavData) : null)
+  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, kept?: boolean) =>
+    ipcRenderer.invoke('dictation:transcribe', Buffer.from(audioData), filename, wavData ? Buffer.from(wavData) : null, kept === true)
 }
 
 const settingsApi: SettingsAPI = {
@@ -621,6 +629,8 @@ const settingsApi: SettingsAPI = {
   hotkeyStatus: () => ipcRenderer.invoke('hotkeys:status'),
   onHotkeysChanged: (callback) => listen('hotkeys:changed', callback),
   checkKey: (provider, key) => ipcRenderer.invoke('providers:checkKey', provider, key),
+  keyStates: (keys) => ipcRenderer.invoke('providers:keyStates', keys),
+  onKeyStates: (callback) => listen('providers:key-states', callback),
   openKeyPage: (provider) => ipcRenderer.invoke('providers:openKeyPage', provider),
   askMicrophoneAccess: () => ipcRenderer.invoke('settings:askMicrophoneAccess'),
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),

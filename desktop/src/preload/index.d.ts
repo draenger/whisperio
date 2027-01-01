@@ -31,6 +31,9 @@ export interface DictationAPI {
   reportBarVisible: (visible: boolean) => void
   /** A sound for when the bar cannot be seen. */
   onCue: (callback: (kind: 'start' | 'end') => void) => () => void
+  /** How loud the open microphone is, 0 to 1, for the bars on every display. */
+  reportLevel: (level: number) => void
+  onLevel: (callback: (level: number) => void) => () => void
   /** ... and it has been painted: the microphone opens at once. */
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
@@ -41,7 +44,7 @@ export interface DictationAPI {
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
-  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null) => Promise<string>
+  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, kept?: boolean) => Promise<string>
   reportError?: (title: string, body: string) => Promise<void>
 }
 
@@ -185,6 +188,9 @@ export interface SettingsAPI {
   onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
   /** Sends the key to its own provider once, to see whether it is accepted. */
   checkKey: (provider: string, key: string) => Promise<{ ok: boolean | null; message: string }>
+  /** What is known about these keys (provider id -> key): in use before, accepted, refused, or new. */
+  keyStates: (keys: Record<string, string>) => Promise<Record<string, 'known' | 'accepted' | 'refused' | 'new'>>
+  onKeyStates: (callback: () => void) => () => void
   /** Opens the provider's page for making a key, in the browser. */
   openKeyPage: (provider: string) => Promise<void>
   /** Asks the system for microphone access (macOS shows its dialog). Does not open the microphone. */

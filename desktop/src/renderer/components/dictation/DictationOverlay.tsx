@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useDictation } from '../../hooks/useDictation'
 import { Ghost } from '../common/Ghost'
@@ -259,7 +259,7 @@ export function DictationOverlay(): JSX.Element {
         style={{
           ...styles.pill,
           border: `1px solid ${borderColor}`,
-          boxShadow: `0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px ${shadowColor}`,
+          boxShadow: `0 2px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px ${shadowColor}`,
           opacity: phase === 'armed' ? 0.85 : 1
         }}
         data-testid="overlay-pill"
@@ -286,7 +286,7 @@ export function DictationOverlay(): JSX.Element {
             <span style={{ ...styles.text, ...styles.source }} title={sourceName} data-testid="overlay-source">{sourceName}</span>
             <WaveformBars accentColor={accentColor} />
             <span style={styles.timer}>{formatClock(elapsedSec)}</span>
-            {isLocalProvider && <OnDeviceBadge />}
+            {isLocalProvider && !hint && <OnDeviceBadge />}
             <StopButton />
           </>
         )}
@@ -341,6 +341,8 @@ export function DictationOverlay(): JSX.Element {
           <div style={styles.hint} data-testid="overlay-hint">
             <span style={styles.hintFinish}>{hint.finish}</span>
             {hint.cancel && <span style={styles.hintCancel}>&nbsp;&middot; {hint.cancel}</span>}
+            {/* Here it does not take the place of the microphone's name. */}
+            {isLocalProvider && phase === 'recording' && <span style={{ marginLeft: '8px', flexShrink: 0 }}><OnDeviceBadge /></span>}
           </div>
         )}
       </div>
@@ -363,25 +365,20 @@ function StopButton(): JSX.Element {
   )
 }
 
+/** The middle bar moves most. */
+const BAR_SHARE = [0.55, 0.8, 1, 0.8, 0.55]
+const barHeight = (level: number, share: number): string => `scaleY(${(0.15 + 0.85 * level * share).toFixed(2)})`
+
+/** The real loudness of the microphone: flat bars mean that it hears nothing. */
 function WaveformBars({ accentColor }: { accentColor: string }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  // Straight into the page, so the rest of the bar is not drawn again ten times a second.
+  useEffect(() => window.api.dictation.onLevel?.((level) => {
+    Array.from(ref.current?.children ?? []).forEach((bar, i) => { (bar as HTMLElement).style.transform = barHeight(level, BAR_SHARE[i]) })
+  }), [])
   return (
-    <div style={styles.waveform}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div
-          key={i}
-          style={{
-            ...styles.bar,
-            background: accentColor,
-            animationDelay: `${i * 0.15}s`
-          }}
-        />
-      ))}
-      <style>{`
-        @keyframes waveform-bounce {
-          0%, 100% { transform: scaleY(0.4); }
-          50% { transform: scaleY(1); }
-        }
-      `}</style>
+    <div ref={ref} style={styles.waveform} data-testid="overlay-level" aria-hidden="true">
+      {BAR_SHARE.map((share, i) => <div key={i} style={{ ...styles.bar, background: accentColor, transform: barHeight(0, share) }} />)}
     </div>
   )
 }
@@ -394,6 +391,9 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'flex-end',
+    // Room for the whole shadow: the window ends here.
+    paddingBottom: '14px',
+    boxSizing: 'border-box',
     background: 'transparent'
   },
   pill: {
@@ -404,7 +404,7 @@ const styles: Record<string, React.CSSProperties> = {
     // The window is 420 px wide; the rest is for the shadow.
     maxWidth: '396px',
     boxSizing: 'border-box',
-    padding: '10px 20px',
+    padding: '10px 16px',
     borderRadius: '30px',
     // Cool-dark pill, theme-invariant (docs/design/tokens.css).
     background: 'var(--wsp-pill-bg)',
@@ -429,6 +429,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   hint: {
     display: 'flex',
+    alignItems: 'center',
     maxWidth: '100%',
     color: 'rgba(255, 255, 255, 0.7)',
     fontSize: '11px',
@@ -497,7 +498,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     letterSpacing: '0.06em',
     color: 'var(--wsp-ondevice-fg)',
-    padding: '3px 8px',
+    padding: '1px 8px',
     borderRadius: '999px',
     background: 'var(--wsp-ondevice-bg)',
     border: '1px solid var(--wsp-ondevice-border)'
@@ -561,7 +562,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: '3px',
     height: '100%',
     borderRadius: '2px',
-    animation: 'waveform-bounce 0.8s ease-in-out infinite',
+    transition: 'transform 0.1s linear',
     transformOrigin: 'center'
   }
 }

@@ -8,6 +8,7 @@
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/AssemblyAIProvider.swift.
 import { app } from 'electron'
 import { recordTranscriptionError } from '../errorHandler'
+import { markRetryable } from '../stt/retry'
 import { assemblyAISegments, type SpeakerSegment, type AssemblyAIUtterance } from '../dictation/conversation'
 
 export interface DiarizedResult {
@@ -63,6 +64,8 @@ async function assemblyRequest(url: string, init: RequestInit, step: string): Pr
   if (!response.ok) {
     if (isDev()) console.error(`[Whisperio] AssemblyAI ${step} error body: ${rawText}`)
     const err = new Error(`AssemblyAI ${step} error ${response.status}`)
+    // Only the first step: later the audio is there already, and starting over would send it twice.
+    if (step === 'upload') markRetryable(err, response.status, response.headers?.get('retry-after'))
     recordTranscriptionError(err, 'assemblyai')
     throw err
   }

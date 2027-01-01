@@ -7,7 +7,6 @@ import { type ToneProfileId } from './ContextTonePanel'
 import { type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
-import { isSetUp } from './setupState'
 import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
 import { StatusHeader } from './StatusHeader'
@@ -16,7 +15,7 @@ import { RecentErrorsPanel } from './RecentErrorsPanel'
 import { GetStartedCard, TryItCard, GeneralTab } from './GeneralTab'
 import { ProvidersTab } from './ProvidersTab'
 import { type MediaDeviceOption, AudioTab } from './AudioTab'
-import { HotkeysTab, hotkeyTrouble } from './HotkeysTab'
+import { HotkeysTab, hotkeyTrouble, HOLD_WORKS } from './HotkeysTab'
 import { SyncTab } from './SyncTab'
 
 type TabId = 'general' | 'providers' | 'audio' | 'hotkeys' | 'sync' | 'recordings' | 'privacy' | 'usage' | 'updates'
@@ -431,11 +430,29 @@ export function SettingsForm(): ReactElement {
     openai: apiKey, elevenlabs: elevenlabsApiKey, selfhosted: openaiBaseUrl, replicate: replicateApiKey,
     groq: groqApiKey, deepgram: deepgramApiKey, assemblyai: assemblyaiApiKey, mistral: mistralApiKey
   }
-  /** Provider id -> the key it refused. Another key in the field is a new chance. */
-  const [refused, setRefused] = useState<Record<string, string>>({})
-  const refusedName = providerChain.find((id) => !!refused[id] && refused[id] === (credentials as Record<string, string>)[id])
-  const usable = Object.fromEntries(Object.entries(credentials).map(([id, key]) => [id, !!key && refused[id] === key ? '' : key]))
-  const ready = isSetUp({ providerChain, credentials: usable })
+  /** What the providers said about these keys; null until the main process has answered for the first time. */
+  const [states, setStates] = useState<Awaited<ReturnType<Window['api']['settings']['keyStates']>> | null>(null)
+  /** Provider id -> a key that was checked without a clear answer, for example offline. */
+  const [unclear, setUnclear] = useState<Record<string, string>>({})
+  const credentialsText = JSON.stringify(credentials)
+  useEffect(() => {
+    if (loading) return undefined
+    let current = true
+    const ask = (): void => {
+      window.api.settings.keyStates(JSON.parse(credentialsText)).then((st) => { if (current) setStates(st) }).catch(() => {})
+    }
+    ask()
+    const off = window.api.settings.onKeyStates(ask)
+    return () => { current = false; off() }
+  }, [credentialsText, loading])
+  const keyOf = (id: string): string => (credentials as Record<string, string>)[id] ?? ''
+  const works = (id: string): boolean => id === 'parakeet' ||
+    (id === 'selfhosted' ? /^https?:\/\/[^\s/]/i.test(keyOf(id).trim()) : !!keyOf(id).trim() && (!states || states[id] === 'known' || states[id] === 'accepted'))
+  const ready = providerChain.some(works)
+  const refusedName = providerChain.find((id) => !!keyOf(id).trim() && states?.[id] === 'refused')
+  const uncheckedName = providerChain.find((id) => id !== 'selfhosted' && !!keyOf(id).trim() && states?.[id] !== 'refused')
+  /** Worth a try: it works, or the provider could not say. */
+  const canTry = ready || (!!uncheckedName && unclear[uncheckedName] === keyOf(uncheckedName))
   const [hotkeys, setHotkeys] = useState<HotkeyStatus | null>(null)
   useEffect(() => {
     window.api.settings.hotkeyStatus().then(setHotkeys).catch(() => {})
@@ -448,7 +465,9 @@ export function SettingsForm(): ReactElement {
   const problem: { label: string; detail: string; tab: TabId } | null = !ready
     ? refusedName
       ? { label: 'Key refused', detail: `${providerName(refusedName)} does not accept the key. Open Providers.`, tab: 'providers' }
-      : { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
+      : uncheckedName
+        ? { label: 'Key not checked', detail: `It is not known yet whether ${providerName(uncheckedName)} accepts the key. Open Providers and press Check key, or just dictate something.`, tab: 'providers' }
+        : { label: 'Needs setup', detail: 'No provider can transcribe yet. Open Providers.', tab: 'providers' }
     : noMicrophone
       ? { label: 'No microphone', detail: 'No microphone found. Open Audio.', tab: 'audio' }
       : trouble
@@ -461,14 +480,18 @@ export function SettingsForm(): ReactElement {
   const readyBefore = useRef<boolean | null>(null)
   useEffect(() => {
     if (loading) return
-    if (readyBefore.current === false && ready) setTryIt(true)
-    readyBefore.current = ready
-  }, [loading, ready])
+    if (!states) return
+    if (readyBefore.current === false && canTry) setTryIt(true)
+    readyBefore.current = canTry
+  }, [loading, states, canTry])
   const [canStoreKeys, setCanStoreKeys] = useState(true)
   useEffect(() => {
     window.api.settings.keyStorageAvailable().then(setCanStoreKeys).catch(() => {})
   }, [])
   const keysNotStored = !canStoreKeys && Object.entries(credentials).some(([id, key]) => id !== 'selfhosted' && !!key?.trim())
+
+  const hold = hotkeyMode === 'hold' && HOLD_WORKS
+  const tryCard = tryIt && canTry ? <TryItCard hotkey={workingHotkey} hold={hold} onDone={() => setTryIt(false)} s={s} theme={theme} /> : null
 
   if (loading) {
     return (
@@ -602,14 +625,12 @@ export function SettingsForm(): ReactElement {
             <>
               <div style={s.scrollArea}>
                 <div style={s.container}>
-                  {tryIt && ready && (activeTab === 'general' || activeTab === 'providers') && (
-                    <TryItCard hotkey={workingHotkey} hold={hotkeyMode === 'hold'} onDone={() => setTryIt(false)} s={s} theme={theme} />
-                  )}
+                  {activeTab === 'general' && tryCard}
 
                   {activeTab === 'general' && !ready && (
                     <GetStartedCard
                       hotkey={workingHotkey}
-                      hold={hotkeyMode === 'hold'}
+                      hold={hold}
                       onOpenProviders={() => setActiveTab('providers')}
                       s={s}
                       theme={theme}
@@ -642,7 +663,8 @@ export function SettingsForm(): ReactElement {
                   {activeTab === 'providers' && (
                     <ProvidersTab
                       credentials={credentials}
-                      onKeyChecked={(id, key, ok) => setRefused((all) => ({ ...all, [id]: ok === false ? key : '' }))}
+                      onKeyChecked={(id, key, ok) => setUnclear((u) => ({ ...u, [id]: ok === null ? key : '' }))}
+                      tryIt={tryCard}
                       providerChain={providerChain}
                       setProviderChain={setProviderChain}
                       apiKey={apiKey}
@@ -758,7 +780,7 @@ export function SettingsForm(): ReactElement {
                   )}
 
                   {activeTab === 'updates' && (
-                    <UpdatesTab state={updater} s={s} theme={theme} />
+                    <UpdatesTab automatic={checkForUpdates} state={updater} s={s} theme={theme} />
                   )}
                 </div>
               </div>

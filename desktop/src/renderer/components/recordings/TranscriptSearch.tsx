@@ -141,6 +141,9 @@ function makeStyles(theme: Theme): Record<string, CSSProperties> {
       background: theme.inputBg,
       border: `1px solid ${theme.inputBorder}`,
       borderRadius: '12px',
+      // The clear button is taller than the text and comes and goes.
+      minHeight: '42px',
+      boxSizing: 'border-box',
       padding: '8px 12px'
     },
     icon: {

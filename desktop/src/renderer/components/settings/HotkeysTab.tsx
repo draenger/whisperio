@@ -4,6 +4,11 @@ import { blocksTyping, hotkeyProblem } from '../../../shared/hotkey'
 import { makeStyles } from './styles'
 import { Keycaps, SectionHeader } from './controls'
 
+/** Same rule as isHoldSupported() in main/dictation/overlayHint.ts. */
+export const HOLD_WORKS = !/linux/i.test(navigator.platform)
+/** Only Ctrl, Alt, Shift or Cmd/Win came through for this long. */
+const ONLY_MODIFIERS_MS = 1000
+
 type HotkeyField = 'dictation' | 'send' | 'command' | 'output'
 
 /** Hotkey recorder row — Keycaps + Change/Cancel + clear ×, per
@@ -221,6 +226,18 @@ export function HotkeysTab({
     const pressed = new Map<string, string>()
     const held = (name: string): boolean => [...pressed.values()].includes(name)
     let bestCombo = ''
+    let waiting: ReturnType<typeof setTimeout> | undefined
+    /** The other program may have got the releases too, so what counts as held has to be checked. */
+    let doubtful = false
+    /** A combination that another program uses never arrives here; only its Ctrl or Alt does. */
+    const watchModifiers = (combo: string): void => {
+      clearTimeout(waiting)
+      if (!combo || combo.split('+').some((k) => !/^(Ctrl|Alt|Shift|Meta)$/.test(k))) return
+      waiting = setTimeout(() => {
+        doubtful = true
+        setRefused(`Only ${combo} arrived. If you pressed another key with it, another program is using that combination. Choose a different one.`)
+      }, ONLY_MODIFIERS_MS)
+    }
 
     function toAccelerator(key: string): string {
       if (key === ' ') return 'Space'
@@ -268,12 +285,24 @@ export function HotkeysTab({
         return
       }
 
+      if (doubtful && !e.repeat) {
+        doubtful = false
+        for (const [code, name] of pressed) {
+          if ((name === 'Control' && !e.ctrlKey) || (name === 'Alt' && !e.altKey) || (name === 'Shift' && !e.shiftKey) || (name === 'Meta' && !e.metaKey)) pressed.delete(code)
+        }
+      }
+
       // The key's own letter or digit, not what Shift or AltGr turns it into.
       const plain = e.key.length === 1 && !/^[a-z0-9]$/i.test(e.key) ? e.code.match(/^(?:Key|Digit)(.)$/)?.[1] : undefined
       // Shift held before Alt makes Linux call Alt "Meta". The physical key does not lie.
       const modifier = e.key === 'AltGraph' ? undefined : e.code?.match(/^(Control|Alt|Shift|Meta)(?:Left|Right)$/)?.[1]
       pressed.set(e.code || e.key, modifier ?? plain ?? e.key)
-      bestCombo = buildCombo()
+      const combo = buildCombo()
+      if (combo !== bestCombo) {
+        setRefused('')
+        watchModifiers(combo)
+      }
+      bestCombo = combo
       setLiveKeys(bestCombo)
     }
 
@@ -284,6 +313,7 @@ export function HotkeysTab({
       pressed.delete(e.code || e.key)
 
       if (pressed.size === 0 && bestCombo) {
+        clearTimeout(waiting)
         // All keys released — finalize
         const problem = hotkeyProblem(bestCombo, othersRef.current(recordingField!))
         if (!problem) stopRecording(bestCombo)
@@ -296,11 +326,12 @@ export function HotkeysTab({
     }
 
     // The window lost focus: the releases will never arrive.
-    const forget = (): void => { pressed.clear(); bestCombo = ''; setLiveKeys('') }
+    const forget = (): void => { pressed.clear(); bestCombo = ''; setLiveKeys('') } // the hint about the modifiers may still come
     window.addEventListener('blur', forget)
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('keyup', handleKeyUp, true)
     return () => {
+      clearTimeout(waiting)
       window.removeEventListener('blur', forget)
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
@@ -327,16 +358,22 @@ export function HotkeysTab({
         />
 
         <div style={{ marginTop: '10px', marginBottom: '6px' }}>
-          <label htmlFor="hotkey-mode" style={s.label}>Dictation Hotkey Mode</label>
-          <select id="hotkey-mode"
-            value={hotkeyMode}
-            onChange={(e) => setHotkeyMode(e.target.value === 'hold' ? 'hold' : 'toggle')}
-            style={s.select}
-          >
-            <option value="toggle">Toggle (press to start, press again to stop)</option>
-            <option value="hold">Hold to talk</option>
-          </select>
-          <span style={s.hint}>{hotkeyMode === 'hold' ? 'Hold the hotkey while speaking, release to transcribe.' : 'Press the hotkey, speak, press it again to transcribe.'}</span>
+          {HOLD_WORKS ? (
+            <>
+              <label htmlFor="hotkey-mode" style={s.label}>Dictation Hotkey Mode</label>
+              <select id="hotkey-mode"
+                value={hotkeyMode}
+                onChange={(e) => setHotkeyMode(e.target.value === 'hold' ? 'hold' : 'toggle')}
+                style={s.select}
+              >
+                <option value="toggle">Toggle (press to start, press again to stop)</option>
+                <option value="hold">Hold to talk</option>
+              </select>
+              <span style={s.hint}>{hotkeyMode === 'hold' ? 'Hold the hotkey while speaking, release to transcribe.' : 'Press the hotkey, speak, press it again to transcribe.'}</span>
+            </>
+          ) : (
+            <span style={s.hint}>Press the hotkey, speak, press it again to transcribe. Hold to talk does not exist on Linux, because the app is not told there when you let go of the key.</span>
+          )}
         </div>
 
         <HotkeyInput

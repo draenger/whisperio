@@ -115,7 +115,7 @@ export function mistralTranscribe(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] Mistral API error body: ${responseBody}`)
-          const err = apiError('Mistral', response.statusCode, responseBody)
+          const err = apiError('Mistral', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'mistral')
           settle(reject)(err)
           return

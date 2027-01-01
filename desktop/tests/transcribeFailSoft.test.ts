@@ -288,7 +288,7 @@ describe('transcribeConversation wiring', () => {
       })
       .mockImplementation(() => ({}))
     await expect(transcribeConversation(AUDIO, 'a.webm')).rejects.toThrow(/No OpenAI API key/)
-    expect(mockNotifyFailure).toHaveBeenCalledWith([expect.objectContaining({ provider: 'unknown' })])
+    expect(mockNotifyFailure).toHaveBeenCalledWith([expect.objectContaining({ provider: 'unknown' })], true)
   })
 
   it('wraps a non-Error rejection for the failure toast and rethrows it unchanged', async () => {
@@ -297,7 +297,7 @@ describe('transcribeConversation wiring', () => {
     await expect(transcribeConversation(AUDIO, 'a.webm')).rejects.toBe('plain string failure')
     expect(mockNotifyFailure).toHaveBeenCalledWith([
       { provider: 'deepgram', message: 'plain string failure' }
-    ])
+    ], true)
   })
 
   it('passes default model/lang to Deepgram and AssemblyAI diarized clients', async () => {
@@ -396,7 +396,7 @@ describe('transcribeAudio provider wiring', () => {
     expect(mockNotifyFailure).toHaveBeenCalledWith([
       { provider: 'groq', message: 'groq exploded' },
       { provider: 'mistral', message: 'mistral down' }
-    ])
+    ], undefined)
   })
 
   it('selfhosted: a failing on-demand local-server start does not block the request', async () => {
@@ -448,14 +448,14 @@ describe('replicate STT fail-soft paths', () => {
   })
 
   it('logs the error body only in dev builds', async () => {
-    mockFetch.mockResolvedValue(new Response('dev-body', { status: 500 }))
-    await expect(transcribeAudio(AUDIO, 'a.webm')).rejects.toThrow('Replicate API error 500')
+    mockFetch.mockResolvedValue(new Response('dev-body', { status: 400 }))
+    await expect(transcribeAudio(AUDIO, 'a.webm')).rejects.toThrow('Replicate API error 400')
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('dev-body'))
 
     vi.mocked(console.error).mockClear()
     appState.packaged = true
-    mockFetch.mockResolvedValue(new Response('prod-body', { status: 500 }))
-    await expect(transcribeAudio(AUDIO, 'a.webm')).rejects.toThrow('Replicate API error 500')
+    mockFetch.mockResolvedValue(new Response('prod-body', { status: 400 }))
+    await expect(transcribeAudio(AUDIO, 'a.webm')).rejects.toThrow('Replicate API error 400')
     expect(console.error).not.toHaveBeenCalled()
   })
 })

@@ -4,6 +4,7 @@ import { recordTranscriptionError, describeTranscriptionError, notifyTranscripti
 import { deepgramTranscribeDiarized } from '../llm/deepgram'
 import { assemblyAITranscribeDiarized } from '../llm/assembly'
 import { chosenForConversation, noConversationProviderMessage } from './chosen'
+import { withOneRetry } from './retry'
 import type { DiarizedResult } from './common'
 import { elevenLabsTranscribeDiarized } from './elevenlabs'
 import { openAITranscribeDiarized } from './openai'
@@ -26,12 +27,12 @@ export async function transcribeConversation(
     /* keep 'unknown' */
   }
   try {
-    return await transcribeConversationInner(audioBuffer, filename)
+    return await withOneRetry(() => transcribeConversationInner(audioBuffer, filename))
   } catch (err) {
     // Providers only record; this single-provider flow has no fallback, so
     // notify here (after an await, in scope).
     const e = err instanceof Error ? err : new Error(String(err))
-    notifyTranscriptionFailure([describeTranscriptionError(e, diarizingProvider)])
+    notifyTranscriptionFailure([describeTranscriptionError(e, diarizingProvider)], true)
     throw err
   }
 }

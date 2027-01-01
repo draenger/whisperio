@@ -352,6 +352,15 @@ describe('errorHandler', () => {
       expect(live.webContents.send).toHaveBeenCalledWith('errors:new', expect.objectContaining({ message: 'Key rejected (2 providers failed)' }))
     })
 
+    it('says that the recording is not lost, when it is in the history', () => {
+      notifyTranscriptionFailure([err('Key rejected.')], true)
+      notifyTranscriptionFailure([err('Key rejected.'), err('Timed out')], true)
+      expect(mockNotificationShow.mock.calls.map(([n]) => n.body)).toEqual([
+        'Key rejected. The recording is kept in Recordings.',
+        'Key rejected. (2 providers failed). The recording is kept in Recordings.'
+      ])
+    })
+
     it('a single failure has no count, and destroyed windows are skipped', () => {
       mockGetAllWindows.mockReturnValue([dead, live] as never)
       notifyTranscriptionFailure([err('Key rejected')])

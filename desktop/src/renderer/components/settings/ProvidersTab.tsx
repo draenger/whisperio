@@ -27,7 +27,7 @@ const ALL_PROVIDERS: { id: string; label: string; desc: string }[] = [
 export function ProvidersTab({
   credentials,
   onKeyChecked,
-  providerChain, setProviderChain,
+  providerChain, setProviderChain, tryIt,
   apiKey, setApiKey,
   openaiBaseUrl, setOpenaiBaseUrl,
   whisperModel, setWhisperModel,
@@ -61,6 +61,8 @@ export function ProvidersTab({
   credentials: Record<string, string>
   onKeyChecked: (provider: string, key: string, ok: boolean | null) => void
   providerChain: string[]
+  /** Shown under the key once it can be tried. */
+  tryIt?: ReactElement | null
   setProviderChain: (v: string[]) => void
   apiKey: string
   setApiKey: (v: string) => void
@@ -332,6 +334,7 @@ export function ProvidersTab({
                         <ApiKeyField check="mistral" onChecked={(key, ok) => onKeyChecked("mistral", key, ok)} provider="Mistral" value={mistralApiKey} onChange={setMistralApiKey} placeholder="api key..." s={s} />
                       </>
                     )}
+                    {tryIt}
                   </div>
                 )}
               </div>

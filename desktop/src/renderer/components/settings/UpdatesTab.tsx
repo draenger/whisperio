@@ -88,7 +88,13 @@ export function UpdateBanner({ state, theme }: { state: UpdaterState | null; the
 }
 
 /** Dedicated Updates settings tab. */
-export function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s: ReturnType<typeof makeStyles>; theme: Theme }): ReactElement {
+export function UpdatesTab({ state, s, theme, automatic }: {
+  /** Checks on its own; otherwise only on request. */
+  automatic: boolean
+  state: UpdaterState | null
+  s: ReturnType<typeof makeStyles>
+  theme: Theme
+}): ReactElement {
   const [installing, setInstalling] = useState(false)
   const status = state?.status ?? 'idle'
   const checking = status === 'checking'
@@ -197,10 +203,12 @@ export function UpdatesTab({ state, s, theme }: { state: UpdaterState | null; s:
       <div style={s.card}>
         <SectionHeader title="How updates work" s={s} theme={theme} />
         <span style={s.hint}>
-          Whisperio checks for updates automatically on launch and every 4 hours. New versions download
-          quietly in the background — you keep working while it downloads. When it's ready you'll see a
-          notification and a “Restart now” button here (and in the tray menu). The update installs the next
-          time Whisperio restarts.
+          {automatic
+            ? 'Whisperio looks for updates after the start and every 4 hours.'
+            : 'Whisperio looks for updates only when you ask it to, because “Check for updates” is off in General.'}{' '}
+          A new version downloads in the background while you keep working. When it is ready, you get a
+          notification and a “Restart now” button here and in the tray menu. It is installed the next time
+          Whisperio restarts.
         </span>
       </div>
     </>

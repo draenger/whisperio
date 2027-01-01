@@ -554,6 +554,11 @@ const guardedBarVisible = guardOn((event, visible: unknown) => {
   cue('start')
 })
 
+/** The recording window measures, every bar shows it. */
+const guardedLevel = guardOn((event, level: unknown) => {
+  if (isCapturing(state) && isRecorder(event.sender) && typeof level === 'number' && level >= 0 && level <= 1) broadcastToOverlays('dictation:level', level)
+})
+
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---
 // Thin wrappers over the same handlers the hotkeys use; no logic duplicated.
 // A null accelerator means the hold-to-talk release watcher is never started.
@@ -821,6 +826,7 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:bar-shown', guardedBarShown)
   ipcMain.on('dictation:bar-ready', guardedBarReady)
   ipcMain.on('dictation:bar-visible', guardedBarVisible)
+  ipcMain.on('dictation:level', guardedLevel)
   ipcMain.handle('dictation:result', guard(handleResult))
   onHotkeysChanged?.(getHotkeyStatus())
 }

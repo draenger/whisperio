@@ -115,7 +115,7 @@ export function groqTranscribe(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] Groq API error body: ${responseBody}`)
-          const err = apiError('Groq', response.statusCode, responseBody)
+          const err = apiError('Groq', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'groq')
           settle(reject)(err)
           return

@@ -71,7 +71,7 @@ function deepgramRequest(url: string, apiKey: string, audioBuffer: Buffer): Prom
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] Deepgram API error body: ${responseBody}`)
-          const err = apiError('Deepgram', response.statusCode, responseBody)
+          const err = apiError('Deepgram', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'deepgram')
           settle(reject)(err)
           return

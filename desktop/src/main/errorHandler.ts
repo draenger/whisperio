@@ -136,14 +136,15 @@ export function recordTranscriptionError(error: Error, provider: string): Whispe
 
 /**
  * One notification for a failed provider chain: the primary (first) failure's
- * friendly message, plus a count when more than one provider failed.
+ * friendly message, plus a count when more than one provider failed. `kept`: the
+ * recording is in the history, so nothing is lost.
  */
-export function notifyTranscriptionFailure(errors: WhisperioError[]): void {
+export function notifyTranscriptionFailure(errors: WhisperioError[], kept = false): void {
   const primary = errors[0]
   if (!primary) return
   const message =
     errors.length > 1 ? `${primary.message} (${errors.length} providers failed)` : primary.message
-  notifyError('Transcription Error', message)
+  notifyError('Transcription Error', kept ? `${message.replace(/([^.!?])$/, '$1.')} The recording is kept in Recordings.` : message)
   emitErrorToRenderer({ ...primary, message })
 }
 

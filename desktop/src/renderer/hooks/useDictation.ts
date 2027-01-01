@@ -8,6 +8,7 @@ import { planAudioFormats } from '../audio/formatPlan'
 import { webmToWav } from '../audio/webmToWav'
 import { micErrorMessage } from '../audio/micError'
 import { micLabel } from '../audio/micLabel'
+import { watchLevel } from '../audio/level'
 import { StartGuard, decideAfterGetUserMediaFailure } from '../audio/startGuard'
 
 /** Decode a recording and report whether it contains speech. Fails OPEN:
@@ -59,6 +60,7 @@ interface Capture {
   recorder: MediaRecorder | null
   chunks: Blob[]
   startedAt: number
+  stopLevel?: () => void
 }
 
 interface UseDictationReturn {
@@ -131,6 +133,7 @@ export function useDictation(): UseDictationReturn {
     const capture = captureRef.current
     if (!capture) return
     captureRef.current = null
+    capture.stopLevel?.()
     capture.stream.getTracks().forEach((t) => t.stop())
     window.api.dictation.reportMicLive?.(false)
   }, [])
@@ -220,6 +223,7 @@ export function useDictation(): UseDictationReturn {
         console.error('[Whisperio] MediaRecorder error:', e)
       }
       recorder.start(250)
+      capture.stopLevel = watchLevel(recorder.stream, (level) => window.api.dictation.reportLevel?.(level))
     } catch (err) {
       console.error('[Whisperio] Failed to start recording:', err)
       if (isCurrent()) {
@@ -353,7 +357,7 @@ export function useDictation(): UseDictationReturn {
           console.log(`[Whisperio] Silence trim skipped: trimmed wav ${trimmedWav.byteLength} B not smaller than original ${arrayBuffer.byteLength} B or over provider cap`)
         }
       }
-      const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer)
+      const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer, savedRecordingId !== null)
       console.log(`[Whisperio] Transcription result: ${text.length} chars`) // never log what was said
 
       // Update recording with successful transcription

@@ -1,26 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const fetchNoRedirect = vi.hoisted(() => vi.fn())
-vi.mock('../src/main/llm/provider', () => ({ fetchNoRedirect }))
+const netFetch = vi.hoisted(() => vi.fn())
+vi.mock('electron', () => ({ net: { fetch: netFetch } }))
 import { checkProviderKey, keyPageUrl } from '../src/main/providerKeys'
 
-const answer = (status: number, body = ''): void => { fetchNoRedirect.mockResolvedValue(new Response(body, { status })) }
+const answer = (status: number, body = ''): void => { netFetch.mockResolvedValue(new Response(body, { status })) }
 
 describe('provider keys', () => {
-  beforeEach(() => { fetchNoRedirect.mockReset() })
+  beforeEach(() => { netFetch.mockReset() })
 
   it('sends the trimmed key only to its own provider', async () => {
     answer(200)
     expect((await checkProviderKey('groq', ' abc ')).ok).toBe(true)
-    expect(fetchNoRedirect).toHaveBeenCalledTimes(1)
-    const [url, init] = fetchNoRedirect.mock.calls[0]
+    expect(netFetch).toHaveBeenCalledTimes(1)
+    const [url, init] = netFetch.mock.calls[0]
     expect(new URL(url).hostname).toBe('api.groq.com')
     expect(init.headers).toEqual({ Authorization: 'Bearer abc' })
+    // A key never follows a redirect.
+    expect(init.redirect).toBe('error')
   })
 
   it.each([['selfhosted', 'k'], ['__proto__', 'k'], ['constructor', 'k'], [null, 'k'], ['openai', ''], ['openai', 5]])('asks nobody for %s / "%s"', async (provider, key) => {
     expect((await checkProviderKey(provider, key)).ok).toBe(false)
-    expect(fetchNoRedirect).not.toHaveBeenCalled()
+    expect(netFetch).not.toHaveBeenCalled()
   })
 
   it('tells a wrong key from a provider with a problem', async () => {
@@ -33,7 +35,7 @@ describe('provider keys', () => {
       expect(down.ok).toBeNull()
       expect(down.message).not.toContain('does not accept')
     }
-    fetchNoRedirect.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'))
+    netFetch.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'))
     expect((await checkProviderKey('openai', 'k')).ok).toBeNull()
   })
 
@@ -52,7 +54,7 @@ describe('provider keys', () => {
   })
 
   it('never repeats the key in an error', async () => {
-    fetchNoRedirect.mockRejectedValue(new TypeError('invalid header value: Bearer secret-key'))
+    netFetch.mockRejectedValue(new TypeError('invalid header value: Bearer secret-key'))
     expect((await checkProviderKey('openai', 'secret-key')).message).not.toContain('secret-key')
   })
 

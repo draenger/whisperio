@@ -186,7 +186,7 @@ beforeEach(async () => {
       onOverlayInfo: on('dictation:overlay-info'), onMicLive: on('dictation:mic-live'), onPasted: on('dictation:pasted'),
       sendResult: invoke('dictation:result'), requestStop: send('dictation:stop'), reportMicLive: send('dictation:mic-live'),
       reportReady: send('dictation:overlay-ready'), reportBarReady: send('dictation:bar-ready'), reportBarShown: send('dictation:bar-shown'),
-      reportBarVisible: send('dictation:bar-visible'), onCue: on('dictation:cue'),
+      reportBarVisible: send('dictation:bar-visible'), onCue: on('dictation:cue'), onLevel: on('dictation:level'), reportLevel: send('dictation:level'),
       appendDraft: vi.fn(async () => {}), reportError: vi.fn(async () => {}), transcribe: async () => 'two words'
     },
     settings: { load: async () => ({ saveRecordings: true, sttProvider: 'openai', providerChain: ['openai'], inputDeviceId: '' }) },
@@ -428,6 +428,27 @@ describe('a full-screen program covers the bar', () => {
     await EVENTS.dictate()
     await flush(300)
     expect(bus.cues).toEqual(['start', 'end'])
+  })
+
+  it('the bars follow the microphone while it is open, and nothing else', async () => {
+    const heights = (): string[] => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="overlay-level"] > *')).map((b) => b.style.transform)
+    await EVENTS.dictate()
+    await flush(300)
+    const flat = heights()
+    expect(new Set(flat)).toEqual(new Set(['scaleY(0.15)']))
+    window.api.dictation.reportLevel(1)
+    expect(heights()[2]).toBe('scaleY(1.00)')
+    for (const odd of [-1, 2, NaN, '1', undefined]) window.api.dictation.reportLevel(odd as number)
+    expect(heights()[2]).toBe('scaleY(1.00)')
+    window.api.dictation.reportLevel(0)
+    expect(heights()).toEqual(flat)
+    await EVENTS.dictate()
+    await flush(300)
+    const late = vi.fn()
+    const off = window.api.dictation.onLevel(late)
+    window.api.dictation.reportLevel(1)
+    off()
+    expect(late).not.toHaveBeenCalled()
   })
 
   it('no sound in the usual way, or when the user switched it off', async () => {

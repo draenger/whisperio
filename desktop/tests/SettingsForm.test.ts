@@ -74,6 +74,14 @@ function mockModelsApi(overrides: {
   return { downloadCustom, cancelDownload }
 }
 
+/** Main's side: keys from the first load are known, others are what the test says. */
+let keyAnswers: Record<string, 'accepted' | 'refused'> = {}
+let tellKeyStates = (): void => {}
+const knownKeys = new Set<string>(['sk-test'])
+const keyStates = async (keys: Record<string, string>): Promise<Record<string, string>> =>
+  Object.fromEntries(Object.entries(keys).filter(([, k]) => !!k).map(([id, k]) => [id, keyAnswers[k] ?? (knownKeys.has(k) ? 'known' : 'new')]))
+const onKeyStates = (cb: () => void): (() => void) => { tellKeyStates = cb; return () => {} }
+
 describe('SelfhostedSettings — custom model URL (formerly-unreachable ModelsTab feature)', () => {
   it('renders the ported Custom Model URL fields next to the catalog list', async () => {
     mockModelsApi()
@@ -174,7 +182,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
       settings: {
         load,
         save: vi.fn().mockResolvedValue({}),
-        keyStorageAvailable: vi.fn().mockResolvedValue(true), hotkeyStatus: vi.fn().mockResolvedValue(null), onHotkeysChanged: vi.fn(() => () => {}),
+        keyStorageAvailable: vi.fn().mockResolvedValue(true), hotkeyStatus: vi.fn().mockResolvedValue(null), onHotkeysChanged: vi.fn(() => () => {}), keyStates, onKeyStates,
         pauseHotkeys: vi.fn(),
         resumeHotkeys: vi.fn(),
         onSetTab: vi.fn().mockReturnValue(() => {})
@@ -343,27 +351,83 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText('OpenAI accepts this key.')).toBeNull()
   })
 
-  it('a key the provider refused is not "Ready", and there is nothing to try', async () => {
+  it('is "Ready" only when a new key is known to work, and a refused one says so', async () => {
+    keyAnswers = {}
     mockCoreApi()
-    window.api.settings.checkKey = vi.fn().mockResolvedValueOnce({ ok: null, message: 'OpenAI is busy.' }).mockResolvedValue({ ok: false, message: 'OpenAI does not accept this key.' })
+    const answers = [{ ok: null, message: 'OpenAI is busy.' }, { ok: false, message: 'OpenAI does not accept this key.' }, { ok: true, message: 'OpenAI accepts this key.' }]
+    window.api.settings.checkKey = vi.fn(async (_p: string, key: string) => {
+      const a = answers.shift()!
+      if (a.ok !== null) { keyAnswers[key] = a.ok ? 'accepted' : 'refused'; tellKeyStates() }
+      return a
+    })
     Object.assign(window.api, { parakeet: { status: async () => ({ available: false }), onProgress: () => () => {}, onChanged: () => () => {} } })
     render(createElement(SettingsForm))
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
     fireEvent.click(screen.getByText('Providers'))
     const field = screen.getByLabelText('OpenAI API Key')
-    fireEvent.change(field, { target: { value: 'bad' } })
-    fireEvent.click(screen.getByText('Check key'))
-    await screen.findByText('OpenAI is busy.')
-    expect(screen.getByText('Ready')).toBeTruthy()
-    expect(field.getAttribute('aria-invalid')).toBe('false')
-    fireEvent.click(screen.getByText('Check key'))
-    await screen.findByText('OpenAI does not accept this key.')
-    expect(screen.getByText('Key refused')).toBeTruthy()
+    fireEvent.change(field, { target: { value: 's' } })
+    expect(await screen.findByTitle(/It is not known yet whether OpenAI accepts the key/)).toBeTruthy()
     expect(screen.queryByText('Ready')).toBeNull()
+    expect(screen.queryByText('Try it now')).toBeNull()
+    // No clear answer: worth a try, but not "Ready".
+    const check = (): void => { fireEvent.click(screen.getByRole('button', { name: 'Check key' })) }
+    check()
+    await screen.findByText('OpenAI is busy.')
+    expect(await screen.findByText('Try it now')).toBeTruthy()
+    expect(screen.queryByText('Ready')).toBeNull()
+    expect(field.getAttribute('aria-invalid')).toBe('false')
+    check()
+    expect(await screen.findByText('Key refused')).toBeTruthy()
     expect(screen.queryByText('Try it now')).toBeNull()
     expect(field.getAttribute('aria-invalid')).toBe('true')
     fireEvent.change(field, { target: { value: 'better' } })
-    expect(screen.getByText('Ready')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Key refused')).toBeNull())
+    expect(screen.queryByText('Ready')).toBeNull()
+    check()
+    expect(await screen.findByText('Ready')).toBeTruthy()
+  })
+
+  it('a dictation that the provider refused changes the status too', async () => {
+    keyAnswers = {}
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ openaiApiKey: 'sk-test' }) })
+    render(createElement(SettingsForm))
+    expect(await screen.findByText('Ready')).toBeTruthy()
+    keyAnswers = { 'sk-test': 'refused' }
+    act(() => tellKeyStates())
+    expect(await screen.findByText('Key refused')).toBeTruthy()
+    keyAnswers = {}
+  })
+
+  it('says so when only Ctrl and Alt of a new hotkey arrive, and does not keep them', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    fireEvent.keyDown(window, { key: 'Control', code: 'ControlLeft', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'Alt', code: 'AltLeft', ctrlKey: true, altKey: true })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((await screen.findByRole('alert', {}, { timeout: 2000 })).textContent).toContain('Only Ctrl+Alt arrived')
+    // The releases went to the other program as well.
+    fireEvent.keyDown(window, { key: 'F9', code: 'F9' })
+    fireEvent.keyUp(window, { key: 'F9', code: 'F9' })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getAllByText('F9').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Alt')).toBeNull()
+  })
+
+  it('tells how updates are looked for, as it is set', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ checkForUpdates: false }) })
+    const off = render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Updates'))
+    expect(screen.getByText(/only when you ask it to/)).toBeTruthy()
+    off.unmount()
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ checkForUpdates: true }) })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Updates'))
+    expect(screen.getByText(/every 4 hours/)).toBeTruthy()
   })
 
   it('says that there is no hotkey instead of naming one that does nothing', async () => {
@@ -434,8 +498,11 @@ describe('SettingsForm — settings.load() failure handling', () => {
     fireEvent.click(screen.getByText('Providers'))
     expect(screen.queryByText('Try it now')).toBeNull()
     const field = screen.getByLabelText('OpenAI API Key')
+    keyAnswers = { 'sk-new': 'accepted' }
     fireEvent.change(field, { target: { value: 'sk-new' } })
     expect(await screen.findByText('Try it now')).toBeTruthy()
+    // Under the field, so that it does not push it away.
+    expect(field.compareDocumentPosition(screen.getByText('Try it now')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByLabelText('Your first dictation').tagName).toBe('TEXTAREA')
     fireEvent.click(screen.getByText('Done'))
     expect(screen.queryByText('Try it now')).toBeNull()
@@ -497,7 +564,7 @@ describe('SettingsForm — Snippets section wiring (load -> edit -> auto-save)',
     // @ts-expect-error minimal test double — only what the Providers tab touches.
     window.api = {
       parakeet: { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) },
-      settings: { load, save, keyStorageAvailable: vi.fn().mockResolvedValue(true), hotkeyStatus: vi.fn().mockResolvedValue(null), onHotkeysChanged: vi.fn(() => () => {}), pauseHotkeys: vi.fn(), resumeHotkeys: vi.fn(), onSetTab: vi.fn().mockReturnValue(() => {}) },
+      settings: { load, save, keyStorageAvailable: vi.fn().mockResolvedValue(true), hotkeyStatus: vi.fn().mockResolvedValue(null), onHotkeysChanged: vi.fn(() => () => {}), keyStates, onKeyStates, pauseHotkeys: vi.fn(), resumeHotkeys: vi.fn(), onSetTab: vi.fn().mockReturnValue(() => {}) },
       window: { getVersion: vi.fn().mockResolvedValue('1.5.0'), minimize: vi.fn(), maximize: vi.fn(), close: vi.fn() },
       updater: {
         getStatus: vi.fn().mockResolvedValue({ status: 'idle', currentVersion: '1.5.0' }),

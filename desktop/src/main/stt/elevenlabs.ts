@@ -86,7 +86,7 @@ export function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filena
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] ElevenLabs API error body: ${responseBody}`)
-          const err = apiError('ElevenLabs', response.statusCode, responseBody)
+          const err = apiError('ElevenLabs', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'elevenlabs')
           settle(reject)(err)
           return
@@ -236,7 +236,7 @@ export function elevenLabsTranscribeDiarized(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] ElevenLabs API error body: ${responseBody}`)
-          const err = apiError('ElevenLabs', response.statusCode, responseBody)
+          const err = apiError('ElevenLabs', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'elevenlabs')
           settle(reject)(err)
           return

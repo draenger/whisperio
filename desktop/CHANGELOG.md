@@ -42,6 +42,14 @@
 - Deleting a single recording asks first.
 
 ### Fixes
+- "Ready" means that the key works: a new key has to be accepted first, and a key refused during a dictation shows as
+  "Key refused".
+- "Check key" works behind a system proxy, as the dictation does.
+- A busy provider (errors 429 and 5xx) gets one more try, after the time it asks for, if no other provider is behind it.
+- The notification about a failed transcription says that the recording is kept.
+- Hotkeys: a combination that another program uses gets a message instead of silence. "Hold to talk" is no longer
+  offered on Linux, where it never worked.
+- The bars on the recording bar show the real sound level. Flat bars mean that the microphone hears nothing.
 - Linux: the tray icon was empty.
 - The reason why "Re-transcribe" failed is shown even if you opened another tab meanwhile.
 - A downloaded update can still be installed after a later update check fails, for example without internet.

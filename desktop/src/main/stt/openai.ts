@@ -107,7 +107,7 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
         if (response.statusCode !== 200) {
           // Keep the raw provider body out of the user-facing Error message.
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = apiError(errLabel, response.statusCode, responseBody)
+          const err = apiError(errLabel, response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, errProvider)
           settle(reject)(err)
           return
@@ -244,7 +244,7 @@ export function openAITranscribeDiarized(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = apiError('OpenAI', response.statusCode, responseBody)
+          const err = apiError('OpenAI', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'openai')
           settle(reject)(err)
           return

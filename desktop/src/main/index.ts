@@ -4,6 +4,7 @@ import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording } from './dictation'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
+import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
@@ -348,7 +349,11 @@ app.whenReady().then(() => {
       if (!w.isDestroyed()) w.webContents.send('settings:secure-storage-warning', message)
     }
   })
-  ipcMain.handle('settings:load', guard(() => getEffectiveSettings()))
+  ipcMain.handle('settings:load', guard(() => {
+    const settings = getEffectiveSettings()
+    rememberKnownKeys(settings)
+    return settings
+  }))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
     // encryptHistory is owned by history:encryption:set (which proves the key works and rewrites the
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.
@@ -390,7 +395,13 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
     process.platform === 'darwin' ? systemPreferences.askForMediaAccess('microphone') : true
   ))
-  ipcMain.handle('providers:checkKey', guard((_e, provider: unknown, key: unknown) => checkProviderKey(provider, key)))
+  ipcMain.handle('providers:checkKey', guard(async (_e, provider: unknown, key: unknown) => {
+    const answer = await checkProviderKey(provider, key)
+    if (answer.ok !== null) noteKeyAnswer(String(provider), key, answer.ok ? 'accepted' : 'refused')
+    return answer
+  }))
+  ipcMain.handle('providers:keyStates', guard((_e, keys: unknown) => keyStates(keys)))
+  setKeyStateListener(() => sendToAllWindows('providers:key-states'))
   ipcMain.handle('providers:openKeyPage', guard(async (_e, provider: unknown) => {
     const url = keyPageUrl(provider)
     if (url) await shell.openExternal(url)
@@ -448,7 +459,7 @@ app.whenReady().then(() => {
   ipcMain.handle('usage:reset', guard(() => resetUsage()))
 
   // Register transcription IPC handler
-  ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown) => {
+  ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown, kept?: unknown) => {
     // Reset the local whisper-server idle clock so an actively-used server is
     // not reclaimed by the idle sweep mid-session (no-op when it's not running).
     markServerUsed()
@@ -464,7 +475,7 @@ app.whenReady().then(() => {
     // Additive: optional WAV rendition for whisper.cpp only (see audioFormat.ts).
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
-    return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true })
+    return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: kept === true })
   }))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {

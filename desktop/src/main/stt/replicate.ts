@@ -95,7 +95,7 @@ export async function replicateTranscribe(
 
   if (!response.ok) {
     if (isDev()) console.error(`[Whisperio] Replicate API error body: ${rawText}`)
-    const err = apiError('Replicate', response.status, rawText)
+    const err = apiError('Replicate', response.status, rawText, response.headers?.get('retry-after'))
     recordTranscriptionError(err, 'replicate')
     throw err
   }

@@ -760,10 +760,10 @@ describe('isProviderConfigured edges', () => {
       transcriptionPrompt: '',
       customVocabulary: ''
     })
-    mockNetRequest.mockReturnValue(createMockNetRequest(500, '{"error":"boom"}'))
+    mockNetRequest.mockReturnValue(createMockNetRequest(400, '{"error":"boom"}'))
 
     await expect(transcribeAudio(Buffer.from('audio'), 'rec.webm')).rejects.toThrow(
-      'ElevenLabs API error 500'
+      'ElevenLabs API error 400'
     )
     // openai never reached the network either — the only call is ElevenLabs'.
     expect(mockNetRequest).toHaveBeenCalledTimes(1)
