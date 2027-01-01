@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { pageZoom } from '../../ThemeContext'
 
 /** An engine that can transcribe this recording now. `on` = turned on in Providers, `goesTo` null = stays on this computer. */
 export interface EngineChoice { id: string; label: string; on: boolean; goesTo: string | null }
 
-const MENU_WIDTH = 260
+/** Space between the menu and the edge of the window. */
+const EDGE = 16
 
 /** The arrow next to "Transcribe again": the same again, with an engine the user picks by name. */
 export function EngineMenu({ theme, style, disabled, load, onPick }: {
@@ -17,9 +18,16 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
 }): ReactElement {
   const [engines, setEngines] = useState<EngineChoice[] | null>(null)
   const button = useRef<HTMLButtonElement>(null)
-  /** In a narrow window the button is so far right that the menu only fits to its left. */
-  const [toLeft, setToLeft] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
+  /** How far the menu starts from the left edge of the button, so that it is inside the window (as in CleanupMenu). */
+  const [left, setLeft] = useState(0)
+  useLayoutEffect(() => {
+    if (!engines || !menu.current || !button.current) return
+    const at = button.current.getBoundingClientRect().left / pageZoom()
+    const over = at + menu.current.offsetWidth + EDGE - window.innerWidth / pageZoom()
+    setLeft(over > 0 ? -Math.min(over, at - EDGE) : 0)
+    menu.current.scrollIntoView?.({ block: 'nearest' })
+  }, [engines])
   const items = (): HTMLElement[] => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
   useEffect(() => { if (engines) (items()[0] ?? menu.current)?.focus() }, [engines])
 
@@ -53,9 +61,8 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
         aria-haspopup="menu"
         aria-expanded={engines !== null}
         disabled={disabled}
-        onClick={(e) => {
+        onClick={() => {
           if (engines) return setEngines(null)
-          setToLeft(e.currentTarget.getBoundingClientRect().left / pageZoom() + MENU_WIDTH > window.innerWidth / pageZoom() - 16)
           void load().catch(() => []).then(setEngines)
         }}
         style={{ ...style, padding: '8px 9px', opacity: disabled ? 0.6 : 1, cursor: disabled ? 'default' : 'pointer' }}
@@ -69,7 +76,7 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
           aria-label="Transcribe again with"
           tabIndex={-1}
           style={{
-            position: 'absolute', top: 'calc(100% + 6px)', [toLeft ? 'right' : 'left']: 0, zIndex: 20, minWidth: MENU_WIDTH, maxHeight: 260, overflowY: 'auto',
+            position: 'absolute', top: 'calc(100% + 6px)', left, zIndex: 20, width: 260, boxSizing: 'border-box', maxHeight: 260, overflowY: 'auto',
             background: theme.bgSecondary, border: `1px solid ${theme.border}`, borderRadius: 10, boxShadow: 'var(--wsp-e2)',
             padding: 6, display: 'flex', flexDirection: 'column', gap: 2, outline: 'none'
           }}

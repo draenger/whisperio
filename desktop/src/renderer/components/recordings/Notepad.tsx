@@ -143,9 +143,9 @@ function Page({ day, theme, button, spoken }: { day: string; theme: Theme; butto
       {spoken.length > 0 && (
         <ul aria-label="Dictated that day" style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
           {spoken.map((r) => (
-            <li key={r.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, lineHeight: 1.5, color: theme.textSecondary }}>
+            <li key={r.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '4px 10px', fontSize: 13, lineHeight: 1.5, color: theme.textSecondary }}>
               <span style={{ fontFamily: 'var(--wsp-font-mono)', fontSize: 11, lineHeight: '20px', color: theme.textMuted }}>{timeOf(r.timestamp)}</span>
-              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{r.transcription!.trim()}</span>
+              <span style={{ flex: '1 1 130px', minWidth: 0, overflowWrap: 'anywhere' }}>{r.transcription!.trim()}</span>
               <button
                 style={small}
                 disabled={text === null}

@@ -185,7 +185,7 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     await waitFor(() => expect(reprocess).toHaveBeenCalledWith('rec-1', null, 'groq'))
   })
 
-  it('opens to the left when there is no room on the right', async () => {
+  it('moves to the left when there is no room on the right, but never out of the window', async () => {
     mockApi({ recordings: { engines: vi.fn().mockResolvedValue([{ id: 'openai', label: 'OpenAI', on: true }]) } })
     render(createElement(RecordingsView))
     await openDetail()
@@ -194,8 +194,17 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     expect((await screen.findByRole('menu')).style.left).toBe('0px')
     fireEvent.click(arrow)
     arrow.getBoundingClientRect = () => ({ left: window.innerWidth - 100 }) as DOMRect
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(260)
     fireEvent.click(arrow)
-    expect((await screen.findByRole('menu')).style.right).toBe('0px')
+    expect((await screen.findByRole('menu')).style.left).toBe('-176px')
+    fireEvent.click(arrow)
+    // Big text in a narrow window: there is hardly any room on the left either.
+    arrow.getBoundingClientRect = () => ({ left: 100 }) as DOMRect
+    vi.stubGlobal('innerWidth', 300)
+    fireEvent.click(arrow)
+    expect((await screen.findByRole('menu')).style.left).toBe('-76px')
+    vi.unstubAllGlobals()
+    width.mockRestore()
   })
 
   it('says what to do when no engine is ready', async () => {

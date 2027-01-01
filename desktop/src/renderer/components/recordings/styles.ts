@@ -66,8 +66,9 @@ export function makeStyles(theme: Theme) {
       borderRadius: '14px',
       padding: '14px 16px',
       display: 'flex',
+      flexWrap: 'wrap' as const, // with big text in a narrow window the buttons go below the words
       alignItems: 'center',
-      gap: '12px',
+      gap: '4px 12px',
       // Rows are elevated bordered cards in wz-recordings (redesign branch
       // renders them with theme.e1); the accent border on hover reads against
       // this baseline elevation.
@@ -92,7 +93,7 @@ export function makeStyles(theme: Theme) {
       color: 'inherit',
       textAlign: 'left' as const,
       cursor: 'pointer',
-      flex: 1,
+      flex: '1 1 150px',
       minWidth: 0,
       display: 'flex',
       flexDirection: 'column' as const,

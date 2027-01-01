@@ -683,7 +683,7 @@ export function RecordingsView(): ReactElement {
           <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>{recordings.length} recording{recordings.length !== 1 ? 's' : ''}</span>
           {recordings.length > 0 && <span style={s.recordingCount}>Latest first. Click any row for details.</span>}
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
           <button
             onClick={isCapturing ? () => window.api.dictation.requestStop() : startConversation}
             disabled={!conversationAvailable && !isCapturing}
