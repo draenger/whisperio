@@ -733,28 +733,55 @@ describe('recordingStore', () => {
       setMaxDiskBytes(originalCap)
     })
 
-    it('evicts oldest recordings when the total exceeds maxDiskBytes', async () => {
-      setMaxDiskBytes(30) // tiny cap: 30 bytes, evict down to 90% (27)
+    const text = { provider: 'openai', transcription: 'hello', status: 'completed' as const }
 
+    it('takes the oldest audio when there is too much of it, and keeps every text', async () => {
+      setMaxDiskBytes(30) // room is made down to 90 % of it
       const nowSpy = vi.spyOn(Date, 'now')
-      nowSpy.mockReturnValue(1_000)
-      const oldest = await saveRecording(Buffer.alloc(20), { duration: 1, provider: 'openai' })
-      nowSpy.mockReturnValue(2_000)
-      const middle = await saveRecording(Buffer.alloc(20), { duration: 2, provider: 'openai' })
-      nowSpy.mockReturnValue(3_000)
-      const newest = await saveRecording(Buffer.alloc(20), { duration: 3, provider: 'openai' })
+      const made: { id: string; filepath: string }[] = []
+      for (const time of [1_000, 2_000, 3_000]) {
+        nowSpy.mockReturnValue(time)
+        made.push(await saveRecording(Buffer.alloc(20), { duration: 1, ...text }))
+      }
       nowSpy.mockRestore()
 
-      // Only the newest survives: each 20-byte save pushes total to 40 (> 30),
-      // evicting the oldest until <= 27.
-      const list = getRecordings()
-      expect(list).toHaveLength(1)
-      expect(list[0].id).toBe(newest.id)
+      expect(getRecordings()).toHaveLength(3)
+      for (const old of made.slice(0, 2)) {
+        expect(getRecording(old.id)).toMatchObject({ transcription: 'hello', duration: 1, filename: '', size: 0, audioRemoved: 'space' })
+        expect(existsSync(old.filepath)).toBe(false)
+      }
+      expect(getRecording(made[2].id)).not.toHaveProperty('audioRemoved')
+      expect(existsSync(made[2].filepath)).toBe(true)
+    })
 
-      // Evicted recordings' files are deleted from disk.
-      expect(existsSync(oldest.filepath)).toBe(false)
-      expect(existsSync(middle.filepath)).toBe(false)
-      expect(existsSync(newest.filepath)).toBe(true)
+    it('never takes audio that has no text yet, also when that is more than the limit', async () => {
+      setMaxDiskBytes(30)
+      const waiting = [
+        await saveRecording(Buffer.alloc(20), { duration: 1, provider: 'openai', status: 'failed', error: 'x' }),
+        await saveRecording(Buffer.alloc(20), { duration: 1, provider: 'openai' }),
+        await saveRecording(Buffer.alloc(20), { duration: 1, provider: 'openai', status: 'completed', transcription: ' ' })
+      ]
+      await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+      for (const r of waiting) expect(existsSync(r.filepath)).toBe(true)
+
+      // Once there is a text, the next recording may take the audio.
+      await updateRecording(waiting[0].id, { status: 'completed', transcription: 'now there is one' })
+      await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+      expect(existsSync(waiting[0].filepath)).toBe(false)
+      expect(getRecording(waiting[0].id)?.transcription).toBe('now there is one')
+    })
+
+    it('audio that is in use now stays, with its entry', async () => {
+      setMaxDiskBytes(30)
+      const old = await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+      vi.mocked(unlinkSync).mockImplementation(() => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }) })
+      try {
+        await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+      } finally {
+        vi.mocked(unlinkSync).mockReset()
+        vi.mocked(unlinkSync).mockImplementation((await vi.importActual<typeof import('fs')>('fs')).unlinkSync)
+      }
+      expect(getRecording(old.id)).toMatchObject({ filepath: old.filepath, size: 20 })
     })
 
     it('never evicts the recording just saved, even if it alone exceeds the cap', async () => {
@@ -1007,6 +1034,19 @@ describe('the own version of a text', () => {
     expect(await editText(talk.id, 'mine', 'Speaker 1: hi')).toBeNull()
     await deleteRecording(id)
     expect(await editText(id, 'mine', 'as heard')).toBeNull()
+  })
+
+  it('one turn of a conversation: the text of the whole follows, the others stay, and the way back is kept', async () => {
+    const { id } = await made('Speaker 1: hi\n\nAnna: helo', {
+      segments: [{ speaker: 'a', start: 0, end: 1, text: 'hi' }, { speaker: 'b', start: 1, end: 2, text: 'helo' }]
+    })
+    await updateRecording(id, { speakerNames: { b: 'Anna' } })
+    const changed = await editText(id, 'hello', 'helo', 1)
+    expect(changed).toMatchObject({ transcription: 'Speaker 1: hi\n\nAnna: hello', editedAt: expect.any(Number) })
+    expect(changed!.segments).toEqual([{ speaker: 'a', start: 0, end: 1, text: 'hi' }, { speaker: 'b', start: 1, end: 2, text: 'hello', originalText: 'helo' }])
+    expect(await editText(id, 'x', 'helo', 1)).toBeNull()
+    for (const turn of [-1, 2, 0.5, NaN]) expect(await editText(id, 'x', 'hi', turn)).toBeNull()
+    expect((await editText(id, 'helo', 'hello', 1))!.segments![1]).toEqual({ speaker: 'b', start: 1, end: 2, text: 'helo' })
   })
 
   it('deleting the recording takes both versions off the disk', async () => {

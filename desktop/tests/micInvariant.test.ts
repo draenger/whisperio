@@ -607,7 +607,7 @@ describe('a pause in a conversation', () => {
     await act(async () => { button('Pause')!.click() })
     expect(recorderLog).toEqual(['data', 'pause'])
     expect(tracks.at(-1)!.enabled).toBe(false)
-    expect(document.body.textContent).toContain('Paused')
+    expect(document.body.textContent).toContain('Paused, nothing is recorded')
     expect(conversationState()).toMatchObject({ active: true, pausedAt: expect.any(Number) })
     await act(async () => { await new Promise((r) => setTimeout(r, 1200)) })
     await act(async () => { button('Resume')!.click() })

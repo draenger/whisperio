@@ -637,7 +637,7 @@ describe('RecordingsPanel: correcting a text', () => {
     fireEvent.change(box(), { target: { value: 'We need to finish the report by Friday.' } })
     fireEvent.click(screen.getByText('Save'))
     expect(await screen.findByText('We need to finish the report by Friday.')).toBeTruthy()
-    expect(window.api.recordings.editText).toHaveBeenCalledWith('rec-1', 'We need to finish the report by Friday.', RECORDING.transcription)
+    expect(window.api.recordings.editText).toHaveBeenCalledWith('rec-1', 'We need to finish the report by Friday.', RECORDING.transcription, undefined)
     fireEvent.click(screen.getByText('Show the original'))
     expect(screen.getByTestId('original-text').textContent).toBe(RECORDING.transcription)
     fireEvent.click(screen.getByText('Undo'))
@@ -661,7 +661,7 @@ describe('RecordingsPanel: correcting a text', () => {
     await start()
     fireEvent.change(box(), { target: { value: 'typed but not saved' } })
     fireEvent.click(screen.getByText('Recordings'))
-    await waitFor(() => expect(window.api.recordings.editText).toHaveBeenCalledWith('rec-1', 'typed but not saved', RECORDING.transcription))
+    await waitFor(() => expect(window.api.recordings.editText).toHaveBeenCalledWith('rec-1', 'typed but not saved', RECORDING.transcription, undefined))
   })
 
   it('says so when it was not saved, and keeps what was typed', async () => {
@@ -671,6 +671,34 @@ describe('RecordingsPanel: correcting a text', () => {
     fireEvent.click(screen.getByText('Save'))
     expect((await screen.findByRole('alert')).textContent).toContain('Not saved')
     expect(box().value).toBe('mine')
+  })
+
+  it('a conversation is corrected turn by turn, and the buttons are there only when asked for', async () => {
+    const talk = { ...RECORDING, provider: 'conversation', segments: [{ speaker: 'a', start: 0, end: 1, text: 'we need to finish the report' }, { speaker: 'b', start: 1, end: 2, text: 'helo' }] }
+    const editText = vi.fn(async () => ({ ...talk, segments: [talk.segments[0], { ...talk.segments[1], text: 'hello', originalText: 'helo' }] }))
+    mockApi({ recordings: { editText, list: vi.fn().mockResolvedValue([talk]) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    expect(screen.queryByText('Edit text')).toBeNull()
+    fireEvent.click(screen.getByText('Correct the text'))
+    fireEvent.click(screen.getByLabelText('Edit text of Speaker 2'))
+    fireEvent.change(screen.getByLabelText('Text of Speaker 2'), { target: { value: 'hello' } })
+    fireEvent.click(screen.getByText('Save'))
+    expect(await screen.findByText('hello')).toBeTruthy()
+    expect(editText).toHaveBeenCalledWith('rec-1', 'hello', 'helo', 1)
+    fireEvent.click(screen.getByText('Done'))
+    expect(screen.queryByText('Edit text')).toBeNull()
+    expect(screen.getByText('You changed this text.')).toBeTruthy()
+    fireEvent.click(screen.getByText('Transcribe again'))
+    expect(await screen.findByText('Keep it')).toBeTruthy()
+  })
+
+  it('says why there is no audio when it was removed to make room', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, filename: '', size: 0, audioRemoved: 'space' }]), getAudio: vi.fn().mockResolvedValue(null) } })
+    render(createElement(RecordingsView))
+    expect(await screen.findByText('audio removed to save space')).toBeTruthy()
+    await openDetail()
+    expect(screen.getByText(/The audio was removed to save space/)).toBeTruthy()
   })
 
   it('asks before transcribing again replaces what the user wrote', async () => {
@@ -1257,7 +1285,7 @@ describe('RecordingsPanel — conversation recording', () => {
       conversation: { pause, state: vi.fn().mockResolvedValue({ active: true, startedAt: now - 65_000, pausedAt: now - 5_000 }) }
     })
     render(createElement(RecordingsView))
-    expect(await screen.findByText('The conversation is paused')).toBeTruthy()
+    expect(await screen.findByText('Paused, nothing is recorded')).toBeTruthy()
     expect(await screen.findByText(/^Stop · 1:00/)).toBeTruthy()
     fireEvent.click(screen.getByText('Resume'))
     expect(pause).toHaveBeenCalledWith(false)

@@ -36,6 +36,7 @@ import {
   setHistoryEncryption,
   setEncryptHistoryReader,
   setMaxDiskBytes,
+  updateRecording,
   getMaxDiskBytes
 } from '../src/main/recordingStore'
 import { forgetSettingsForTests } from '../src/main/settingsManager'
@@ -92,16 +93,17 @@ afterEach(() => {
 })
 
 describe('tampered filepath outside the recordings folder', () => {
-  it('quota eviction drops the entry but never deletes the outside file', async () => {
+  it('making room lets go of the path but never deletes the outside file', async () => {
     const [oldest, kept] = await seed(2)
+    await updateRecording(oldest, { transcription: 'text' })
     tamper(oldest)
     // 3 x 7 B = 21 B > 18 B quota; eviction runs down to 16 B, i.e. only the oldest goes.
     setMaxDiskBytes(18)
     const [fresh] = await seed(1)
 
     const ids = getRecordings().map((r) => r.id)
-    expect(ids).not.toContain(oldest)
-    expect(ids).toEqual(expect.arrayContaining([kept, fresh]))
+    expect(ids).toEqual(expect.arrayContaining([oldest, kept, fresh]))
+    expect(getRecording(oldest)).toMatchObject({ transcription: 'text', filepath: '', size: 0 })
     expect(victimIntact()).toBe(true)
   })
 
