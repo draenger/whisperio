@@ -403,6 +403,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
       await screen.findByText('Ready')
       act(() => { window.dispatchEvent(new Event('focus')) })
       expect(screen.getByText('Ready')).toBeTruthy() // nothing flickers while it is asked
+      expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '', 'alive') // no sound each time the person comes back
       expect(await screen.findByText('No answer yet')).toBeTruthy()
       act(() => { window.dispatchEvent(new Event('focus')) })
       expect(await screen.findByText('Server not ready')).toBeTruthy()
@@ -770,10 +771,17 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
     fireEvent.click(screen.getByText('Hotkeys'))
     fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
-    fireEvent.keyDown(window, { key: 'Control', code: 'ControlLeft', ctrlKey: true })
-    fireEvent.keyDown(window, { key: 'Alt', code: 'AltLeft', ctrlKey: true, altKey: true })
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect((await screen.findByRole('alert', {}, { timeout: 2000 })).textContent).toContain('Only Ctrl+Alt arrived')
+    // No real waiting: on a busy computer the time of the test and that of the page drift apart.
+    vi.useFakeTimers()
+    try {
+      fireEvent.keyDown(window, { key: 'Control', code: 'ControlLeft', ctrlKey: true })
+      fireEvent.keyDown(window, { key: 'Alt', code: 'AltLeft', ctrlKey: true, altKey: true })
+      expect(screen.queryByRole('alert')).toBeNull()
+      act(() => { vi.advanceTimersByTime(1600) })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(screen.getByRole('alert').textContent).toContain('Only Ctrl+Alt arrived')
     // The releases went to the other program as well.
     fireEvent.keyDown(window, { key: 'F9', code: 'F9' })
     fireEvent.keyUp(window, { key: 'F9', code: 'F9' })

@@ -574,19 +574,19 @@ export function SettingsForm(): ReactElement {
   /** The key that goes to the server at the address in the field. */
   const serverKey = sttApiKeyServer === serverOrigin(openaiBaseUrl) ? sttApiKey : ''
   const [serverSaid, setServerSaid] = useState<ServerAnswer | null>(null)
-  /** `quietly` = the last answer stays on the screen until the new one is there. */
-  const checkServer = (address: string, model = whisperModel, quietly = false, quick?: 'alive' | 'silent'): void => {
+  /** `by` = nobody pressed a button, so the last answer stays on the screen until the new one is there. */
+  const checkServer = (address: string, model = whisperModel, by?: 'timer' | 'return', quick?: 'alive' | 'silent'): void => {
     if (!address.trim()) return
     const asked = { address, key: sttApiKeyServer === serverOrigin(address) ? sttApiKey : '' }
     const note = (said: Partial<ServerAnswer>): void =>
       setServerSaid((now) => (now?.address === address && now.key === asked.key ? { ...asked, ...said } : now))
-    if (!quietly) setServerSaid({ ...asked, asking: true })
+    if (!by) setServerSaid({ ...asked, asking: true })
     void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model, ...(quick ? [quick] : [])))
       .then((said) => {
         // Busy, maybe with a dictation, is not gone.
-        if (said?.late && (quick === 'alive' || (quick && serverSaid?.sentSound))) return
+        if (said?.late && by === 'timer' && (quick === 'alive' || serverSaid?.sentSound)) return
         // Only sound can tell. It gets that once, and again only after it was gone.
-        if (said?.unclear) { if (!serverSaid?.sentSound) checkServerNow.current(address, model, true); return }
+        if (said?.unclear) { if (!serverSaid?.sentSound) checkServerNow.current(address, model, by); return }
         note(said ?? { ok: false, message: 'The server could not be checked.' })
       })
       .catch(() => note({ ok: false, message: 'The server could not be checked.' }))
@@ -601,18 +601,20 @@ export function SettingsForm(): ReactElement {
   useEffect(() => { if (askSaved) checkServerNow.current(openaiBaseUrl) }, [askSaved, openaiBaseUrl])
   // Back from starting the server, or it has stopped in the meantime.
   const serverSpoke = ownServer && serverAnswer?.ok !== undefined
-  useEffect(() => {
-    if (!serverSpoke) return undefined
-    const again = (): void => checkServerNow.current(openaiBaseUrl, undefined, true)
-    window.addEventListener('focus', again)
-    return () => window.removeEventListener('focus', again)
-  }, [serverSpoke, openaiBaseUrl])
-  // ... or it stops or starts while this window is in front.
   const serverIsReady = serverAnswer?.ok === true
   useEffect(() => {
     if (!serverSpoke) return undefined
+    const again = (): void => {
+      if (document.visibilityState !== 'hidden') checkServerNow.current(openaiBaseUrl, undefined, 'return', serverIsReady ? 'alive' : undefined)
+    }
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [serverSpoke, serverIsReady, openaiBaseUrl])
+  // ... or it stops or starts while this window is in front.
+  useEffect(() => {
+    if (!serverSpoke) return undefined
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') checkServerNow.current(openaiBaseUrl, undefined, true, serverIsReady ? 'alive' : 'silent')
+      if (document.visibilityState !== 'hidden') checkServerNow.current(openaiBaseUrl, undefined, 'timer', serverIsReady ? 'alive' : 'silent')
     }, ASK_SERVER_EVERY_MS)
     return () => clearInterval(timer)
   }, [serverSpoke, serverIsReady, openaiBaseUrl])
