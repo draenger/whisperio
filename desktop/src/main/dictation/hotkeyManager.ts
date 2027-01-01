@@ -29,7 +29,7 @@ import { cancelDictationRequest } from '../stt/cancel'
 import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
-import { dropDraft, recoverDraft, releaseDraft, startDraft } from '../recordingDrafts'
+import { dropDraft, notePaused, recoverDraft, releaseDraft, startDraft } from '../recordingDrafts'
 import { holdAudio, keepWaiting, putBackUnsaved, releaseAudio, takeUnsaved, unsavedCount, type UnsavedAudio } from './unsaved'
 
 setKeyHoldNotifier((title, body) => notifyInfo(title, body))
@@ -158,19 +158,26 @@ let capture: {
   alwaysSend: boolean
   /** How long it was, once it has ended. */
   seconds?: number
+  /** Milliseconds of the pauses that are over. */
+  pausedMs?: number
+  /** When the pause that is on began. */
+  pausedAt?: number
 } | null = null
 
 /** The two states in which the overlay holds an open audio stream. */
 const isCapturing = (s: DictationState): boolean => s === 'recording' || s === 'command'
 const isConversation = (): boolean => isCapturing(state) && capture?.kind === 'conversation'
 
-export interface ConversationState { active: boolean; startedAt: number | null }
+/** `startedAt` is moved by the pauses, so that the time since then is the length of the recording. */
+export interface ConversationState { active: boolean; startedAt: number | null; pausedAt?: number }
 let onConversationChange: ((s: ConversationState) => void) | null = null
 export function setConversationListener(listener: (s: ConversationState) => void): void {
   onConversationChange = listener
 }
 export function getConversationState(): ConversationState {
-  return { active: isConversation(), startedAt: isConversation() ? capture!.startedAt : null }
+  if (!isConversation()) return { active: false, startedAt: null }
+  const { startedAt, pausedMs = 0, pausedAt } = capture!
+  return { active: true, startedAt: startedAt + pausedMs, ...(pausedAt ? { pausedAt } : {}) }
 }
 
 /**
@@ -483,6 +490,22 @@ export async function startConversation(): Promise<boolean> {
 /** The Stop button on the bar and in the recordings window. */
 export function stopRecording(): void {
   stopCapture()
+}
+
+/** Nothing is recorded during a pause. The microphone stays with the app, switched off, so that going on cannot fail. */
+export function pauseConversation(on: boolean): void {
+  if (!isConversation() || opening || !capture || on === (capture.pausedAt !== undefined)) return
+  const now = Date.now()
+  if (on) capture.pausedAt = now
+  else {
+    capture.pausedMs = (capture.pausedMs ?? 0) + now - capture.pausedAt!
+    capture.pausedAt = undefined
+    notePaused(capture.sessionId, capture.pausedMs)
+  }
+  sendToPrimaryOverlay('dictation:pause', on)
+  overlayInfo = { ...overlayInfo, paused: on }
+  broadcastToOverlays('dictation:overlay-info', overlayInfo)
+  onConversationChange?.(getConversationState())
 }
 
 let onRecovered: (() => void) | null = null

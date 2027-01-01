@@ -2,7 +2,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation } from './dictation'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
@@ -748,6 +748,7 @@ app.whenReady().then(() => {
     }
   }))
   ipcMain.handle('conversation:start', guard(() => startConversation()))
+  ipcMain.handle('conversation:pause', guard((_e, on: unknown) => pauseConversation(on === true)))
   ipcMain.handle('conversation:state', guard(() => getConversationState()))
   setConversationListener((st) => sendToAllWindows('conversation:state', st))
   ipcMain.handle('conversation:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; sessionId?: number }) => {

@@ -22,6 +22,8 @@ interface DraftHeader {
   provider: string
   startedAt: number
   sealed: boolean
+  /** Milliseconds of pauses, always ten digits: it is written again in place, in front of the audio. */
+  paused?: string
 }
 interface OpenDraft {
   header: DraftHeader
@@ -45,11 +47,12 @@ function draftsDir(): string {
   return join(app.getPath('userData'), 'drafts')
 }
 
+const digits = (ms: number): string => String(Math.round(ms)).padStart(10, '0')
 const frameId = (id: string, n: number): string => `${id}|${n}`
 
 export function startDraft(sessionId: number, kind: DraftKind, provider: string): void {
   try {
-    const header: DraftHeader = { id: generateId(), kind, provider, startedAt: Date.now(), sealed: historyIsSealed() }
+    const header: DraftHeader = { id: generateId(), kind, provider, startedAt: Date.now(), sealed: historyIsSealed(), paused: digits(0) }
     mkdirSync(draftsDir(), { recursive: true })
     drafts.set(sessionId, { header, path: join(draftsDir(), header.id + SUFFIX), fd: null, frames: 0, stopped: false })
   } catch (err) {
@@ -78,6 +81,19 @@ export function appendDraft(sessionId: number, chunk: Buffer): void {
   } catch (err) {
     console.error('[Whisperio] Safety copy stopped:', (err as NodeJS.ErrnoException).code ?? 'error')
     d.stopped = true
+  }
+}
+
+/** How long the recording was paused in all, so that a recovered one does not count the pauses as its length. */
+export function notePaused(sessionId: number, ms: number): void {
+  const d = drafts.get(sessionId)
+  if (!d) return
+  d.header = { ...d.header, paused: digits(ms) }
+  if (d.fd === null || d.stopped) return
+  try {
+    writeSync(d.fd, JSON.stringify(d.header), 0) // as long as before, so nothing moves
+  } catch (err) {
+    console.error('[Whisperio] The pause was not written down:', (err as NodeJS.ErrnoException).code ?? 'error')
   }
 }
 
@@ -242,7 +258,7 @@ async function importDraft(path: string): Promise<boolean> {
     await saveRecording(draft.audio, {
       id,
       timestamp: startedAt,
-      duration: Math.max(0, Math.round((written - startedAt) / 1000)),
+      duration: Math.max(0, Math.round((written - startedAt - (Number(draft.header.paused) || 0)) / 1000)),
       provider: kind === 'conversation' ? 'conversation' : provider,
       status: 'failed',
       error: INTERRUPTED_MESSAGE

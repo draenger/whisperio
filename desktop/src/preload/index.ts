@@ -53,6 +53,7 @@ export interface DictationAPI {
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
+  onPause: (callback: (on: boolean) => void) => () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
@@ -411,6 +412,8 @@ export interface ConversationAPI {
   available: () => Promise<boolean>
   /** Record a conversation. False when something else is already being recorded. */
   start: () => Promise<boolean>
+  /** Pause or go on. Nothing is recorded in between. */
+  pause: (on: boolean) => Promise<void>
   state: () => Promise<ConversationState>
   onState: (callback: (state: ConversationState) => void) => () => void
   /** Store a finished conversation; it is transcribed in the background. When it cannot be written,
@@ -420,7 +423,10 @@ export interface ConversationAPI {
 
 export interface ConversationState {
   active: boolean
+  /** Moved by the pauses: the time since then is the length of the recording. */
   startedAt: number | null
+  /** Set during a pause. */
+  pausedAt?: number
 }
 
 export interface WhisperioError {
@@ -649,6 +655,7 @@ const dictationApi: DictationAPI = {
   reportBarShown: (sessionId) => ipcRenderer.send('dictation:bar-shown', sessionId),
   requestStop: (why) => ipcRenderer.send('dictation:stop', why),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
+  onPause: (callback) => listen('dictation:pause', callback),
   onUnsaved: (callback) => listen('dictation:unsaved', callback),
   decideUnsaved: (action) => ipcRenderer.send('dictation:unsaved-action', action),
   appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),
@@ -885,6 +892,7 @@ const contextApi: ContextAPI = {
 const conversationApi: ConversationAPI = {
   available: () => ipcRenderer.invoke('conversation:available'),
   start: () => ipcRenderer.invoke('conversation:start'),
+  pause: (on) => ipcRenderer.invoke('conversation:pause', on),
   state: () => ipcRenderer.invoke('conversation:state'),
   onState: (callback) => listen('conversation:state', callback),
   save: (audioData, metadata) =>

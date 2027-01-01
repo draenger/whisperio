@@ -64,6 +64,9 @@ interface Capture {
   recorder: MediaRecorder | null
   chunks: Blob[]
   startedAt: number
+  pausedMs: number
+  /** When the pause that is on began. */
+  pausedAt: number | null
   stopLevel?: () => void
 }
 
@@ -73,6 +76,8 @@ interface UseDictationReturn {
   startConversation: (sessionId?: number) => Promise<void>
   stopAndTranscribe: (sessionId?: number) => Promise<void>
   cancelRecording: () => void
+  /** Pause or go on. What was said before a pause is handed over at once, also to the safety copy. */
+  pauseRecording: (on: boolean) => void
 }
 
 /** Null when they cannot be read: recording goes on, and the main process decides that nothing is sent. */
@@ -202,7 +207,7 @@ export function useDictation(): UseDictationReturn {
       }
       // Owned from the first moment, so any failure below still closes it.
       const chunks: Blob[] = []
-      const capture: Capture = { source, stream, recorder: null, chunks, startedAt: Date.now() }
+      const capture: Capture = { source, stream, recorder: null, chunks, startedAt: Date.now(), pausedMs: 0, pausedAt: null }
       captureRef.current = capture
       window.api.dictation.reportMicLive?.(true, source === 'output' ? undefined : micLabel(stream.getAudioTracks()[0]))
       if (source === 'output') {
@@ -277,7 +282,7 @@ export function useDictation(): UseDictationReturn {
         return
       }
 
-      const seconds = (Date.now() - capture.startedAt) / 1000
+      const seconds = ((capture.pausedAt ?? Date.now()) - capture.startedAt - capture.pausedMs) / 1000
       const durationSec = Math.round(seconds)
       const finished = finishRecorder(capture)
       release()
@@ -436,5 +441,22 @@ export function useDictation(): UseDictationReturn {
     discard()
   }, [discard])
 
-  return { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording }
+  const pauseRecording = useCallback((on: boolean) => {
+    const capture = captureRef.current
+    const recorder = capture?.recorder
+    if (!capture || !recorder || recorder.state === 'inactive' || on === (capture.pausedAt !== null)) return
+    if (on) {
+      recorder.requestData()
+      recorder.pause()
+      capture.pausedAt = Date.now()
+    } else {
+      capture.pausedMs += Date.now() - capture.pausedAt!
+      capture.pausedAt = null
+    }
+    // Switched on before the recorder goes on, so that the first word is not cut off.
+    capture.stream.getAudioTracks().forEach((t) => { t.enabled = !on })
+    if (!on) recorder.resume()
+  }, [])
+
+  return { pauseRecording, startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording }
 }
