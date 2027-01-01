@@ -7,7 +7,8 @@ Deadline: AI cleanup with OpenAI stops in versions before 1.6.3 on 2027-01-14, d
 
 ## What was checked, and on which commit
 
-- Last change to the program and its tests: `e86f42726c91cf218bc41108d05b86a2996f5b1e`. Later commits change only `.md` files.
+- Last change to the program: `e86f42726c91cf218bc41108d05b86a2996f5b1e`. Later commits change only texts and tests. The results below
+  are from that commit. All tests have to pass again on the commit that is released.
 - On Linux: typecheck, 3196 tests (1 skipped) with coverage above the limits, build and 31 click tests passed.
 - Going back to the real 1.6.2 and 1.6.3, with a stand-in for every server: with damaged settings or only the on-device model
   nothing left the computer, and the choices and keys were back in 1.7.0.
