@@ -9,6 +9,7 @@ interface SpeakerSegment {
   start: number
   end: number
   text: string
+  originalText?: string
 }
 
 export interface RecordingEntry {

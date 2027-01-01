@@ -14,7 +14,7 @@ import {
 } from 'fs'
 import { join, resolve, sep, dirname, basename, isAbsolute } from 'path'
 import { addPlace, THIS_COMPUTER, type AudioTrail } from '../shared/audioTrail'
-import type { SpeakerSegment } from './dictation/conversation'
+import { transcriptText, type SpeakerSegment } from './dictation/conversation'
 import { loadSettings, saveSettings } from './settingsManager'
 import {
   isDataVaultAvailable,
@@ -793,18 +793,24 @@ export function updateRecording(id: string, updates: Partial<RecordingEntry>): P
 /**
  * The user's own version of a text. The transcribed one is kept, and typing it again, or going back to it, ends the edit.
  * `base` is the text the user started from: null, and nothing is changed, when another one stands there by now.
- * A conversation is made of turns, and its text is written from them, so it cannot be changed here.
+ * A conversation is made of turns: `turn` says which one, and the text of the whole is written from them again.
  */
-export function editText(id: string, text: string, base: string): Promise<RecordingEntry | null> {
+export function editText(id: string, text: string, base: string, turn?: number): Promise<RecordingEntry | null> {
   return enqueue(() => {
     const index = loadIndexForWrite()
     const r = index.recordings.find((e) => e.id === id && !e.deletedAt)
-    if (!r || r.status !== 'completed' || r.segments?.length || !text.trim() || r.transcription !== base) return null
+    if (!r || r.status !== 'completed' || !text.trim()) return null
+    const turns = r.segments?.length ? r.segments : null
+    if ((turns === null) !== (turn === undefined)) return null
+    const part = turns ? turns[turn!] : undefined
+    if ((turns ? part?.text : r.transcription) !== base) return null
     if (text === base) return r
-    const original = r.originalText ?? base
     const now = Date.now()
-    Object.assign(r, { transcription: text, originalText: original, editedAt: now, updatedAt: now })
-    if (text === original) delete r.originalText
+    const original = (part ?? r).originalText ?? base
+    Object.assign(part ?? r, { originalText: original }, part ? { text } : { transcription: text })
+    if (text === original) delete (part ?? r).originalText
+    if (turns) r.transcription = transcriptText(turns, r.speakerNames ?? {})
+    Object.assign(r, { editedAt: now, updatedAt: now })
     saveIndex(index)
     return r
   })

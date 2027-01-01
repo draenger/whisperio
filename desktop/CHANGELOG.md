@@ -4,7 +4,7 @@
 
 ### Since 1.7.0
 - Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes
-  back the last change, and transcribing again asks before it replaces your version. A conversation cannot be edited yet.
+  back the last change, and transcribing again asks before it replaces your version. A conversation is corrected turn by turn.
 - "End a dictation after silence" (Settings, Audio), after 3, 5, 10 or 30 seconds. It is off until you choose it. What
   counts as silence depends on your voice and on the noise around you; in doubt the recording goes on.
 - A conversation can be paused and continued, on the bar and in Recordings. Nothing is recorded in between.

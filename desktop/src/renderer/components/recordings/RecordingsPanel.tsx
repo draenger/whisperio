@@ -604,8 +604,8 @@ export function RecordingsView(): ReactElement {
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
             onDeleteAudio={() => handleDeleteAudio(selectedRec.id)}
-            onEditText={async (text, base) => {
-              const saved = await window.api.recordings.editText(selectedRec.id, text, base).catch(() => null)
+            onEditText={async (text, base, turn) => {
+              const saved = await window.api.recordings.editText(selectedRec.id, text, base, turn).catch(() => null)
               if (saved) setRecordings((list) => list.map((r) => (r.id === saved.id ? saved : r)))
               return saved !== null
             }}

@@ -285,6 +285,8 @@ export interface SpeakerSegment {
   start: number
   end: number
   text: string
+  /** What was transcribed, as long as the user's own version stands in `text`. */
+  originalText?: string
 }
 
 export interface CleanupRequestOptions {
@@ -357,8 +359,8 @@ export interface RecordingsAPI {
   /** The history changed outside this window (a conversation finished, a recording was recovered). */
   onChanged: (callback: () => void) => () => void
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
-  /** The user's own version of the text. Null, and nothing changed, when `base` is not the text that stands there. */
-  editText: (id: string, text: string, base: string) => Promise<RecordingEntry | null>
+  /** The user's own version of the text, or of one turn of a conversation. Null, and nothing changed, when `base` is not the text that stands there. */
+  editText: (id: string, text: string, base: string, turn?: number) => Promise<RecordingEntry | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
@@ -776,7 +778,7 @@ const recordingsApi: RecordingsAPI = {
   save: (audioData, metadata) =>
     ipcRenderer.invoke('recordings:save', Buffer.from(audioData), metadata),
   onChanged: (callback) => listen<void>('recordings:changed', callback),
-  editText: (id, text, base) => ipcRenderer.invoke('recordings:editText', id, text, base),
+  editText: (id, text, base, turn) => ipcRenderer.invoke('recordings:editText', id, text, base, turn),
   update: (id, updates) => ipcRenderer.invoke('recordings:update', id, updates),
   delete: (id) => ipcRenderer.invoke('recordings:delete', id),
   deleteAll: (notepadToo) => ipcRenderer.invoke('recordings:deleteAll', notepadToo),
