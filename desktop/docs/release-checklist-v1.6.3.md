@@ -36,7 +36,7 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
   the chosen settings were never replaced by the defaults without the button **Use these settings**, and no key was lost.
 - The hotkey while a text is being made, on Linux with real key presses, repeats of a held key and a stand-in for the
   provider: one, two and five presses, double taps, a key held down with repeats every 30, 100 and 200 ms, `--toggle`, and
-  a provider that never answers. 837 random runs of the started program: no text was lost after one press, and nothing was
+  a provider that never answers. 1066 random runs of the started program: no text was lost after one press, and nothing was
   pasted after a cancel. Hold-to-talk does not exist on Linux, so only its code was tried, with a stand-in for the key.
 - "on-device" was compared with the servers that the program really called, for 121 sets of providers, keys and addresses:
   it was never shown when the audio could go to another computer.
