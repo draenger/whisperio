@@ -585,6 +585,13 @@ describe('RecordingsPanel — categories', () => {
   })
 })
 
+it('a recording without speech is neither a success nor a failure', async () => {
+  mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, transcription: '', error: 'No speech was recognised' }]) } })
+  render(createElement(RecordingsView))
+  expect((await screen.findByRole('img', { name: 'No speech' })).textContent).toBe('\u2013')
+  expect(screen.queryByRole('img', { name: 'Completed' })).toBeNull()
+})
+
 describe('RecordingsPanel: correcting a text', () => {
   const box = (): HTMLTextAreaElement => screen.getByLabelText('Text of the recording') as HTMLTextAreaElement
   const start = async (): Promise<void> => {

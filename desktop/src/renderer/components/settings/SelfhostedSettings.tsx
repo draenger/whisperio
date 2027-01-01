@@ -188,7 +188,6 @@ export function SelfhostedSettings({
             onBlur={correct}
             onKeyDown={(e) => { if (e.key === 'Enter') onCheck?.(correct()) }}
             placeholder="http://localhost:8080/v1" style={s.input} />
-          {corrected && corrected === openaiBaseUrl && <span role="status" style={s.hint}>Changed to {corrected}</span>}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <button type="button" disabled={!openaiBaseUrl.trim() || answer?.asking} onClick={() => onCheck?.(correct())} style={{ ...s.button, flexShrink: 0 }}>
               {answer?.asking ? 'Checking…' : 'Check server'}
@@ -197,6 +196,8 @@ export function SelfhostedSettings({
               <span role="status" style={{ flex: 1, minWidth: '180px', fontSize: '12.5px', lineHeight: 1.5, color: answer.ok ? theme.success : theme.danger }}>{answer.message}</span>
             )}
           </div>
+          {/* Below the button: above it, leaving the field moved the button away from under the mouse, and the click was lost. */}
+          {corrected && corrected === openaiBaseUrl && <span role="status" style={s.hint}>Changed to {corrected}</span>}
           {answer?.suggestion && (
             <button type="button" onClick={() => { setOpenaiBaseUrl(answer.suggestion!); onCheck?.(answer.suggestion!) }} style={{ ...s.button, alignSelf: 'flex-start' }}>
               Use {answer.suggestion}

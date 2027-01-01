@@ -95,6 +95,10 @@ export const STATUS_LABELS: Record<RecordingEntry['status'], string> = {
   pending: 'Pending'
 }
 
+/** It was transcribed, and there was nothing to write down. Neither a success nor a failure. */
+export const hasNoSpeech = (rec: RecordingEntry): boolean => rec.status === 'completed' && !rec.transcription?.trim() && !rec.segments?.length
+export const statusLabel = (rec: RecordingEntry): string => (hasNoSpeech(rec) ? 'No speech' : STATUS_LABELS[rec.status])
+
 export function mimeFromName(name: string): string {
   const ext = name.toLowerCase().split('.').pop() ?? ''
   if (ext === 'wav') return 'audio/wav'

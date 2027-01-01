@@ -260,6 +260,21 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ launchAtStartup, startupAsked: true })))
   })
 
+  it.each([['Remove it', ''], ['Keep it', 'Ctrl+Shift+C']])('asks once about the old hotkey of Command Mode: %s', async (answer, commandHotkey) => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ commandHotkey: 'Ctrl+Shift+C', commandHotkeyAsked: false }) })
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText(answer))
+    expect(screen.queryByText(/Do you use Ctrl\+Shift\+C/)).toBeNull()
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ commandHotkey, commandHotkeyAsked: true })))
+  })
+
+  it.each([['F8', false], ['Ctrl+Shift+C', true]])('does not ask about %s when asked before is %s', async (commandHotkey, commandHotkeyAsked) => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ commandHotkey, commandHotkeyAsked }) })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    expect(screen.queryByText(/Do you use Ctrl\+Shift\+C/)).toBeNull()
+  })
+
   it('does not ask somebody who updates', async () => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: true, startupAsked: true }) })
     render(createElement(SettingsForm))
@@ -323,6 +338,26 @@ describe('SettingsForm — settings.load() failure handling', () => {
       expect(await screen.findByText('Ready')).toBeTruthy()
     })
 
+    it('is not "Ready" any more soon after it stops, also while the window stays in front; a busy one still is', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        const check = vi.fn().mockResolvedValueOnce({ ok: true, message: 'ok' }).mockResolvedValueOnce({ ok: false, late: true, message: 'busy' })
+          .mockResolvedValueOnce({ ok: false, message: 'No answer from nas:9000.' }).mockResolvedValue({ ok: true, message: 'ok' })
+        await open(check)
+        await screen.findByText('Ready')
+        await act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
+        expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '', true)
+        expect(screen.getByText('Ready')).toBeTruthy()
+        await act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
+        expect(screen.getByText('Server not ready')).toBeTruthy()
+        await act(async () => { await vi.advanceTimersByTimeAsync(30_500) })
+        expect(check).toHaveBeenLastCalledWith(address, '', 'http://nas:9000', '') // the whole check again
+        expect(screen.getByText('Ready')).toBeTruthy()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('one that has stopped or is busy in the meantime is not "Ready" any more when the person comes back', async () => {
       const check = vi.fn().mockResolvedValueOnce({ ok: true, message: 'ok' })
         .mockResolvedValueOnce({ ok: false, late: true, message: 'It may be busy.' })
@@ -348,7 +383,9 @@ describe('SettingsForm — settings.load() failure handling', () => {
       expect(screen.getByText('Server not checked')).toBeTruthy()
       fireEvent.blur(field)
       expect(field.value).toBe('http://localhost:9090')
-      expect(screen.getByText('Changed to http://localhost:9090')).toBeTruthy()
+      const changed = screen.getByText('Changed to http://localhost:9090')
+      // Above the button it would push it away from under the mouse, and the first click would be lost.
+      expect(screen.getByText('Check server').compareDocumentPosition(changed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(check).toHaveBeenCalledTimes(1)
       fireEvent.click(screen.getByText('Check server'))
       expect(await screen.findByText('It answers.')).toBeTruthy()

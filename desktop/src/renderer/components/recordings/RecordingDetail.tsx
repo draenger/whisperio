@@ -4,7 +4,7 @@ import { formatClock, formatDuration } from '../../formatClock'
 import { audioTrailText } from '../../../shared/audioTrail'
 import { friendlyError, needsProviderSettings } from '../../../shared/errorText'
 import { providerName } from '../../providerNames'
-import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, STATUS_LABELS, mimeFromName } from './recording'
+import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, statusLabel, mimeFromName } from './recording'
 import { ConversationSegments } from './ConversationSegments'
 import { CleanupMenu } from './CleanupMenu'
 import { EngineMenu } from './EngineMenu'
@@ -70,7 +70,7 @@ export function RecordingDetail({
   deleteConfirm: boolean
   formatDate: (t: number) => string
   formatSize: (b: number) => string
-  statusIcon: (status: string) => { char: string; color: string }
+  statusIcon: (rec: RecordingEntry) => { char: string; color: string }
   cleanupEnabled: boolean
   cleanupMode: CleanupMode
   cleanupTemplates: CleanupTemplate[]
@@ -95,7 +95,7 @@ export function RecordingDetail({
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const failed = rec.status === 'failed'
-  const si = statusIcon(rec.status)
+  const si = statusIcon(rec)
 
   useEffect(() => {
     let url: string | null = null
@@ -223,7 +223,7 @@ export function RecordingDetail({
           borderColor: tint(si.color, 19),
           color: si.color
         }}>
-          {STATUS_LABELS[rec.status]}
+          {statusLabel(rec)}
         </span>
       </div>
 

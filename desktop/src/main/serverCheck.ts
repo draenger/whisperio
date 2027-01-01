@@ -68,12 +68,13 @@ async function askWithSilence(url: string, asked: Asked): Promise<'ok' | 'elsewh
   return typeof said?.text === 'string' ? 'ok' : 'elsewhere'
 }
 
-async function ask(address: string, asked: Asked): Promise<'ok' | 'elsewhere' | number> {
+async function ask(address: string, asked: Asked, onlyAlive = false): Promise<'ok' | 'elsewhere' | number> {
   const url = endpointOf(address)
   const response = await askEmpty(url, asked)
   const { status } = response
   if ([401, 403, 502, 503, 504].includes(status)) return status
   if ((response.headers.get('content-type') ?? '').includes('text/html') || status === 404 || status === 405) return 'elsewhere'
+  if (onlyAlive) return 'ok'
   // Broken, or one that calls the missing file an error of its own (LocalAI).
   if (status >= 500) return askWithSilence(url, asked)
   // Something that says the same about every path has not said that it knows this one.
@@ -84,8 +85,9 @@ async function ask(address: string, asked: Asked): Promise<'ok' | 'elsewhere' | 
 /**
  * Whether dictation would work with the user's own server. Nothing that was recorded is sent, at most a second of silence. Only the server at
  * `address` is asked, and it gets the key only when the key was entered for it. Never throws.
+ * `onlyAlive`: it was fine a moment ago, so one empty request is enough to see that it is still there.
  */
-export async function checkOwnServer(address: unknown, key: unknown, keyServer: unknown, model: unknown): Promise<ServerCheck> {
+export async function checkOwnServer(address: unknown, key: unknown, keyServer: unknown, model: unknown, onlyAlive = false): Promise<ServerCheck> {
   const typed = typeof address === 'string' ? address.trim() : ''
   if (!typed) return { ok: false, message: 'Enter the address of the server first.' }
   const full = fullAddress(typed)
@@ -102,7 +104,7 @@ export async function checkOwnServer(address: unknown, key: unknown, keyServer: 
   if (/[^\x20-\x7e]/.test(token)) return { ok: false, message: 'The key has a character that no key has. Copy it again.' }
   const asked = { key: token, model: modelFor(full, typeof model === 'string' ? model : '') }
   try {
-    const answer = await ask(full, asked)
+    const answer = await ask(full, asked, onlyAlive)
     if (answer === 'ok') return { ok: true, message: `${host} answers and can turn speech into text.` }
     if (answer === 401 || answer === 403) return { ok: false, message: token ? 'Your server does not accept this key.' : 'Your server needs a key. Enter it below.' }
     if (answer !== 'elsewhere') return { ok: false, message: `Your server is there, but not ready. Check that its model is loaded. (error ${answer})` }

@@ -29,7 +29,7 @@ beforeEach(() => {
   // @ts-expect-error only what this component uses
   window.api = {
     settings: { load, openTab },
-    dictation: { requestCancel, decideUnsaved, requestUndo, leaveBar, ...Object.fromEntries(['onWaitingWhy', 'onNeedsSetup', 'onBarKey', 'onChoose', 'onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
+    dictation: { requestCancel, decideUnsaved, requestUndo, leaveBar, ...Object.fromEntries(['onNote', 'onWaitingWhy', 'onNeedsSetup', 'onBarKey', 'onChoose', 'onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
   }
 })
 afterEach(cleanup)
@@ -96,6 +96,15 @@ describe('the recording bar', () => {
     expect(requestUndo).toHaveBeenCalledTimes(1)
     tell('onStateChanged', 'recording')
     expect(screen.queryByText('Undo')).toBeNull()
+  })
+
+  it('says that there was no speech, and takes it away again', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onNote', 'No speech recognised')
+    expect(screen.getByRole('status').textContent).toBe('No speech recognised')
+    tell('onNote', null)
+    expect(screen.queryByText('No speech recognised')).toBeNull()
   })
 
   it('says why there is no text, which key does "Undo", and what to do without a provider', () => {

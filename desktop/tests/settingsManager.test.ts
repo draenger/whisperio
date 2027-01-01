@@ -92,6 +92,7 @@ const DEFAULT_SETTINGS = {
   uncheckedKeys: [],
   launchAtStartup: false,
   startupAsked: false,
+  commandHotkeyAsked: true,
   allowUrlControl: false,
   allowUrlStart: false,
   checkForUpdates: true,
@@ -129,7 +130,7 @@ const DEFAULT_SETTINGS = {
 }
 
 /** What an older settings file that does not say it means: the app goes on as it was. */
-const AS_BEFORE = { commandHotkey: 'Ctrl+Shift+C', lockTargetWindow: false, theme: 'dark', launchAtStartup: true, startupAsked: true }
+const AS_BEFORE = { commandHotkey: 'Ctrl+Shift+C', lockTargetWindow: false, theme: 'dark', launchAtStartup: true, startupAsked: true, commandHotkeyAsked: false }
 
 const SETTINGS_PATH = join('/mock/userData', 'settings.json')
 

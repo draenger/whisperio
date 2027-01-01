@@ -584,6 +584,18 @@ function clearPasted(): void {
   clearTimeout(pastedTimer)
   pastedTimer = null
   broadcastToOverlays('dictation:pasted', null)
+  broadcastToOverlays('dictation:note', null)
+}
+/** On the bar too: notifications can be switched off, and then nothing seems to have happened. */
+const NOTE_MS = 3000
+function showNote(note: string): void {
+  clearPasted()
+  broadcastToOverlays('dictation:note', note)
+  showOverlay()
+  pastedTimer = setTimeout(() => {
+    clearPasted()
+    hideBar()
+  }, NOTE_MS)
 }
 function showPasted(text: string): void {
   broadcastToOverlays('dictation:pasted', text.split(/\s+/).length)
@@ -1134,6 +1146,7 @@ async function handleResult(
     setState('idle')
     hideBar()
     restoreTargetWindow()
+    if (reason === 'silent' || reason === 'nothing') showNote(reason === 'silent' ? 'The recording was silent' : 'No speech recognised')
     return
   }
   if (isCommand) {

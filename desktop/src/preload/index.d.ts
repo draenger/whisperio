@@ -26,6 +26,8 @@ export interface DictationAPI {
   onMicLive: (callback: (live: boolean) => void) => () => void
   /** Word count to confirm after a paste; null takes the confirmation away. */
   onPasted: (callback: (words: number | null) => void) => () => void
+  /** A sentence for the bar when there is nothing to paste; null takes it away. */
+  onNote: (callback: (note: string | null) => void) => () => void
   /** With the name of the open microphone, for the bar only. */
   reportMicLive: (live: boolean, name?: string) => void
   /** The bar page listens now: ask for the state it may have missed. */
@@ -178,6 +180,8 @@ export interface AppSettings {
   uncheckedKeys: string[]
   launchAtStartup: boolean
   startupAsked: boolean
+  /** The person has decided about the old Ctrl+Shift+C for Command Mode. */
+  commandHotkeyAsked: boolean
   allowUrlControl: boolean
   allowUrlStart: boolean
   checkForUpdates: boolean
@@ -486,7 +490,7 @@ export interface ParakeetAPI {
 export interface ServerAPI {
   status: () => Promise<ServerStatus>
   /** Asks the person's own server, and nobody else, whether it can turn speech into text. No recording is sent. */
-  check: (address: string, key: string, keyServer: string, model: string) => Promise<{ ok: boolean; message: string; suggestion?: string; late?: boolean }>
+  check: (address: string, key: string, keyServer: string, model: string, onlyAlive?: boolean) => Promise<{ ok: boolean; message: string; suggestion?: string; late?: boolean }>
   start: (modelFilename: string) => Promise<ServerStatus>
   stop: () => Promise<ServerStatus>
   onStatusChanged: (callback: (status: ServerStatus) => void) => () => void

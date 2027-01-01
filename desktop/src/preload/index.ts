@@ -28,6 +28,8 @@ export interface DictationAPI {
   onMicLive: (callback: (live: boolean) => void) => () => void
   /** Word count to confirm after a paste; null takes the confirmation away. */
   onPasted: (callback: (words: number | null) => void) => () => void
+  /** A sentence for the bar when there is nothing to paste; null takes it away. */
+  onNote: (callback: (note: string | null) => void) => () => void
   /** With the name of the open microphone, for the bar only. */
   reportMicLive: (live: boolean, name?: string) => void
   /** The bar page listens now: ask for the state it may have missed. */
@@ -182,6 +184,8 @@ export interface AppSettings {
   uncheckedKeys: string[]
   launchAtStartup: boolean
   startupAsked: boolean
+  /** The person has decided about the old Ctrl+Shift+C for Command Mode. */
+  commandHotkeyAsked: boolean
   allowUrlControl: boolean
   allowUrlStart: boolean
   checkForUpdates: boolean
@@ -518,7 +522,7 @@ export interface ParakeetAPI {
 export interface ServerAPI {
   status: () => Promise<ServerStatus>
   /** Asks the person's own server, and nobody else, whether it can turn speech into text. No recording is sent. */
-  check: (address: string, key: string, keyServer: string, model: string) => Promise<{ ok: boolean; message: string; suggestion?: string; late?: boolean }>
+  check: (address: string, key: string, keyServer: string, model: string, onlyAlive?: boolean) => Promise<{ ok: boolean; message: string; suggestion?: string; late?: boolean }>
   start: (modelFilename: string) => Promise<ServerStatus>
   stop: () => Promise<ServerStatus>
   onStatusChanged: (callback: (status: ServerStatus) => void) => () => void
@@ -697,6 +701,7 @@ const dictationApi: DictationAPI = {
   onActivateConversation: (callback) => listen('dictation:activate-conversation', callback),
   onMicLive: (callback) => listen('dictation:mic-live', callback),
   onPasted: (callback) => listen('dictation:pasted', callback),
+  onNote: (callback) => listen('dictation:note', callback),
   reportMicLive: (live, name) => ipcRenderer.send('dictation:mic-live', live, name),
   reportReady: () => ipcRenderer.send('dictation:overlay-ready'),
   reportBarReady: (sessionId) => ipcRenderer.send('dictation:bar-ready', sessionId),
@@ -900,7 +905,7 @@ const parakeetApi: ParakeetAPI = {
 
 const serverApi: ServerAPI = {
   status: () => ipcRenderer.invoke('server:status'),
-  check: (address, key, keyServer, model) => ipcRenderer.invoke('server:check', address, key, keyServer, model),
+  check: (address, key, keyServer, model, onlyAlive) => ipcRenderer.invoke('server:check', address, key, keyServer, model, onlyAlive),
   start: (modelFilename) => ipcRenderer.invoke('server:start', modelFilename),
   stop: () => ipcRenderer.invoke('server:stop'),
   onStatusChanged: (callback: (status: ServerStatus) => void) => {

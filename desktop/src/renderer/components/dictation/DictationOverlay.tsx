@@ -132,6 +132,8 @@ export function DictationOverlay(): JSX.Element {
 
   // After a paste, main shows the bar once more for a moment with the word count.
   useEffect(() => window.api.dictation.onPasted(setDoneWordCount), [])
+  const [note, setNote] = useState<string | null>(null)
+  useEffect(() => window.api.dictation.onNote?.(setNote), [])
 
   useEffect(() => window.api.dictation.onWaitingSaved?.(setWaitingSaved), [])
   useEffect(() => window.api.dictation.onWaitingWhy?.(setWhy), [])
@@ -247,6 +249,7 @@ export function DictationOverlay(): JSX.Element {
   }, [capturing, sessionId])
 
   if (mainState === 'idle' && doneWordCount === null) {
+    if (note) return <NoteBar note={note} />
     if (needsSetup) return <SetupBar />
     if (canUndo) return <UndoBar rest={canUndo === 'rest'} barKey={barKey} />
     return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} why={why} barKey={barKey} /> : <div />
@@ -408,6 +411,23 @@ export function DictationOverlay(): JSX.Element {
             {isLocalProvider && phase === 'recording' && <span style={{ marginLeft: '8px', flexShrink: 0 }}><OnDeviceBadge /></span>}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Nothing to paste, and nothing to decide either. */
+function NoteBar({ note }: { note: string }): JSX.Element {
+  return (
+    <div style={styles.container}>
+      <div
+        style={{ ...styles.pill, border: '1px solid var(--wsp-pill-border)', boxShadow: '0 2px 12px rgba(0, 0, 0, 0.45)' }}
+        data-testid="overlay-note"
+      >
+        <div style={styles.row}>
+          <Icon d={OVL_ICONS.mic} size={14} style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
+          <span style={styles.text} role="status">{note}</span>
+        </div>
       </div>
     </div>
   )

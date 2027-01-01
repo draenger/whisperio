@@ -61,6 +61,8 @@ export function shortReason(err: unknown): string {
   if (keyless) return `No key for ${keyless[1]}`
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::ERR_|fetch failed/.test(text)) return 'Could not reach the provider'
   if (text.includes('Blocked redirect')) return 'The server sent the request on to another address'
+  // A web page, for example of a router or a login, or an answer in another form.
+  if (/^Failed to parse .*response|response contained no text/.test(text)) return 'What came back was not a transcription'
   if (/takes at most 25 MB|^Clip too long/.test(text)) return 'The recording is too long'
   const late = text.match(/^(.+?) transcription request timed out/)
   return late ? `${name(late[1])} did not answer in time` : ''

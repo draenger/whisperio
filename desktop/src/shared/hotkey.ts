@@ -30,3 +30,6 @@ export function hotkeyProblem(combo: string, others: Record<string, string> = {}
   const same = Object.keys(others).find((label) => others[label].toLowerCase() === combo.toLowerCase())
   return same ? `${combo} is already the ${same}. Choose another one.` : null
 }
+
+/** Command Mode had this until 1.6.1 without anybody choosing it. It takes copying away from terminals. */
+export const LEGACY_COMMAND_HOTKEY = 'Ctrl+Shift+C'

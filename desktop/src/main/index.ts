@@ -904,9 +904,9 @@ app.whenReady().then(() => {
     return { ...getParakeetModelStatus(), runtimeInstalled: isParakeetRuntimeInstalled() }
   }))
 
-  ipcMain.handle('server:check', guard((_e, address: unknown, key: unknown, keyServer: unknown, model: unknown) =>
+  ipcMain.handle('server:check', guard((_e, address: unknown, key: unknown, keyServer: unknown, model: unknown, onlyAlive: unknown) =>
     // A stored key belongs to the server that is stored with it, whatever the window says.
-    checkOwnServer(address, keyFromWindow(key, 'sttApiKey', storedSettings), isSavedKey(key) ? storedSettings().sttApiKeyServer : keyServer, model)
+    checkOwnServer(address, keyFromWindow(key, 'sttApiKey', storedSettings), isSavedKey(key) ? storedSettings().sttApiKeyServer : keyServer, model, onlyAlive === true)
   ))
   ipcMain.handle('server:status', guard(() => getServerStatus()))
   ipcMain.handle('server:start', guard(async (_e, modelFilename: string) => {

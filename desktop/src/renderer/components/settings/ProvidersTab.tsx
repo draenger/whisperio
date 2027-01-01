@@ -6,13 +6,14 @@ import { makeStyles } from './styles'
 import { CogIcon, SectionHeader } from './controls'
 import { SelfhostedSettings, type ServerAnswer } from './SelfhostedSettings'
 import { VocabularyEditor } from './VocabularyEditor'
+import { isOnDeviceBaseUrl } from '../../../shared/onDevice'
 import { OPENAI_STT_MODEL } from '../../../shared/openaiModels'
 import { ExperimentalParakeetCard } from './ParakeetCard'
 
 const ALL_PROVIDERS: { id: string; label: string; desc: string }[] = [
   { id: 'openai', label: 'OpenAI', desc: OPENAI_STT_MODEL },
   { id: 'elevenlabs', label: 'ElevenLabs', desc: 'Scribe v2' },
-  { id: 'selfhosted', label: 'Local Model', desc: 'Offline, private' },
+  { id: 'selfhosted', label: 'Local Model', desc: '' }, // depends on the address
   { id: 'replicate', label: 'Replicate', desc: 'Cloud Whisper' },
   { id: 'groq', label: 'Groq', desc: 'Fast cloud Whisper' },
   { id: 'deepgram', label: 'Deepgram', desc: 'Nova' },
@@ -21,6 +22,10 @@ const ALL_PROVIDERS: { id: string; label: string; desc: string }[] = [
   // EXPERIMENTAL: only listed when settings.experimentalParakeet is on.
   { id: 'parakeet', label: 'Parakeet (experimental)', desc: 'On-device, offline' }
 ]
+
+/** "Private" only when the sound cannot leave this computer. */
+const whereItRuns = (address: string): string =>
+  isOnDeviceBaseUrl(address) ? 'Offline, private' : address.trim() ? 'Your own server' : 'On this computer, or your own server'
 
 export function ProvidersTab({
   credentials,
@@ -185,7 +190,7 @@ export function ProvidersTab({
                   {/* Name + desc */}
                   <div style={{ flex: '1 1 110px', minWidth: 0 }}>
                     <span style={{ fontSize: '13px', fontWeight: enabled ? 600 : 500, color: enabled ? theme.text : theme.textSecondary }}>{provider.label}</span>
-                    <span style={{ fontSize: '11px', color: theme.textMuted, marginLeft: '8px' }}>{provider.desc}</span>
+                    <span style={{ fontSize: '11px', color: theme.textMuted, marginLeft: '8px' }}>{provider.id === 'selfhosted' ? whereItRuns(openaiBaseUrl) : provider.desc}</span>
                     {primary && (
                       <span style={{
                         fontFamily: 'var(--wsp-font-mono)', fontSize: '10px', fontWeight: 700,

@@ -18,6 +18,15 @@
 - A dictation that failed says why on the bar, for example "OpenAI did not accept the key".
 - Without a provider, a hotkey shows on the bar what to do, with "Open Settings". Before, only a notification said it.
 - A hotkey pressed while the text is still being pasted starts the next recording. Before, that press was lost.
+- When nothing was said, the bar says "No speech recognised". Before, only a notification did. In Recordings such a recording
+  has a neutral sign instead of the green one.
+- "Ready" with your own server goes away within about half a minute when the server stops while Settings is open. For that
+  Whisperio sends it an empty request every 30 seconds, only while Settings can be seen.
+- "Check server" takes the first click also when the address is completed at that moment.
+- When your server answers with a web page instead of a transcription, the bar says so.
+- "Offline, private" stands next to Local Model only when the address is on this computer.
+- Whoever still has Ctrl+Shift+C for Command Mode from an earlier version is asked once whether to remove it. In terminals
+  it is the key for copying.
 - Hotkeys shows the default dictation hotkey. It said "Not set", although the hotkey worked.
 - With the light theme, windows no longer open dark for a moment.
 - "Try again", "Save" and "Discard" on the bar work from the keyboard. While a dictation waits there, Ctrl+Alt+Enter (or

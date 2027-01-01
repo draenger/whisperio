@@ -3,7 +3,7 @@ import { tint, type Theme } from '../../theme'
 import { formatDuration } from '../../formatClock'
 import { friendlyError } from '../../../shared/errorText'
 import { providerName } from '../../providerNames'
-import { formatDate, speakerOrderOf, STATUS_LABELS, truncateText, type RecordingEntry } from './recording'
+import { formatDate, speakerOrderOf, statusLabel, truncateText, type RecordingEntry } from './recording'
 import type { makeStyles } from './styles'
 import { CategoryTag } from './Categories'
 import type { Category } from '../../../shared/categories'
@@ -16,7 +16,7 @@ export function RecordingRow({
   s: ReturnType<typeof makeStyles>
   rec: RecordingEntry
   category: Category | undefined
-  statusIcon: (status: string) => { char: string; color: string }
+  statusIcon: (rec: RecordingEntry) => { char: string; color: string }
   hovered: boolean
   onHover: (on: boolean) => void
   onOpen: () => void
@@ -29,7 +29,7 @@ export function RecordingRow({
   deleteConfirm: boolean
   onDelete: () => void
 }): ReactElement {
-  const si = statusIcon(rec.status)
+  const si = statusIcon(rec)
   return (
         <div
           style={{
@@ -45,7 +45,7 @@ export function RecordingRow({
           onBlur={() => onHover(false)}
         >
       {/* Status icon */}
-      <div style={{ ...s.statusIcon, color: si.color }} role="img" aria-label={STATUS_LABELS[rec.status]}>
+      <div style={{ ...s.statusIcon, color: si.color }} role="img" aria-label={statusLabel(rec)}>
         {si.char}
       </div>
 

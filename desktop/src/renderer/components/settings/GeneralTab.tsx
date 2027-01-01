@@ -49,6 +49,8 @@ export function GeneralTab({
   launchAtStartup,
   notStarted,
   startupAsked = true,
+  oldCommandHotkey = false,
+  onOldCommandHotkey,
   setLaunchAtStartup,
   checkForUpdates,
   setCheckForUpdates,
@@ -74,6 +76,9 @@ export function GeneralTab({
   notStarted?: boolean
   /** False until the person has decided; then the question is shown. */
   startupAsked?: boolean
+  /** An earlier version gave Ctrl+Shift+C to Command Mode, and the person has not decided about it yet. */
+  oldCommandHotkey?: boolean
+  onOldCommandHotkey?: (keep: boolean) => void
   setLaunchAtStartup: (v: boolean) => void
   checkForUpdates: boolean
   setCheckForUpdates: (v: boolean) => void
@@ -107,6 +112,19 @@ export function GeneralTab({
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={() => setLaunchAtStartup(true)} style={s.button}>Yes, start it</button>
             <button onClick={() => setLaunchAtStartup(false)} style={s.button}>No</button>
+          </div>
+        </div>
+      )}
+      {oldCommandHotkey && (
+        <div style={{ ...s.card, borderColor: tint(theme.accent, 33) }} role="group" aria-labelledby="command-hotkey-question">
+          <div id="command-hotkey-question" style={{ fontSize: 14, fontWeight: 600, color: theme.text }}>Do you use Ctrl+Shift+C for Command Mode?</div>
+          <div style={{ fontSize: 13, lineHeight: 1.6, color: theme.textSecondary }}>
+            An earlier version of Whisperio set this hotkey. While Whisperio runs, other programs do not get it, and in most terminals it
+            is the key for copying. You can choose another one in Hotkeys.
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={() => onOldCommandHotkey?.(false)} style={s.button}>Remove it</button>
+            <button onClick={() => onOldCommandHotkey?.(true)} style={s.button}>Keep it</button>
           </div>
         </div>
       )}

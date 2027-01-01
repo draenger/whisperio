@@ -80,6 +80,8 @@ const CONSUMER_ALLOWLIST: Record<string, string> = {
   startupAsked:
     'Only remembers that the question in GeneralTab.tsx was answered, so that it is not asked again. What the answer ' +
     'does is in launchAtStartup.',
+  commandHotkeyAsked:
+    'Only remembers that the question about the old Ctrl+Shift+C in GeneralTab.tsx was answered. What the answer does is in commandHotkey.',
   outputDeviceId:
     'The control was removed: system audio is captured as a loopback of the whole screen, so there is ' +
     'no output device to choose. The key stays so that old settings.json files round-trip losslessly.'

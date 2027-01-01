@@ -10,7 +10,7 @@ import { friendlyError } from '../../../shared/errorText'
 import { planAudioFormats } from '../../audio/formatPlan'
 import { webmToWav } from '../../audio/webmToWav'
 import { isIndexUnavailable as isIndexUnavailableStatus, TRY_AGAIN_STILL_LOCKED, isTransientLock, RESET_FAILED_MESSAGE, shouldShowLockedNotice, undeletedMessage } from '../settings/privacyState'
-import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, dayName, formatSize } from './recording'
+import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, dayName, formatSize, hasNoSpeech } from './recording'
 import { RecordingDetail } from './RecordingDetail'
 import { RecordingRow } from './RecordingRow'
 import { CategoryFilter } from './Categories'
@@ -544,8 +544,9 @@ export function RecordingsView(): ReactElement {
     }
   }, [])
 
-  const statusIcon = (status: string): { char: string; color: string } => {
-    switch (status) {
+  const statusIcon = (rec: RecordingEntry): { char: string; color: string } => {
+    if (hasNoSpeech(rec)) return { char: '\u2013', color: theme.textMuted }
+    switch (rec.status) {
       case 'completed':
         return { char: '\u2713', color: theme.success }
       case 'failed':

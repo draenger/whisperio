@@ -58,6 +58,14 @@ describe('checking an own server', () => {
     expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: false })
   })
 
+  it('whether it is still there takes one request, without any sound', async () => {
+    server({ '/v1/audio/transcriptions': 500 })
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', true)).toMatchObject({ ok: true })
+    expect(h.netFetch).toHaveBeenCalledTimes(1)
+    h.netFetch.mockRejectedValue(new Error('net::ERR_CONNECTION_REFUSED'))
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '', true)).toMatchObject({ ok: false })
+  })
+
   it('something that answers every path the same way is not a speech server', async () => {
     h.netFetch.mockImplementation(async () => Response.json({ hello: 'world' }))
     expect(await checkOwnServer('http://nas:9000', '', '', '')).toMatchObject({ ok: false })

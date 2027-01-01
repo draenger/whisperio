@@ -943,6 +943,7 @@ describe('hotkeyManager', () => {
     const handleResult = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (...a: unknown[]) => Promise<void>
     await handleResult(OWN_FRAME, '', undefined, reason)
     expect(mockNotifyInfo).toHaveBeenCalledTimes(shown)
+    expect(mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:note').map((c) => c[1])).toEqual(shown ? ['No speech recognised'] : [])
     expect(mockAutoPaste).not.toHaveBeenCalled()
     expect(mod.getState()).toBe('idle')
   })

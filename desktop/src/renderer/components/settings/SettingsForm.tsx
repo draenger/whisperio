@@ -9,6 +9,7 @@ import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
 import { undecidedAiServer } from '../../../shared/aiServer'
 import { keysOf, withoutUnchangedKeys } from '../../../shared/providerKeyFields'
+import { LEGACY_COMMAND_HOTKEY } from '../../../shared/hotkey'
 import { serverOrigin } from '../../../shared/serverOrigin'
 import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
@@ -99,6 +100,9 @@ type SettingsWithCleanup = Awaited<ReturnType<Window['api']['settings']['load']>
   }
 
 type HotkeyStatus = Awaited<ReturnType<Window['api']['settings']['hotkeyStatus']>>
+
+/** How often an own server is asked whether it is still there, while the window can be seen. */
+const ASK_SERVER_EVERY_MS = 30_000
 
 export function SettingsForm(): ReactElement {
   const { theme } = useTheme()
@@ -192,6 +196,7 @@ export function SettingsForm(): ReactElement {
   // General
   const [launchAtStartup, setLaunchAtStartup] = useState(true)
   const [startupAsked, setStartupAsked] = useState(true)
+  const [commandHotkeyAsked, setCommandHotkeyAsked] = useState(true)
   const [checkForUpdates, setCheckForUpdates] = useState(true)
   const [allowUrlControl, setAllowUrlControl] = useState(false)
   const [allowUrlStart, setAllowUrlStart] = useState(false)
@@ -307,6 +312,7 @@ export function SettingsForm(): ReactElement {
       setAiPostProcessing(settings.aiPostProcessing ?? false)
       setLaunchAtStartup(settings.launchAtStartup ?? true)
       setStartupAsked(settings.startupAsked ?? true)
+      setCommandHotkeyAsked(settings.commandHotkeyAsked ?? true)
       setAllowUrlControl(settings.allowUrlControl === true)
       setAllowUrlStart(settings.allowUrlStart === true)
       setCheckForUpdates(settings.checkForUpdates ?? true)
@@ -419,6 +425,7 @@ export function SettingsForm(): ReactElement {
       aiPostProcessing,
       launchAtStartup,
       startupAsked,
+      commandHotkeyAsked,
       allowUrlControl,
       allowUrlStart,
       checkForUpdates,
@@ -489,7 +496,7 @@ export function SettingsForm(): ReactElement {
     providerChain, apiKey, openaiBaseUrl, whisperModel, elevenlabsApiKey, replicateApiKey, sttReplicateModel,
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, sttApiKeyServer, transcriptionLanguage, prompt,
-    vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, startupAsked, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
+    vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, startupAsked, commandHotkeyAsked, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
     dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, stopAfterSilence, summaryWish, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, livePaste, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
@@ -568,14 +575,15 @@ export function SettingsForm(): ReactElement {
   const serverKey = sttApiKeyServer === serverOrigin(openaiBaseUrl) ? sttApiKey : ''
   const [serverSaid, setServerSaid] = useState<ServerAnswer | null>(null)
   /** `quietly` = the last answer stays on the screen until the new one is there. */
-  const checkServer = (address: string, model = whisperModel, quietly = false): void => {
+  const checkServer = (address: string, model = whisperModel, quietly = false, onlyAlive = false): void => {
     if (!address.trim()) return
     const asked = { address, key: sttApiKeyServer === serverOrigin(address) ? sttApiKey : '' }
     const note = (said: Partial<ServerAnswer>): void =>
       setServerSaid((now) => (now?.address === address && now.key === asked.key ? { ...asked, ...said } : now))
     if (!quietly) setServerSaid({ ...asked, asking: true })
-    void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model))
-      .then((said) => note(said ?? { ok: false, message: 'The server could not be checked.' }))
+    void Promise.resolve(window.api.server?.check?.(address, sttApiKey, sttApiKeyServer, model, ...(onlyAlive ? [true] : [])))
+      // Busy, maybe with a dictation, is not gone.
+      .then((said) => (onlyAlive && said?.late) || note(said ?? { ok: false, message: 'The server could not be checked.' }))
       .catch(() => note({ ok: false, message: 'The server could not be checked.' }))
   }
   const serverAnswer = serverSaid?.address === openaiBaseUrl && serverSaid.key === serverKey ? serverSaid : null
@@ -594,6 +602,15 @@ export function SettingsForm(): ReactElement {
     window.addEventListener('focus', again)
     return () => window.removeEventListener('focus', again)
   }, [serverSpoke, openaiBaseUrl])
+  // ... or it stops or starts while this window is in front.
+  const serverIsReady = serverAnswer?.ok === true
+  useEffect(() => {
+    if (!serverSpoke) return undefined
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') checkServerNow.current(openaiBaseUrl, undefined, true, serverIsReady)
+    }, ASK_SERVER_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [serverSpoke, serverIsReady, openaiBaseUrl])
   const keyOf = (id: string): string => (credentials as Record<string, string>)[id] ?? ''
   const works = (id: string): boolean => id === 'parakeet' ||
     (id === 'selfhosted' ? serverAnswer?.ok === true : !!keyOf(id).trim() && (!states || states[id] === 'known' || states[id] === 'accepted'))
@@ -823,6 +840,8 @@ export function SettingsForm(): ReactElement {
                       notStarted={launchAtStartup && starts === false}
                       setLaunchAtStartup={(on) => { setLaunchAtStartup(on); setStartupAsked(true) }}
                       startupAsked={startupAsked}
+                      oldCommandHotkey={!commandHotkeyAsked && commandHotkey === LEGACY_COMMAND_HOTKEY}
+                      onOldCommandHotkey={(keep) => { if (!keep) setCommandHotkey(''); setCommandHotkeyAsked(true) }}
                       checkForUpdates={checkForUpdates}
                       setCheckForUpdates={setCheckForUpdates}
                       restoreClipboard={restoreClipboard}

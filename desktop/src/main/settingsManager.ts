@@ -1,6 +1,7 @@
 import { sanitizeCategories, type CustomCategory } from '../shared/categories'
 import { DELETE_AFTER_DAYS } from '../shared/retention'
 import { serverOrigin } from '../shared/serverOrigin'
+import { LEGACY_COMMAND_HOTKEY } from '../shared/hotkey'
 import { app } from 'electron'
 import { clampRestoreDelay } from './dictation/clipboardRestore'
 import { readFileSync, writeFileSync, existsSync, renameSync, openSync, fsyncSync, closeSync, unlinkSync, readdirSync, statSync } from 'fs'
@@ -156,6 +157,8 @@ export interface AppSettings {
   launchAtStartup: boolean
   /** The person has said whether the app may start with the system. Until then it does not. */
   startupAsked: boolean
+  /** The person has decided about the old Ctrl+Shift+C for Command Mode. Somebody new never had it. */
+  commandHotkeyAsked: boolean
   // Allow whisperio://toggle|start|stop|cancel|send links to drive dictation (default OFF, fail closed).
   allowUrlControl: boolean
   // By URL, toggle/start (begin recording) additionally need this. `send` is never allowed by URL.
@@ -345,6 +348,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   uncheckedKeys: [],
   launchAtStartup: false,
   startupAsked: false,
+  commandHotkeyAsked: true,
   allowUrlControl: false,
   allowUrlStart: false,
   checkForUpdates: true,
@@ -662,9 +666,6 @@ export function clampSilenceGateThreshold(v: unknown): number {
   return Math.min(-30, Math.max(-70, n))
 }
 
-/** The default until 1.6.1. A settings file from then that never stored the key keeps the hotkey it had. */
-const LEGACY_COMMAND_HOTKEY = 'Ctrl+Shift+C'
-
 export function loadSettings(): LoadedSettings {
   const filePath = getSettingsPath()
   if (isMissing(filePath)) {
@@ -696,7 +697,8 @@ export function loadSettings(): LoadedSettings {
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(fromFile(parsed as FileSettings)))))
   // Who already uses the app keeps what it did before: an update must not change where the text goes, or how it looks.
-  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, theme: 'dark' as const, launchAtStartup: true, startupAsked: true, ...migrated }
+  // A settings file that never stored the command hotkey keeps the one it had.
+  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, theme: 'dark' as const, launchAtStartup: true, startupAsked: true, commandHotkeyAsked: false, ...migrated }
   const aiModel = typeof merged.aiModel === 'string' ? merged.aiModel : ''
   merged.aiModel = merged.aiProvider === 'anthropic' ? currentClaudeModel(aiModel) : currentTextModel({ ...merged, aiModel }) ?? ''
   // Saved by a version that did not remember it: the key belongs to the address next to it.
