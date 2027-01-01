@@ -50,3 +50,40 @@ for (const scale of [1, 1.5]) {
     }
   })
 }
+
+test('the question, Cancel, and the choices after a failed dictation fit on the bar', async () => {
+  const l = await launchApp()
+  try {
+    const bar = await overlayPage(l.app)
+    await bar.waitForLoadState('load')
+    const send = (channel: string, value: unknown): Promise<void> => l.app.evaluate(({ BrowserWindow }, [c, v]) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay'))!
+      win.showInactive()
+      win.webContents.send(c as string, v)
+    }, [channel, value] as const)
+    const fits = (id: string): Promise<boolean> => bar.evaluate((testId) => {
+      const pill = document.querySelector(`[data-testid="${testId}"]`)!
+      const outer = pill.getBoundingClientRect()
+      const inside = [...pill.querySelectorAll('button, [role="status"]')].every((e) => {
+        const r = e.getBoundingClientRect()
+        return r.left >= outer.left && r.right <= outer.right && e.scrollWidth <= Math.ceil(r.width)
+      })
+      return inside && outer.left >= 0 && outer.right <= innerWidth && outer.top >= 0
+    }, id)
+
+    await send('dictation:state-changed', 'transcribing')
+    await send('dictation:overlay-info', { sourceName: NAME, stopHotkey: 'F9', recordingType: 'input' })
+    await expect(bar.getByText('Cancel')).toBeVisible()
+    expect(await fits('overlay-pill')).toBe(true)
+    await send('dictation:overlay-info', { notice: 'Still transcribing. Press again to cancel.' })
+    await expect(bar.getByText('Press again')).toBeVisible()
+    expect(await fits('overlay-pill')).toBe(true)
+
+    await send('dictation:state-changed', 'idle')
+    await send('dictation:unsaved', 12)
+    await expect(bar.getByText('12 not transcribed')).toBeVisible()
+    expect(await fits('overlay-unsaved')).toBe(true)
+  } finally {
+    await closeApp(l)
+  }
+})

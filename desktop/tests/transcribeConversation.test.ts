@@ -124,6 +124,13 @@ describe('transcribeConversation', () => {
     await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow('OpenAI API error 401')
   })
 
+  it('says that a conversation is too big for OpenAI before sending it, and sends it to nobody else', async () => {
+    mockLoadSettings.mockReturnValue({ providerChain: ['openai', 'deepgram'], openaiApiKey: 'oa-key', deepgramApiKey: 'd', transcriptionLanguage: 'auto' })
+    await expect(transcribeConversation(Buffer.alloc(48_000_000), 'clip.webm')).rejects.toThrow(/46 MB, and OpenAI takes at most 25 MB/)
+    expect(mockNetRequest).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
   it('maps OpenAI segments into speaker segments when ElevenLabs is not configured', async () => {
     mockLoadSettings.mockReturnValue({ providerChain: ['openai'], openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
     const body = JSON.stringify({

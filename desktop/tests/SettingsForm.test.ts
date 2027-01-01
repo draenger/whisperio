@@ -230,6 +230,20 @@ describe('SettingsForm — settings.load() failure handling', () => {
     }
   }
 
+  it('an open window does not put back "Hold to talk" that was switched in the tray', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiApiKey: 'sk', hotkeyMode: 'toggle' }) })
+    let switched: (mode: string) => void = () => {}
+    Object.assign(window.api.settings, { onHotkeyMode: (cb: (mode: string) => void) => { switched = cb; return () => {} } })
+    const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    act(() => switched('hold'))
+    fireEvent.click(screen.getByText('Providers'))
+    fireEvent.change(screen.getByPlaceholderText(/comma-separated terms/), { target: { value: 'Names' } })
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toMatchObject({ customVocabulary: 'Names' }), { timeout: 3000 })
+    expect(save.mock.calls.every(([sent]) => sent.hotkeyMode === 'hold')).toBe(true)
+  })
+
   it('says so when Windows will not start the app, whatever the switch says', async () => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: true }) })
     Object.assign(window.api.settings, { startsWithSystem: vi.fn().mockResolvedValue(false) })

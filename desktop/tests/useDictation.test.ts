@@ -21,11 +21,13 @@ class FakeMediaRecorder {
   }
   state: 'inactive' | 'recording' = 'inactive'
   mimeType: string
+  static lastOptions: { audioBitsPerSecond?: number } | undefined
   ondataavailable: ((e: { data: Blob }) => void) | null = null
   onerror: ((e: unknown) => void) | null = null
   onstop: (() => void) | null = null
 
-  constructor(_stream: unknown, opts?: { mimeType?: string }) {
+  constructor(_stream: unknown, opts?: { mimeType?: string; audioBitsPerSecond?: number }) {
+    FakeMediaRecorder.lastOptions = opts
     this.mimeType = opts?.mimeType ?? 'audio/webm'
   }
 
@@ -116,6 +118,18 @@ describe('useDictation — a history that cannot be changed', () => {
     await act(async () => { await result.current.stopAndTranscribe(1) })
     expect(reportError).toHaveBeenCalledWith('Recordings could not be updated', expect.stringContaining('Processing'))
     expect(sendResult).toHaveBeenCalledWith('hello world', 1)
+  })
+})
+
+describe('useDictation — the size of a conversation', () => {
+  it('records an hour well below the 25 MB that OpenAI takes, and leaves dictations as they are', async () => {
+    mockApi({ saveRecordings: true })
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startConversation(1) })
+    expect(FakeMediaRecorder.lastOptions!.audioBitsPerSecond! / 8 * 3600).toBeLessThan(20_000_000)
+    act(() => result.current.cancelRecording())
+    await act(async () => { await result.current.startRecording(2) })
+    expect(FakeMediaRecorder.lastOptions!.audioBitsPerSecond).toBeUndefined()
   })
 })
 

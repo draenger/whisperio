@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 vi.mock('../src/renderer/hooks/useDictation', () => ({
   useDictation: () => ({
@@ -13,14 +13,18 @@ import { DictationOverlay } from '../src/renderer/components/dictation/Dictation
 
 const listeners: Record<string, (value?: unknown) => void> = {}
 const load = vi.fn()
+const requestCancel = vi.fn()
+const decideUnsaved = vi.fn()
 
 beforeEach(() => {
   load.mockReset()
+  requestCancel.mockReset()
+  decideUnsaved.mockReset()
   const on = (name: string) => (cb: (value?: unknown) => void) => { listeners[name] = cb; return () => {} }
   // @ts-expect-error only what this component uses
   window.api = {
     settings: { load },
-    dictation: Object.fromEntries(['onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)]))
+    dictation: { requestCancel, decideUnsaved, ...Object.fromEntries(['onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
   }
 })
 afterEach(cleanup)
@@ -52,6 +56,42 @@ describe('the recording bar', () => {
     load.mockRejectedValue(new Error('locked'))
     tell('onActivate', 2)
     await waitFor(() => expect(screen.queryByText('on-device')).toBeNull())
+  })
+
+  it('a dictation can be cancelled while it is transcribed; a conversation is only being saved then', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onStateChanged', 'transcribing')
+    tell('onOverlayInfo', { ...info, canCancel: true })
+    const button = screen.getByText('Cancel')
+    expect(button.title).toBe('Cancel') // Escape belongs to the other programs by now
+    fireEvent.click(button)
+    expect(requestCancel).toHaveBeenCalledTimes(1)
+    tell('onOverlayInfo', { ...info, conversation: true })
+    expect(screen.queryByText('Cancel')).toBeNull()
+  })
+
+  it('offers what can be done with a recording that gave no text and is not saved', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onUnsaved', 1)
+    expect(screen.getByText('Not transcribed')).toBeTruthy()
+    fireEvent.click(screen.getByText('Try again'))
+    fireEvent.click(screen.getByText('Save'))
+    expect(decideUnsaved.mock.calls).toEqual([['retry'], ['save']])
+
+    fireEvent.click(screen.getByText('Discard'))
+    expect(decideUnsaved).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByText('Really?'))
+    expect(decideUnsaved).toHaveBeenLastCalledWith('discard')
+
+    tell('onStateChanged', 'recording')
+    expect(screen.queryByText('Try again')).toBeNull()
+    tell('onStateChanged', 'idle')
+    tell('onUnsaved', 2)
+    expect(screen.getByText('2 not transcribed')).toBeTruthy()
+    tell('onUnsaved', 0)
+    expect(screen.queryByText('Try again')).toBeNull()
   })
 
   it('shows the notice while it is transcribing, and goes back to the usual text', () => {

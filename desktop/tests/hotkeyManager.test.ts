@@ -167,6 +167,141 @@ describe('hotkeyManager', () => {
     vi.advanceTimersByTime(250)
   }
 
+  describe('a dictation without a copy in the history that gives no text', () => {
+    const clip = (): { audio: { buffer: Buffer; filename: string }; wav: null; context: null; at: number; seconds: number; wentTo: string[] } =>
+      ({ audio: { buffer: Buffer.from('speech'), filename: 'audio.webm' }, wav: null, context: null, at: 1, seconds: 0, wentTo: ['openai'] })
+    const TARGET = { hwnd: 7, pid: 70 }
+    const transcribe = vi.fn()
+    const save = vi.fn()
+    let press: () => Promise<void>
+    const channel = (name: string): ((e: unknown, ...a: unknown[]) => unknown) =>
+      (mockIpcOn.mock.calls.findLast((c) => c[0] === name) ?? mockIpcHandle.mock.calls.findLast((c) => c[0] === name))![1] as never
+    const click = (action: string): unknown => channel('dictation:unsaved-action')(OWN_FRAME, action)
+    const lastSession = (): number => mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1] as number
+    const waiting = (): unknown => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:unsaved').at(-1)?.[1]
+
+    /** What main/index.ts does around one failed attempt. */
+    async function dictateInVain(audio = clip()): Promise<number> {
+      await press()
+      vi.advanceTimersByTime(4000)
+      await press()
+      const id = lastSession()
+      expect(mod.holdUnsavedAudio(id, audio)).toBe(true)
+      mod.audioFailed(id)
+      await channel('dictation:result')(OWN_FRAME, '', id)
+      return id
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      transcribe.mockReset()
+      save.mockReset()
+      mockCaptureTargetWindow.mockReturnValue(TARGET)
+      mod.setUnsavedActions({ transcribe, save })
+      mod.registerHotkey()
+      press = mockRegister.mock.calls[0][1] as () => Promise<void>
+    })
+    afterEach(() => { mockCaptureTargetWindow.mockReset() })
+
+    it('waits on the bar, which stays on the screen', async () => {
+      await dictateInVain()
+      expect(mod.getState()).toBe('idle')
+      expect(waiting()).toBe(1)
+      expect(mockShowOverlay.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(mockHideOverlay.mock.invocationCallOrder.at(-1) ?? 0)
+    })
+
+    it('"Try again" sends the same audio, and the text goes to the window it was meant for, without Enter', async () => {
+      const audio = clip()
+      await dictateInVain(audio)
+      transcribe.mockResolvedValue('Hello')
+      click('retry')
+      expect(mod.getState()).toBe('transcribing')
+      await vi.advanceTimersByTimeAsync(10)
+      expect(transcribe.mock.calls[0][0].audio).toBe(audio.audio)
+      expect(transcribe.mock.calls[0][0].seconds).toBe(4)
+      expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.objectContaining({ target: TARGET }))
+      expect(mockSendEnter).not.toHaveBeenCalled()
+      expect(waiting()).toBe(0)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(mockHideOverlay.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(mockShowOverlay.mock.invocationCallOrder.at(-1)!)
+    })
+
+    it('waits again when the second try fails, and when it is cancelled', async () => {
+      await dictateInVain()
+      transcribe.mockImplementation(async (c, id) => { mod.holdUnsavedAudio(id, c); mod.audioFailed(id); throw new Error('offline') })
+      click('retry')
+      await vi.advanceTimersByTimeAsync(10)
+      expect(mod.getState()).toBe('idle')
+      expect(waiting()).toBe(1)
+
+      transcribe.mockImplementation((c, id) => { mod.holdUnsavedAudio(id, c); return new Promise(() => {}) })
+      click('retry')
+      await vi.advanceTimersByTimeAsync(10)
+      expect(waiting()).toBe(0)
+      channel('dictation:cancel')(OWN_FRAME)
+      expect(mod.getState()).toBe('idle')
+      expect(waiting()).toBe(1)
+    })
+
+    it('a first try that was cancelled is gone: that is what Cancel means here', async () => {
+      await press()
+      vi.advanceTimersByTime(4000)
+      await press()
+      const id = lastSession()
+      mod.holdUnsavedAudio(id, clip())
+      channel('dictation:cancel')(OWN_FRAME)
+      mod.audioFailed(id)
+      expect(waiting()).toBeUndefined()
+      expect(mockHideOverlay).toHaveBeenCalled()
+    })
+
+    it('a provider that never answers does not take it along', async () => {
+      await press()
+      vi.advanceTimersByTime(4000)
+      await press()
+      mod.holdUnsavedAudio(lastSession(), clip())
+      await vi.advanceTimersByTimeAsync(61_000)
+      expect(mod.getState()).toBe('idle')
+      expect(waiting()).toBe(1)
+      expect(mockNotifyInfo).toHaveBeenCalledWith('Whisperio', expect.stringContaining('Try again or Save'))
+    })
+
+    it('survives the next dictation, and two of them wait one after the other', async () => {
+      await dictateInVain()
+      vi.advanceTimersByTime(2000)
+      await dictateInVain()
+      expect(waiting()).toBe(2)
+      click('discard')
+      expect(waiting()).toBe(1)
+    })
+
+    it('"Save" hands it over once; when that fails it still waits', async () => {
+      await dictateInVain()
+      save.mockResolvedValue(false)
+      click('save')
+      await vi.advanceTimersByTimeAsync(10)
+      expect(waiting()).toBe(1)
+      save.mockResolvedValue(true)
+      click('save')
+      await vi.advanceTimersByTimeAsync(10)
+      expect(waiting()).toBe(0)
+      click('save')
+      expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    it('a spoken command is not kept, and neither is the audio of an old session', async () => {
+      mockSettings.commandHotkey = 'Ctrl+Alt+R'
+      mod.reRegisterHotkeys()
+      const command = mockRegister.mock.calls.findLast((c) => c[0] === 'Ctrl+Alt+R')![1] as () => Promise<void>
+      await command()
+      vi.advanceTimersByTime(4000)
+      await command()
+      expect(mod.getState()).toBe('transcribing')
+      expect(mod.holdUnsavedAudio(lastSession(), clip())).toBe(false)
+      expect(mod.holdUnsavedAudio(lastSession() - 1, clip())).toBe(false)
+    })
+  })
+
   describe('the hotkey while the text is still being made', () => {
     let press: () => Promise<void>
     let sessionId: number

@@ -635,6 +635,19 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(screen.getByText('Custom instruction…')).toBeTruthy()
   })
 
+  it('opens the menu inside the window when the button is near its right edge', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    await openDetail()
+    const trigger = screen.getByText('Clean up')
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({ left: window.innerWidth - 120 } as DOMRect)
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(240)
+    fireEvent.click(trigger)
+    width.mockRestore()
+    // 240 of the menu and 16 to the edge, in the 120 that are left.
+    expect(screen.getByTestId('cleanup-menu').style.left).toBe('-136px')
+  })
+
   it('emits the IPC call with the template id and renders the result with a Copy button', async () => {
     const { cleanup: cleanupMock } = mockApi()
     cleanupMock.mockResolvedValue({ text: '- Finish the report by Friday', ok: true, cleanedWith: 'Notes' })

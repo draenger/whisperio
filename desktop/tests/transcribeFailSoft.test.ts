@@ -548,3 +548,48 @@ describe('a slow server of the user\'s own', () => {
     expect(req.abort).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('how long a dictation may take in the cloud', () => {
+  const MINUTE = 60 * 13_000
+  const limit = (): unknown => mockGroq.mock.calls.at(-1)!.at(-1)
+  beforeEach(() => {
+    settings = { providerChain: ['groq'], groqApiKey: 'g' }
+    mockGroq.mockResolvedValue('text')
+  })
+
+  it('a short one 45 seconds, a long one a second more for every second, up to five minutes', async () => {
+    await transcribeAudio(AUDIO, 'a.webm', null, null, { fromDictation: true })
+    expect(limit()).toBe(45_000)
+    await transcribeAudio(Buffer.alloc(2 * MINUTE), 'a.webm', null, null, { fromDictation: true })
+    expect(limit()).toBe(165_000)
+    await transcribeAudio(Buffer.alloc(20 * MINUTE), 'a.webm', null, null, { fromDictation: true })
+    expect(limit()).toBe(300_000)
+    await transcribeAudio(Buffer.alloc(10 * MINUTE), 'a.webm')
+    expect(limit()).toBe(645_000) // "Transcribe again": nobody waits in front of it
+  })
+
+  it('leaves time for the next provider', async () => {
+    settings = { providerChain: ['groq', 'mistral'], groqApiKey: 'g', mistralApiKey: 'm' }
+    await transcribeAudio(Buffer.alloc(20 * MINUTE), 'a.webm', null, null, { fromDictation: true })
+    expect(limit()).toBe(120_000)
+  })
+
+  it('tells the watchdog that it is still waiting, and stops with the answer', async () => {
+    vi.useFakeTimers()
+    const signs = vi.fn()
+    const off = onTranscriptionActivity(signs)
+    let answer = (_: string): void => {}
+    mockGroq.mockReturnValue(new Promise<string>((resolve) => { answer = resolve }))
+    const running = transcribeAudio(Buffer.alloc(5 * MINUTE), 'a.webm', null, null, { fromDictation: true })
+    await vi.advanceTimersByTimeAsync(1)
+    const before = signs.mock.calls.length
+    await vi.advanceTimersByTimeAsync(100_000)
+    expect(signs.mock.calls.length - before).toBe(5)
+    answer('text')
+    await running
+    const after = signs.mock.calls.length
+    await vi.advanceTimersByTimeAsync(100_000)
+    expect(signs.mock.calls.length).toBe(after)
+    off()
+  })
+})
