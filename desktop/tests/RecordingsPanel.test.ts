@@ -132,6 +132,19 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
     await waitFor(() => expect(reprocess).toHaveBeenCalledWith('rec-1', null, 'groq'))
   })
 
+  it('opens to the left when there is no room on the right', async () => {
+    mockApi({ recordings: { engines: vi.fn().mockResolvedValue([{ id: 'openai', label: 'OpenAI', on: true }]) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    const arrow = screen.getByLabelText('Re-transcribe with another engine')
+    fireEvent.click(arrow)
+    expect((await screen.findByRole('menu')).style.left).toBe('0px')
+    fireEvent.click(arrow)
+    arrow.getBoundingClientRect = () => ({ left: window.innerWidth - 100 }) as DOMRect
+    fireEvent.click(arrow)
+    expect((await screen.findByRole('menu')).style.right).toBe('0px')
+  })
+
   it('says what to do when no engine is ready', async () => {
     mockApi({ recordings: { engines: vi.fn().mockResolvedValue([]) } })
     render(createElement(RecordingsView))

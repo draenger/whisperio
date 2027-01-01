@@ -4,6 +4,8 @@ import type { Theme } from '../../theme'
 /** An engine that can transcribe this recording now. `on` = turned on in Providers. */
 export interface EngineChoice { id: string; label: string; on: boolean }
 
+const MENU_WIDTH = 220
+
 /** The arrow next to "Re-transcribe": the same again, with an engine the user picks by name. */
 export function EngineMenu({ theme, style, disabled, load, onPick }: {
   theme: Theme
@@ -14,6 +16,8 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
 }): ReactElement {
   const [engines, setEngines] = useState<EngineChoice[] | null>(null)
   const button = useRef<HTMLButtonElement>(null)
+  /** In a narrow window the button is so far right that the menu only fits to its left. */
+  const [toLeft, setToLeft] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const items = (): HTMLElement[] => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
   useEffect(() => { if (engines) (items()[0] ?? menu.current)?.focus() }, [engines])
@@ -48,7 +52,11 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
         aria-haspopup="menu"
         aria-expanded={engines !== null}
         disabled={disabled}
-        onClick={() => { if (engines) setEngines(null); else void load().catch(() => []).then(setEngines) }}
+        onClick={(e) => {
+          if (engines) return setEngines(null)
+          setToLeft(e.currentTarget.getBoundingClientRect().left + MENU_WIDTH > window.innerWidth - 16)
+          void load().catch(() => []).then(setEngines)
+        }}
         style={{ ...style, padding: '8px 9px', opacity: disabled ? 0.6 : 1, cursor: disabled ? 'default' : 'pointer' }}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
@@ -60,7 +68,7 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
           aria-label="Re-transcribe with"
           tabIndex={-1}
           style={{
-            position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 20, minWidth: 220, maxHeight: 260, overflowY: 'auto',
+            position: 'absolute', top: 'calc(100% + 6px)', [toLeft ? 'right' : 'left']: 0, zIndex: 20, minWidth: MENU_WIDTH, maxHeight: 260, overflowY: 'auto',
             background: theme.bgSecondary, border: `1px solid ${theme.border}`, borderRadius: 10, boxShadow: 'var(--wsp-e2)',
             padding: 6, display: 'flex', flexDirection: 'column', gap: 2, outline: 'none'
           }}
