@@ -75,6 +75,7 @@ const DEFAULT_SETTINGS = {
   toneMap: DEFAULT_TONE_MAP,
   windowTitlePermissionEnabled: false,
   snippets: [],
+  customCategories: [],
   aiProvider: 'openai',
   aiBaseUrl: '',
   aiServerKey: '',

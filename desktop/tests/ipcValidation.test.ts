@@ -44,6 +44,13 @@ describe('sanitizeRecordingUpdate', () => {
     expect(sanitizeRecordingUpdate(null)).toEqual({})
     expect(sanitizeRecordingUpdate('x')).toEqual({})
   })
+  it('takes a category, and an empty one means none', () => {
+    expect(sanitizeRecordingUpdate({ category: 'work' })).toEqual({ category: 'work' })
+    expect('category' in sanitizeRecordingUpdate({ category: '' })).toBe(true)
+    expect(sanitizeRecordingUpdate({ category: '' }).category).toBeUndefined()
+    expect('category' in sanitizeRecordingUpdate({ category: 5 })).toBe(false)
+    expect('category' in sanitizeRecordingUpdate({ category: 'a'.repeat(65) })).toBe(false)
+  })
   it('caps lengths', () => {
     expect(sanitizeRecordingUpdate({ error: 'a'.repeat(20_001) })).toEqual({})
   })

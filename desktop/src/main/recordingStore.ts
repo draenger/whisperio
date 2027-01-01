@@ -94,6 +94,8 @@ export interface RecordingEntry {
   // consumer (search, copy, cleanup) keeps working unchanged.
   segments?: SpeakerSegment[]
   speakerNames?: Record<string, string>
+  /** Id of a category (shared/categories.ts). Absent = none. */
+  category?: string
 }
 
 /** The AI summary of a day. Kept in the index, so it is encrypted and erased together with the recordings. */
@@ -710,6 +712,19 @@ export function deleteDigest(day: string): Promise<void> {
     if (!index.digests?.[day]) return
     delete index.digests[day]
     saveIndex(index)
+  })
+}
+
+/** Takes a category away from every recording that has it. */
+export function clearCategory(category: string): Promise<void> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const found = index.recordings.filter((r) => r.category === category)
+    for (const r of found) {
+      delete r.category
+      r.updatedAt = Date.now()
+    }
+    if (found.length > 0) saveIndex(index)
   })
 }
 

@@ -5,14 +5,17 @@ import { friendlyError } from '../../../shared/errorText'
 import { providerName } from '../../providerNames'
 import { formatDate, speakerOrderOf, STATUS_LABELS, truncateText, type RecordingEntry } from './recording'
 import type { makeStyles } from './styles'
+import { CategoryTag } from './Categories'
+import type { Category } from '../../../shared/categories'
 
 /** One recording in the list. Its buttons show while the mouse or the keyboard focus is on it. */
 export function RecordingRow({
-  theme, s, rec, statusIcon, hovered, onHover, onOpen, copied, onCopy, working, onReprocess, deleteConfirm, onDelete
+  theme, s, rec, category, statusIcon, hovered, onHover, onOpen, copied, onCopy, working, onReprocess, deleteConfirm, onDelete
 }: {
   theme: Theme
   s: ReturnType<typeof makeStyles>
   rec: RecordingEntry
+  category: Category | undefined
   statusIcon: (status: string) => { char: string; color: string }
   hovered: boolean
   onHover: (on: boolean) => void
@@ -52,6 +55,7 @@ export function RecordingRow({
           <span style={s.recordingDate} title={formatDate(rec.timestamp)}>{formatDate(rec.timestamp).slice(11, 16)}</span>
           <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
           <span style={s.recordingMeta}>{providerName(rec.provider)}</span>
+          {category && <CategoryTag category={category} style={s.recordingMeta} />}
           {rec.segments && rec.segments.length > 0 && (
             <span
               style={{

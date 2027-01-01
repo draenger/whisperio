@@ -91,9 +91,11 @@ export interface SanitizedRecordingUpdate {
   status?: 'completed' | 'failed' | 'pending'
   transcription?: string
   error?: string
+  category?: string
 }
 
 const MAX_TRANSCRIPTION = 5_000_000
+const MAX_CATEGORY_ID = 64
 const MAX_ERROR = 20_000
 const STATUSES = ['completed', 'failed', 'pending']
 
@@ -115,5 +117,7 @@ export function sanitizeRecordingUpdate(updates: unknown): SanitizedRecordingUpd
   if ('error' in u && (u.error === undefined || (typeof u.error === 'string' && u.error.length <= MAX_ERROR))) {
     out.error = u.error as string | undefined
   }
+  // Empty = no category.
+  if (typeof u.category === 'string' && u.category.length <= MAX_CATEGORY_ID) out.category = u.category || undefined
   return out
 }

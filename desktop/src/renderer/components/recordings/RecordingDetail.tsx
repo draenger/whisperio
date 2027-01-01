@@ -7,6 +7,8 @@ import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type Clean
 import { ConversationSegments } from './ConversationSegments'
 import { CleanupMenu } from './CleanupMenu'
 import { EngineMenu } from './EngineMenu'
+import { CategoryPicker } from './Categories'
+import type { Category } from '../../../shared/categories'
 import { makeStyles } from './styles'
 
 export function RecordingDetail({
@@ -16,6 +18,10 @@ export function RecordingDetail({
   onBack,
   onCopy,
   copied,
+  categories,
+  onCategory,
+  onNewCategory,
+  onRemoveCategory,
   onSaveToFile,
   savedToFile,
   onReprocess,
@@ -42,6 +48,10 @@ export function RecordingDetail({
   onBack: () => void
   onCopy: () => void
   copied: boolean
+  categories: Category[]
+  onCategory: (id: string) => void
+  onNewCategory: (label: string) => void
+  onRemoveCategory?: () => void
   onSaveToFile: () => void
   /** It was saved a moment ago. */
   savedToFile: boolean
@@ -208,6 +218,17 @@ export function RecordingDetail({
           </div>
         ))}
       </div>
+
+      <CategoryPicker
+        key={rec.id}
+        theme={theme}
+        button={ghostBtn}
+        categories={categories}
+        value={rec.category}
+        onPick={onCategory}
+        onCreate={onNewCategory}
+        onRemove={onRemoveCategory}
+      />
 
       {audioGone && (
         <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>The audio file is not on this computer, so it cannot be played or transcribed again.</div>

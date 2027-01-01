@@ -191,6 +191,54 @@ describe('RecordingsPanel — summary of a day', () => {
   })
 })
 
+describe('RecordingsPanel — categories', () => {
+  const other = { ...RECORDING, id: 'rec-2', transcription: 'buy milk', category: 'mine' }
+
+  it('filters the list, and hides what concerns the whole day meanwhile', async () => {
+    mockApi({ recordings: {
+      list: vi.fn().mockResolvedValue([{ ...RECORDING, category: 'work' }, other]),
+      categories: vi.fn().mockResolvedValue([{ id: 'mine', label: 'Shopping' }])
+    } })
+    render(createElement(RecordingsView))
+    const chips = within(await screen.findByRole('group', { name: 'Show a category' }))
+    const shopping = await chips.findByText('Shopping 1')
+    expect(chips.queryByText(/Ideas/)).toBeNull() // no recording has it
+    fireEvent.click(shopping)
+    expect(screen.queryByText(/we need to finish the report/)).toBeNull()
+    expect(screen.getByText('buy milk')).toBeTruthy()
+    expect(screen.queryByText('Delete this day')).toBeNull()
+    fireEvent.click(chips.getByText('All'))
+    expect(screen.getByText(/we need to finish the report/)).toBeTruthy()
+    expect(screen.getByText('Delete this day')).toBeTruthy()
+  })
+
+  it('sets a category, makes a new one, and deletes an own one after a second click', async () => {
+    const update = vi.fn().mockResolvedValue(null)
+    const addCategory = vi.fn().mockResolvedValue('new-id')
+    const removeCategory = vi.fn().mockResolvedValue(undefined)
+    const list = vi.fn().mockResolvedValue([{ ...RECORDING }])
+    mockApi({ recordings: { list, update, addCategory, removeCategory, categories: vi.fn().mockResolvedValue([{ id: 'mine', label: 'Shopping' }]) } })
+    render(createElement(RecordingsView))
+    expect(screen.queryByRole('group', { name: 'Show a category' })).toBeNull()
+    await openDetail()
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'ideas' } })
+    await waitFor(() => expect(update).toHaveBeenCalledWith('rec-1', { category: 'ideas' }))
+    expect(screen.queryByText('Delete category')).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '+new' } })
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: ' Travel ' } })
+    list.mockResolvedValue([{ ...RECORDING, category: 'mine' }])
+    fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'Enter' })
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith('rec-1', { category: 'new-id' }))
+    expect(addCategory).toHaveBeenCalledWith('Travel')
+
+    fireEvent.click(await screen.findByText('Delete category'))
+    expect(removeCategory).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Delete this category everywhere?'))
+    await waitFor(() => expect(removeCategory).toHaveBeenCalledWith('mine'))
+  })
+})
+
 describe('RecordingsPanel — on-demand Clean up action', () => {
   it('renders a Clean up trigger for a completed recording with a transcript, opening a menu with mode/templates/custom', async () => {
     mockApi()

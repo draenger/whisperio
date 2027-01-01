@@ -29,6 +29,7 @@ export interface RecordingEntry {
   // recordingStore.ts's RecordingEntry.segments doc comment.
   segments?: SpeakerSegment[]
   speakerNames?: Record<string, string>
+  category?: string
 }
 
 /** Stable speaker-id ordering + "Speaker N" fallback naming — mirrors

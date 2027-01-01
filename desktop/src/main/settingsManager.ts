@@ -1,3 +1,4 @@
+import { sanitizeCategories, type CustomCategory } from '../shared/categories'
 import { serverOrigin } from '../shared/serverOrigin'
 import { app } from 'electron'
 import { clampRestoreDelay } from './dictation/clipboardRestore'
@@ -132,6 +133,8 @@ export interface AppSettings {
   // expandSnippets(). Additive key, default [] (= feature off); anything
   // malformed on disk is sanitized on load, never dropped wholesale.
   snippets: Snippet[]
+  /** The user's own categories for recordings. */
+  customCategories: CustomCategory[]
   aiProvider: AiProvider
   // Empty string = provider-appropriate default (e.g. api.openai.com for 'openai').
   aiBaseUrl: string
@@ -343,6 +346,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   toneMap: DEFAULT_TONE_MAP,
   windowTitlePermissionEnabled: false,
   snippets: [],
+  customCategories: [],
   aiProvider: 'openai',
   aiBaseUrl: '',
   aiServerKey: '',
@@ -598,6 +602,7 @@ export function loadSettings(): AppSettings {
   // Snippets migration: pre-snippets files have no key -> [] (fresh array, not
   // the shared default); a hand-edited non-array or bad entries are filtered.
   merged.snippets = sanitizeSnippets(merged.snippets)
+  merged.customCategories = sanitizeCategories(merged.customCategories)
   return merged
 }
 

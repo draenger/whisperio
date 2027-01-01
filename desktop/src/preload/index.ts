@@ -130,6 +130,7 @@ export interface AppSettings {
   windowTitlePermissionEnabled: boolean
   /** Snippets: spoken trigger phrase -> replacement text (whole-transcript, case-insensitive). */
   snippets: { trigger: string; text: string }[]
+  customCategories: { id: string; label: string }[]
   aiProvider: 'openai' | 'anthropic' | 'replicate' | 'local'
   aiBaseUrl: string
   /** The key for the server at aiBaseUrl, and the server it was entered for. */
@@ -238,6 +239,8 @@ export interface RecordingEntry {
   // additive; absent on every plain recording.
   segments?: SpeakerSegment[]
   speakerNames?: Record<string, string>
+  /** Id of a category. Empty in an update = none. */
+  category?: string
 }
 
 /** Mirrors src/main/dictation/conversation.ts's SpeakerSegment. */
@@ -327,6 +330,11 @@ export interface RecordingsAPI {
   // handler) and is NOT added here; wiring it up is a follow-up outside this
   // package's assigned files.
   cleanup: (id: string, options: CleanupRequestOptions) => Promise<CleanupRequestResult>
+  /** The user's own categories. */
+  categories: () => Promise<{ id: string; label: string }[]>
+  /** The id of the new one, or of the one with this name already. Null when it could not be made. */
+  addCategory: (label: string) => Promise<string | null>
+  removeCategory: (id: string) => Promise<void>
   /** The AI summaries of days, by YYYY-MM-DD. */
   digests: () => Promise<Record<string, DayDigest>>
   /** Summarizes a day with the AI provider for cleanup. Asks first ('confirm') until `agreed` names the recipient. */
@@ -699,6 +707,9 @@ const recordingsApi: RecordingsAPI = {
   reprocess: (id, wav, only) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null, only),
   engines: (id) => ipcRenderer.invoke('recordings:engines', id),
   cleanup: (id, options) => ipcRenderer.invoke('recordings:cleanup', id, options),
+  categories: () => ipcRenderer.invoke('recordings:categories'),
+  addCategory: (label) => ipcRenderer.invoke('recordings:addCategory', label),
+  removeCategory: (id) => ipcRenderer.invoke('recordings:removeCategory', id),
   digests: () => ipcRenderer.invoke('recordings:digests'),
   summarizeDay: (day, agreed) => ipcRenderer.invoke('recordings:summarizeDay', day, agreed),
   deleteDigest: (day) => ipcRenderer.invoke('recordings:deleteDigest', day),

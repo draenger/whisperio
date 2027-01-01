@@ -12,6 +12,8 @@ import { isIndexUnavailable as isIndexUnavailableStatus, TRY_AGAIN_STILL_LOCKED,
 import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, formatSize } from './recording'
 import { RecordingDetail } from './RecordingDetail'
 import { RecordingRow } from './RecordingRow'
+import { CategoryFilter } from './Categories'
+import { allCategories, type CustomCategory } from '../../../shared/categories'
 import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
 import { makeStyles } from './styles'
@@ -158,6 +160,14 @@ export function RecordingsView(): ReactElement {
 
   const s = makeStyles(theme)
 
+  const [customCategories, setCustomCategories] = useState<CustomCategory[]>([])
+  const categories = allCategories(customCategories)
+  const [category, setCategory] = useState<string | null>(null)
+  const loadCategories = useCallback(async () => {
+    try {
+      setCustomCategories(await window.api.recordings.categories())
+    } catch { /* the built-in ones are there */ }
+  }, [])
   const [digests, setDigests] = useState<Record<string, DayDigest>>({})
   const [summaries, setSummaries] = useState<Record<string, SummaryState | undefined>>({})
   const setSummary = useCallback((day: string, state?: SummaryState) => setSummaries((prev) => ({ ...prev, [day]: state })), [])
@@ -189,6 +199,7 @@ export function RecordingsView(): ReactElement {
 
   const loadRecordings = useCallback(async () => {
     void loadDigests()
+    void loadCategories()
     try {
       const list = await window.api.recordings.list()
       setRecordings(list.sort((a, b) => b.timestamp - a.timestamp))
@@ -199,7 +210,7 @@ export function RecordingsView(): ReactElement {
     } finally {
       setLoading(false)
     }
-  }, [loadDigests])
+  }, [loadDigests, loadCategories])
 
   useEffect(() => {
     loadRecordings()
@@ -375,6 +386,21 @@ export function RecordingsView(): ReactElement {
     }
   }, [loadRecordings])
 
+  const changeCategory = async (change: () => Promise<unknown>): Promise<void> => {
+    setActionError(null)
+    try {
+      await change()
+    } catch {
+      setActionError('The category was not changed. Please try again.')
+    }
+    await loadRecordings()
+  }
+  const handleNewCategory = (recordingId: string, label: string): Promise<void> => changeCategory(async () => {
+    const id = await window.api.recordings.addCategory(label)
+    if (!id) throw new Error('no category')
+    await window.api.recordings.update(recordingId, { category: id })
+  })
+
   const handleCopy = useCallback(async (id: string, text: string) => {
     await navigator.clipboard.writeText(text)
     setCopiedId(id)
@@ -464,6 +490,12 @@ export function RecordingsView(): ReactElement {
           }}
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
+            categories={categories}
+            onCategory={(id) => changeCategory(() => window.api.recordings.update(selectedRec.id, { category: id }))}
+            onNewCategory={(label) => handleNewCategory(selectedRec.id, label)}
+            onRemoveCategory={customCategories.some((c) => c.id === selectedRec.category)
+              ? () => changeCategory(() => window.api.recordings.removeCategory(selectedRec.category!))
+              : undefined}
             onSaveToFile={() => handleSaveToFile({ id: selectedRec.id })}
             savedToFile={savedKey === selectedRec.id}
             onReprocess={() => handleReprocess(selectedRec.id)}
@@ -493,6 +525,12 @@ export function RecordingsView(): ReactElement {
       </div>
     )
   }
+
+  const categoryCounts: Record<string, number> = {}
+  for (const r of recordings) if (r.category) categoryCounts[r.category] = (categoryCounts[r.category] ?? 0) + 1
+  // The last recording of the shown category may be gone: then everything is shown again.
+  const shownCategory = category !== null && categoryCounts[category] ? category : null
+  const shown = shownCategory === null ? recordings : recordings.filter((r) => r.category === shownCategory)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -634,6 +672,7 @@ export function RecordingsView(): ReactElement {
             query={searchQuery}
             onQueryChange={setSearchQuery}
           />
+          {!searchActive && <CategoryFilter theme={theme} categories={categories} counts={categoryCounts} value={shownCategory} onChange={setCategory} />}
           {historyUnreadable && (
             <div
               data-testid="recordings-history-unreadable"
@@ -689,7 +728,7 @@ export function RecordingsView(): ReactElement {
             // so a day header only needs to fire when the group key changes
             // relative to the previous row — no extra sort/grouping pass.
             (() => {
-              const dayCounts = recordings.reduce<Record<string, number>>((acc, r) => {
+              const dayCounts = shown.reduce<Record<string, number>>((acc, r) => {
                 const k = dayKeyOf(r.timestamp)
                 acc[k] = (acc[k] ?? 0) + 1
                 return acc
@@ -697,7 +736,7 @@ export function RecordingsView(): ReactElement {
               const dayWithText = new Set(recordings.filter((r) => r.status === 'completed' && r.transcription).map((r) => dayKeyOf(r.timestamp)))
               let lastDayKey: string | null = null
 
-              return recordings.map((rec) => {
+              return shown.map((rec) => {
                 const dayKey = dayKeyOf(rec.timestamp)
                 const showDayHeader = dayKey !== lastDayKey
                 lastDayKey = dayKey
@@ -711,7 +750,8 @@ export function RecordingsView(): ReactElement {
                           <span style={s.dayHeaderDate}>{dayKey}</span>
                           <span style={s.recordingMeta}>{dayCounts[dayKey]} recording{dayCounts[dayKey] !== 1 ? 's' : ''}</span>
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {/* They are about the whole day, and with a category chosen only a part of it is on the screen. */}
+                        {shownCategory === null && <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           {cleanupDefaults.cleanupEnabled && dayWithText.has(dayKey) && !digests[dayKey] && (
                             <button
                               onClick={() => handleSummarize(dayKey)}
@@ -757,10 +797,10 @@ export function RecordingsView(): ReactElement {
                           >
                             {dayConfirming ? 'Confirm?' : 'Delete this day'}
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     )}
-                    {showDayHeader && (
+                    {showDayHeader && shownCategory === null && (
                       <DaySummary
                         theme={theme}
                         button={s.toolbarButton}
@@ -776,6 +816,7 @@ export function RecordingsView(): ReactElement {
                       theme={theme}
                       s={s}
                       rec={rec}
+                      category={categories.find((c) => c.id === rec.category)}
                       statusIcon={statusIcon}
                       hovered={hoveredId === rec.id}
                       onHover={(on) => setHoveredId(on ? rec.id : null)}

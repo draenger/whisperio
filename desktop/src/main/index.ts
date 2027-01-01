@@ -9,6 +9,7 @@ import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDr
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
+import { addCategory, customCategories, removeCategory } from './categories'
 import { summarizeDay } from './daySummary'
 import { enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
@@ -571,6 +572,9 @@ app.whenReady().then(() => {
     // The list that asked may be closed by now, and another one open.
     reprocessRecording(id, wav, only).finally(() => sendToAllWindows('recordings:changed'))
   ))
+  ipcMain.handle('recordings:categories', guard(() => customCategories()))
+  ipcMain.handle('recordings:addCategory', guard((_e, label: unknown) => addCategory(label)))
+  ipcMain.handle('recordings:removeCategory', guard((_e, id: unknown) => removeCategory(id).finally(() => sendToAllWindows('recordings:changed'))))
   ipcMain.handle('recordings:digests', guard(() => getDigests()))
   ipcMain.handle('recordings:summarizeDay', guard(async (_e, day: unknown, agreed?: unknown) => {
     const result = await summarizeDay(day, agreed)
