@@ -410,14 +410,13 @@ struct DigestDayView: View {
     // MARK: - Manual authoring
 
     // Persist the hand-written (or dictated) text as this day's summary, the same store path
-    // JournalComposerView.composeRaw uses for a composed page — keeps whatever grouping already
-    // exists for the day, just replaces the summary field.
+    // JournalComposerView.composeRaw uses for a composed page. It names no notes: the user wrote it,
+    // so it must not go when one of the day's notes is deleted. The screen groups the notes live.
     private func saveManual() {
         let text = manualText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         digests.storeComposed(DailyDigest(
             id: dayKey, date: day,
-            recordingIDs: dayRecs.map(\.id), groups: groups,
             summary: text, summaryGeneratedAt: Date()), viaCloud: false)
         manual = false
         manualText = ""
@@ -467,7 +466,8 @@ struct DigestDayView: View {
         dictateStage = .processing
         if useLiveDictation {
             Task {
-                let (raw, _) = await dictation.finish()
+                let (raw, clip) = await dictation.finish()
+                if let clip { AudioStore.delete(clip.filename) }   // belongs to no note
                 appendDictated(raw)
                 dictateStage = .idle
             }
@@ -478,10 +478,7 @@ struct DigestDayView: View {
                 guard let clip else { return }
                 let result = await settings.makeChain().transcribe(clip)
                 if case .success(let tr) = result { appendDictated(tr.text) }
-                if !settings.settings.keepAudioRecordings {
-                    try? FileManager.default.removeItem(
-                        at: FileManager.default.temporaryDirectory.appendingPathComponent(clip.filename))
-                }
+                AudioStore.delete(clip.filename)   // belongs to no note
             }
         }
     }

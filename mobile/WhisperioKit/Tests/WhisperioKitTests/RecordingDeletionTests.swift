@@ -83,5 +83,22 @@ struct RecordingDeletionTests {
         guard let reopened = try? RecordingSyncStore(configuration: ModelConfiguration(url: url)) else { return }
         #expect(reopened.items.map(\.id) == [b.id])
     }
+
+    @available(iOS 17, macOS 14, *)
+    @MainActor
+    @Test func eraseAllLeavesNoRowAndSaysSo() throws {
+        let url = Self.tempStoreURL()
+        defer { Self.removeStore(url) }
+        do {
+            guard let store = try? RecordingSyncStore(configuration: ModelConfiguration(url: url)) else { return }
+            #expect(store.hasLoaded)
+            #expect(store.storeName == url.lastPathComponent)
+            store.add((0..<5).map { Recording(filename: "\($0).caf", duration: 1, transcription: "text") })
+            #expect(store.eraseAll())
+            #expect(store.items.isEmpty)
+        }
+        guard let reopened = try? RecordingSyncStore(configuration: ModelConfiguration(url: url)) else { return }
+        #expect(reopened.items.isEmpty)
+    }
 }
 }

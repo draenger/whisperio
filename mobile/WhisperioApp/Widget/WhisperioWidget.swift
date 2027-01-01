@@ -301,9 +301,11 @@ struct TodayDigestWidgetView: View {
                     .lineSpacing(3)
                     .lineLimit(3)
                 Spacer(minLength: 2)
-                Text("\(snapshot?.digestNoteCount ?? 0) notes · \(snapshot?.digestCategoryCount ?? 0) categories")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                if let notes = snapshot?.digestNoteCount, notes > 0 {   // a page written by hand names none
+                    Text("\(notes) notes · \(snapshot?.digestCategoryCount ?? 0) categories")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 Spacer()
                 Text("No digest yet today")

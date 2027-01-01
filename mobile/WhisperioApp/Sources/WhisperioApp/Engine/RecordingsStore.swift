@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CryptoKit
 import os
 import SwiftData
 import WhisperioKit
@@ -73,6 +74,9 @@ final class RecordingsStore: ObservableObject {
         case json(URL)
     }
     private var backend: Backend
+    // The database in use before `migrateCurrentLibraryToCloud()`. The next launch opens that one
+    // again, so a note has to be deleted from it too.
+    private var formerStore: RecordingSyncStore?
 
     // Keeps our published `items` in step with the synced store's own @Published items.
     private var syncCancellable: AnyCancellable?
@@ -102,6 +106,7 @@ final class RecordingsStore: ObservableObject {
                 let store = try RecordingSyncStore()
                 backend = .sync(store)
                 attach(syncStore: store)
+                cleanLegacyCopies()
                 observeICloudAvailability()
                 return
             } catch {
@@ -213,6 +218,7 @@ final class RecordingsStore: ObservableObject {
         queueSync(.migrate, title: "Library migration",
                   detail: "Moving local library to CloudKit", recordID: nil)
         cloudStore.add(items)
+        if case .sync(let old) = backend { formerStore = old }
         backend = .sync(cloudStore)
         attach(syncStore: cloudStore)
     }
@@ -225,13 +231,16 @@ final class RecordingsStore: ObservableObject {
         syncImportCancellable = nil
         syncExportCancellable = nil
         isCloudBacked = syncStore.isCloudBacked
-        items = syncStore.items
+        take(syncStore.items, from: syncStore)
         isSyncing = syncStore.isSyncing
         lastErrorMessage = syncStore.lastErrorMessage
         recentSyncEvents = syncStore.recentEvents
         lastImportAt = syncStore.lastImportAt
         lastExportAt = syncStore.lastExportAt
-        syncCancellable = syncStore.$items.sink { [weak self] in self?.items = $0 }
+        syncCancellable = syncStore.$items.sink { [weak self, weak syncStore] in
+            guard let self, let syncStore else { return }
+            self.take($0, from: syncStore)
+        }
         syncStateCancellable = syncStore.$isSyncing.sink { [weak self] in self?.isSyncing = $0 }
         syncErrorCancellable = syncStore.$lastErrorMessage.sink { [weak self] in self?.lastErrorMessage = $0 }
         syncEventsCancellable = syncStore.$recentEvents.sink { [weak self] in self?.recentSyncEvents = $0 }
@@ -334,15 +343,181 @@ final class RecordingsStore: ObservableObject {
         }
     }
 
-    func delete(_ r: Recording) {
+    // MARK: - Deleting
+
+    /// Says that a copy of the note just deleted stays on GitHub. Shown by `DeletionCare`.
+    @Published private(set) var deletionNotice: String?
+
+    /// Delete a note with everything made from it: audio, day summary, text kept for the keyboard and
+    /// the copy in recordings.json. `quietly` is for auto-clean, where nobody waits for an answer.
+    func delete(_ r: Recording, quietly: Bool = false) {
+        known.forget([r.id])
+        let deleted: Bool
         switch backend {
         case .sync(let store):
-            queueSync(.delete, title: r.transcription ?? "Recording", detail: r.id.uuidString, recordID: r.id)
-            store.delete(r)
+            queueSync(.delete, title: "Recording", detail: r.id.uuidString, recordID: r.id)
+            deleted = store.delete(r)
+            formerStore?.delete(r)
         case .json(let url):
             items.removeAll { $0.id == r.id }
-            saveJSON(to: url)
+            deleted = saveJSON(to: url)
         }
+        saveKnown()
+        // A note that could not be deleted is back after a restart, and then needs its audio.
+        guard deleted else { return }
+        cleanUp(after: [r.id: r.filename], notes: [r])
+        if !quietly, Self.hasGitHubCopy(r.id) { tell("Deleted here. Its copy in your GitHub repository stays.") }
+    }
+
+    /// Storage & data → Erase all data. False when something could not be erased.
+    func eraseAll() -> Bool {
+        known.forgetEverything()
+        saveKnown()
+        pendingSyncQueue = []
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        var complete: Bool
+        switch backend {
+        case .sync(let store):
+            complete = store.eraseAll()
+            if let formerStore {
+                complete = formerStore.eraseAll() && complete
+            } else if let unused = try? RecordingSync.storeURL(), unused.lastPathComponent != store.storeName {
+                // Left by an earlier move to iCloud. Nothing has it open.
+                for suffix in ["", "-shm", "-wal"] {
+                    try? FileManager.default.removeItem(at: URL(fileURLWithPath: unused.path + suffix))
+                }
+            }
+            complete = LegacyCopies.erase(at: docs.appendingPathComponent("recordings.json")) && complete
+        case .json(let url):
+            items = []
+            complete = LegacyCopies.erase(at: url)
+            // The database could not be opened this time, so what is in it cannot be erased either.
+            if #available(iOS 17, macOS 14, *), FileManager.default.fileExists(atPath: ModelConfiguration().url.path) {
+                complete = false
+            }
+        }
+        if complete { PendingDeletions.legacy.remove(PendingDeletions.legacy.ids) }
+        SharedStore.forgetText(of: nil)
+        try? FileManager.default.removeItem(at: docs.appendingPathComponent("github-sync-manifest.json"))
+        UserDefaults.standard.removeObject(forKey: "journal.manualBooks")   // the names of the user's books
+        return AudioStore.eraseAll() && complete
+    }
+
+    /// Everything a deleted note leaves outside the database. `notes` are those of them whose text is
+    /// still known; one that was deleted on another device while the app was closed is not among them.
+    private func cleanUp(after files: [UUID: String], notes: [Recording]) {
+        let used = Set(items.map(\.filename))
+        for name in files.values where !used.contains(name) { AudioStore.delete(name) }
+
+        // The last text of the keyboard may have been changed since ("Rewrite"), so the newest note
+        // made with the keyboard takes it along whatever it says.
+        let newest = items.filter { $0.source == "keyboard" }.map(\.timestamp).max() ?? .distantPast
+        let unknown = notes.count < files.count || notes.contains { $0.source == "keyboard" && $0.timestamp > newest }
+        SharedStore.forgetText(of: unknown ? nil : notes.flatMap { [$0.transcription, $0.render].compactMap { $0 } })
+
+        PendingDeletions.legacy.add(files.keys)
+        cleanLegacyCopies()
+        PendingDeletions.digests.add(files.keys)
+        NotificationCenter.default.post(name: .whisperioNotesDeleted, object: nil)
+    }
+
+    private func cleanLegacyCopies() {
+        // With the JSON backend it is the live file, and `saveJSON` has just written it.
+        guard case .sync = backend else { return }
+        let ids = PendingDeletions.legacy.ids
+        guard !ids.isEmpty else { return }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if LegacyCopies.remove(ids: Set(ids.map(\.uuidString)), at: docs.appendingPathComponent("recordings.json"),
+                               options: FileProtection.writeOptionsNonisolated(.jsonFallback, available: false)) {
+            PendingDeletions.legacy.remove(ids)
+        }
+    }
+
+    private static func hasGitHubCopy(_ id: UUID) -> Bool {
+        let folder = "-\(GitHubPaths.shortID(id))"
+        return GitHubSyncManifest.load().blobShas.keys.contains { $0.contains(folder) }
+    }
+
+    private func tell(_ text: String) {
+        deletionNotice = text
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if self?.deletionNotice == text { self?.deletionNotice = nil }
+        }
+    }
+
+    // MARK: - Deleted on another device
+
+    private var known = RecordingsStore.loadKnown()
+
+    private static let knownURL: URL? = (try? RecordingSync.applicationSupportDirectory())?
+        .appendingPathComponent("known-notes.json")
+
+    private static func loadKnown() -> KnownNotes {
+        guard let url = knownURL, let data = try? Data(contentsOf: url) else { return KnownNotes() }
+        return (try? JSONDecoder().decode(KnownNotes.self, from: data)) ?? KnownNotes()
+    }
+
+    private func saveKnown() {
+        guard let url = Self.knownURL, let data = try? JSONEncoder().encode(known) else { return }
+        try? data.write(to: url, options: [.atomic, FileProtection.writeOptionsNonisolated(.jsonFallback, available: false)])
+    }
+
+    /// The iCloud account, as a fingerprint. Nil when signed out.
+    private static func iCloudAccount() -> String? {
+        guard let token = FileManager.default.ubiquityIdentityToken,
+              let data = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: false) else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Show what the database holds now, and clean up after notes that were deleted elsewhere.
+    private func take(_ new: [Recording], from store: RecordingSyncStore) {
+        let before = items
+        items = new
+        guard store.hasLoaded else { return }
+        let last = known
+        let gone = known.deletedElsewhere(
+            present: Dictionary(new.map { ($0.id, $0.filename) }, uniquingKeysWith: { first, _ in first }),
+            store: store.storeName, account: store.isCloudBacked ? Self.iCloudAccount() : nil)
+        if known != last { saveKnown() }
+        if !gone.isEmpty { cleanUp(after: gone, notes: before.filter { gone[$0.id] != nil }) }
+    }
+
+    // MARK: - Audio without a note
+
+    struct LeftoverAudio: Equatable {
+        enum Reason { case goneFromICloud, olderVersion }
+        let reason: Reason
+        let names: [String]
+        let bytes: Int64
+    }
+
+    /// What to ask the user about now, if anything.
+    func leftoverAudioToAskAbout() -> LeftoverAudio? {
+        let held = Set(known.held.values.filter { !$0.isEmpty })
+        if !held.isEmpty {
+            let files = AudioStore.listing().filter { held.contains($0.name) }
+            if !files.isEmpty { return leftover(.goneFromICloud, files) }
+        }
+        return nil
+    }
+
+    func answer(_ question: LeftoverAudio, delete: Bool) {
+        let held = known.held
+        if question.reason == .goneFromICloud { known.forget(held.keys) }
+        if delete {
+            // Checked again: a note may have come back while the question was open.
+            let used = Set(items.map(\.filename))
+            for name in question.names where !used.contains(name) { AudioStore.delete(name) }
+            if question.reason == .goneFromICloud { cleanUp(after: held, notes: []) }
+        } else {
+            known.keep(question.names)
+        }
+        saveKnown()
+    }
+
+    private func leftover(_ reason: LeftoverAudio.Reason, _ files: [OrphanAudio.File]) -> LeftoverAudio {
+        LeftoverAudio(reason: reason, names: files.map(\.name), bytes: files.reduce(0) { $0 + $1.bytes })
     }
 
     // MARK: - Categories
@@ -548,19 +723,27 @@ final class RecordingsStore: ObservableObject {
         }
     }
 
-    private func saveJSON(to fileURL: URL) {
+    @discardableResult
+    private func saveJSON(to fileURL: URL) -> Bool {
         // A failed read means `items` may be empty while the file still holds history: never
         // overwrite it until a retry has loaded it.
-        guard jsonGuard.saveAllowed else { return }
+        guard jsonGuard.saveAllowed else { return false }
         do {
             let data = try JSONEncoder().encode(items)
             // UntilFirstUserAuthentication: Watch dictations are saved (and the file re-read)
             // while the phone may be locked; .complete/.completeUnlessOpen would fail or lose data.
             try data.write(to: fileURL, options: [.atomic, FileProtection.writeOptionsNonisolated(.jsonFallback, available: false)])
+            return true
         } catch {
             Self.log.error("Failed to save recordings.json: \(error.localizedDescription)")
+            return false
         }
     }
+}
+
+extension Notification.Name {
+    /// Notes were deleted; their ids are in `PendingDeletions.digests`.
+    static let whisperioNotesDeleted = Notification.Name("whisperioNotesDeleted")
 }
 
 // Maps a real Recording onto the display model the screens already use.

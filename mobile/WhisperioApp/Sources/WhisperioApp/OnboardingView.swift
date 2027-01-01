@@ -789,7 +789,8 @@ struct OnboardingView: View {
     }
 
     private func finishRealTry() async {
-        let (text, _) = await tryDictation.finish()
+        let (text, clip) = await tryDictation.finish()
+        if let clip { AudioStore.delete(clip.filename) }   // belongs to no note
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             // Honest empty guard (mirrors RecordingView.finalizeLive): don't claim "Inserted"

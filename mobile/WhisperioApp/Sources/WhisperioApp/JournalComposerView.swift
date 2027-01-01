@@ -435,7 +435,8 @@ struct JournalComposerView: View {
         dictateStage = .processing
         if useLiveDictation {
             Task {
-                let (raw, _) = await dictation.finish()
+                let (raw, clip) = await dictation.finish()
+                if let clip { AudioStore.delete(clip.filename) }   // belongs to no note
                 appendToPrompt(raw)
                 dictateStage = .idle
             }
@@ -446,10 +447,7 @@ struct JournalComposerView: View {
                 guard let clip else { return }
                 let result = await settings.makeChain().transcribe(clip)
                 if case .success(let tr) = result { appendToPrompt(tr.text) }
-                if !settings.settings.keepAudioRecordings {
-                    try? FileManager.default.removeItem(
-                        at: FileManager.default.temporaryDirectory.appendingPathComponent(clip.filename))
-                }
+                AudioStore.delete(clip.filename)   // belongs to no note
             }
         }
     }
@@ -482,7 +480,7 @@ struct JournalComposerView: View {
         let groups = DigestGrouping.groupByCategory(picks, order: WZCategories.all(with: settings.settings).map(\.id))
         digests.storeComposed(DailyDigest(
             id: DigestGrouping.dayKey(for: day, calendar: .current), date: day,
-            recordingIDs: picks.map(\.id), groups: groups,
+            recordingIDs: picks.map(\.id), groups: groups.withSummaryFromNotes,
             summary: stacked, summaryGeneratedAt: Date()), viaCloud: false)
         onDone(.raw)
     }
@@ -518,9 +516,15 @@ struct JournalComposerView: View {
                 let summary = try await client.summarize(
                     day: day, groups: promptGroups, locale: Locale.current.identifier,
                     model: model, promptConfig: cfg)
+                let left = Set(recordings.items.map(\.id))
+                guard picks.allSatisfy({ left.contains($0.id) }) else {
+                    busy = false
+                    toast("One of the notes was deleted. Please try again.")
+                    return
+                }
                 digests.storeComposed(DailyDigest(
                     id: DigestGrouping.dayKey(for: day, calendar: .current), date: day,
-                    recordingIDs: picks.map(\.id), groups: groups,
+                    recordingIDs: picks.map(\.id), groups: groups.withSummaryFromNotes,
                     summary: summary, summaryGeneratedAt: Date()))
                 busy = false
                 onDone(.ai)

@@ -249,9 +249,7 @@ struct StorageView: View {
         AudioStore.allFiles()
     }
 
-    private static func size(of url: URL) -> Int64 {
-        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-    }
+    private static func size(of url: URL) -> Int64 { AudioStore.size(of: url) }
 
     private func measure() {
         audioBytes = audioFiles().reduce(0) { $0 + Self.size(of: $1) }
@@ -322,15 +320,14 @@ struct StorageView: View {
     }
 
     private func eraseAll() {
-        for r in recordings.items { recordings.delete(r) }
-        digests.eraseAll()
-        for url in audioFiles() { try? FileManager.default.removeItem(at: url) }
-        erased = true
+        let notes = recordings.eraseAll()
+        let days = digests.eraseAll()
+        erased = notes && days
         audioDeletedBytes = nil
         summariesDeletedBytes = nil
         transcriptsDeletedBytes = nil
         measure()
-        toast("All data erased")
+        toast(erased ? "All data erased" : "Some data is still here. Restart Whisperio and erase again.")
     }
 
     static func format(_ bytes: Int64) -> String {
@@ -352,8 +349,8 @@ struct EraseSheet: View {
 
     private var explainer: String {
         cloudSynced
-            ? "Deletes all transcripts, audio and daily summaries — \(totalLabel). iCloud sync is on, so the deletion also reaches your other devices. GitHub mirrors are not touched. This can’t be undone."
-            : "Deletes all transcripts, audio and daily summaries from this iPhone — \(totalLabel). Synced copies on GitHub are not touched. This can’t be undone."
+            ? "Deletes all transcripts, audio and daily summaries — \(totalLabel). iCloud sync is on, so the notes and summaries also go from your other devices; those ask you about their audio. GitHub mirrors are not touched. Your settings and keys stay. This can’t be undone."
+            : "Deletes all transcripts, audio and daily summaries from this iPhone — \(totalLabel). Synced copies on GitHub are not touched. Your settings and keys stay. This can’t be undone."
     }
 
     var body: some View {

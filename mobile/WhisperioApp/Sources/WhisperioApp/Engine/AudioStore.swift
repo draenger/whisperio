@@ -1,4 +1,5 @@
 import Foundation
+import WhisperioKit
 
 // Durable home for kept dictation audio. Clips are recorded into the temp directory
 // (AudioRecorder) and — when "Keep audio recordings" is on — moved here on save. tmp is
@@ -49,20 +50,50 @@ enum AudioStore {
 
     /// Remove a clip from both possible homes (durable + a not-yet-adopted tmp copy).
     static func delete(_ filename: String) {
-        guard !filename.isEmpty else { return }
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(filename))
-        try? FileManager.default.removeItem(
-            at: FileManager.default.temporaryDirectory.appendingPathComponent(filename))
+        // Names also arrive over iCloud: only a plain name inside the two folders.
+        guard !filename.isEmpty, filename != ".", filename != "..",
+              (filename as NSString).lastPathComponent == filename else { return }
+        for dir in [folder, FileManager.default.temporaryDirectory] {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(filename))
+        }
     }
 
-    /// Every kept clip: the durable folder plus any whisperio tmp clips not yet adopted —
-    /// the set Storage & data measures and deletes over.
+    /// Every clip: the durable folder plus the app's own recordings still in tmp, the set
+    /// Storage & data measures and deletes over.
     static func allFiles() -> [URL] {
-        let durable = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        let tmp = ((try? FileManager.default.contentsOfDirectory(
-            at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("whisperio-") && $0.pathExtension == "m4a" }
-        return durable + tmp
+        contents(of: folder) + contents(of: FileManager.default.temporaryDirectory)
+            .filter { OrphanAudio.isOurs($0.lastPathComponent) }
+    }
+
+    static func size(of url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+
+    /// `allFiles()` with what is needed to tell which of them have no note.
+    static func listing() -> [OrphanAudio.File] {
+        allFiles().map { url in
+            let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            return .init(name: url.lastPathComponent, modified: modified ?? Date(), bytes: size(of: url))
+        }
+    }
+
+    /// Everything. False when a file is still there afterwards.
+    static func eraseAll() -> Bool {
+        for url in allFiles() { try? FileManager.default.removeItem(at: url) }
+        return allFiles().isEmpty
+    }
+
+    /// Copies of dictations from the Watch that were left behind when the app was stopped while it
+    /// transcribed one. A copy that may still be in use is younger.
+    static func removeOldWatchCopies(now: Date = Date()) {
+        for url in contents(of: FileManager.default.temporaryDirectory) where url.lastPathComponent.hasPrefix("from-watch-") {
+            let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if now.timeIntervalSince(modified ?? now) > 3600 { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    private static func contents(of dir: URL) -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
     }
 }

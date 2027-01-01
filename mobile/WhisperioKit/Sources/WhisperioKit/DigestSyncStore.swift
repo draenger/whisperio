@@ -117,6 +117,9 @@ public enum DigestSync {
 @available(iOS 17, macOS 14, *)
 @MainActor
 public final class DigestSyncStore: ObservableObject {
+    /// Whether the rows could be read. Until then an empty list means nothing.
+    public private(set) var hasLoaded = false
+
     /// Current digests, newest day first, deduped on day key. Recomputed after every mutation.
     @Published public private(set) var digests: [DailyDigest] = []
 
@@ -375,6 +378,15 @@ public final class DigestSyncStore: ObservableObject {
         reload()
     }
 
+    /// Every row, also one that arrived and is not shown yet. False when it could not be saved.
+    public func eraseAll() -> Bool {
+        guard let rows = try? context.fetch(FetchDescriptor<DigestEntity>()) else { return false }
+        for entity in rows { context.delete(entity) }
+        let saved = save()
+        reload()
+        return saved
+    }
+
     /// Re-read the local SwiftData snapshot into `digests`. Mirrors
     /// `RecordingSyncStore.requestRefresh()`: SwiftData exposes no public API to force an
     /// `NSPersistentCloudKitContainer` fetch, so this does **not** reach out to CloudKit — it only
@@ -402,6 +414,7 @@ public final class DigestSyncStore: ObservableObject {
             recordError("Failed to fetch digests: \(error.localizedDescription)")
             return
         }
+        hasLoaded = true
         let deduped = DigestSync.dedupByDayKeyLastWriterWins(
             entities.map { (digest: $0.digest, modifiedAt: $0.modifiedAt) }
         )

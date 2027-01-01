@@ -17,6 +17,7 @@ final class PhoneConnectivity: NSObject, ObservableObject, WCSessionDelegate {
         guard WCSession.isSupported() else { return }
         let s = WCSession.default
         s.delegate = self
+        AudioStore.removeOldWatchCopies()
         if s.activationState != .activated { s.activate() }
     }
 
@@ -30,6 +31,7 @@ final class PhoneConnectivity: NSObject, ObservableObject, WCSessionDelegate {
         // recording claim the same (mutually overwritten) audio file.
         let clip = AudioClip(data: data, filename: "whisperio-watch-\(UUID().uuidString).m4a", duration: duration)
         Task {
+            defer { try? FileManager.default.removeItem(at: fileURL) }   // kept audio has a copy of its own
             let store = SettingsStore()
             let result = await store.makeChain().transcribe(clip)
             switch result {

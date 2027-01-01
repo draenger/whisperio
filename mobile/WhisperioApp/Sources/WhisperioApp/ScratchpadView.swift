@@ -355,7 +355,7 @@ struct ScratchpadView: View {
             return
         }
         var filename = clip?.filename ?? ""
-        if !settings.settings.keepAudioRecordings, !filename.isEmpty {
+        if !(settings.settings.keepAudioRecordings && settings.settings.saveRecordings), !filename.isEmpty {
             AudioStore.delete(filename)
             filename = ""
         } else if !filename.isEmpty {

@@ -12,6 +12,10 @@ public struct DigestGroup: Codable, Sendable, Equatable {
     public var categoryID: String
     public var recordingIDs: [UUID]
     public var blurb: String?
+    /// True when the text of the day was made from these notes, so it goes when one of them is deleted.
+    /// Nil for a page the user wrote, and for days saved before this field. Kept here because the
+    /// groups are saved as JSON, so the iCloud schema does not change.
+    public var summaryFromNotes: Bool?
 
     public init(categoryID: String, recordingIDs: [UUID], blurb: String? = nil) {
         self.categoryID = categoryID
@@ -26,6 +30,7 @@ public struct DigestGroup: Codable, Sendable, Equatable {
         categoryID = try c.decodeIfPresent(String.self, forKey: .categoryID) ?? "uncategorized"
         recordingIDs = try c.decodeIfPresent([UUID].self, forKey: .recordingIDs) ?? []
         blurb = try c.decodeIfPresent(String.self, forKey: .blurb)
+        summaryFromNotes = try c.decodeIfPresent(Bool.self, forKey: .summaryFromNotes)
     }
 }
 

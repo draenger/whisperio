@@ -374,11 +374,7 @@ struct WZPhoneView: View {
         let days = max(1, settings.settings.autoDeleteAfterDays)
         let cutoff = Date().addingTimeInterval(-Double(days) * 24 * 3600)
         for r in recordings.items where r.timestamp < cutoff {
-            if !r.filename.isEmpty {
-                try? FileManager.default.removeItem(
-                    at: FileManager.default.temporaryDirectory.appendingPathComponent(r.filename))
-            }
-            recordings.delete(r)
+            recordings.delete(r, quietly: true)
         }
     }
 
@@ -549,8 +545,10 @@ private struct RootView: View {
                 // "plain" iPad variant).
                 iPadSplitView(showEngineBar: false)
                     .environment(\.wzLiveJournal, true)
+                    .modifier(DeletionCare())
             } else {
                 WZPhoneView(initialScreen: .home, incomingURL: $incomingURL)
+                    .modifier(DeletionCare())
             }
         } else {
             OnboardingView { }

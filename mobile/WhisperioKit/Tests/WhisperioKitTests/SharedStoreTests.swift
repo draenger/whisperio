@@ -33,4 +33,21 @@ import Foundation
         SharedStore.purgeStalePendingTranscript(maxAge: -1)
         #expect(!SharedStore.hasPendingTranscript)
     }
+
+    @Test func aDeletedNoteLeavesTheKeyboardToo() {
+        SharedStore.setLastInsertedTranscript("secret words ")
+        SharedStore.forgetText(of: ["other words"])
+        #expect(SharedStore.lastInsertedTranscript == "secret words ")
+        SharedStore.forgetText(of: ["other words", "secret words"])
+        #expect(SharedStore.lastInsertedTranscript == nil)
+        SharedStore.setLastInsertedTranscript("a")
+        SharedStore.setRewriteResult("b")
+        SharedStore.setRewriteSource("c")
+        SharedStore.setPendingTranscript("d")
+        SharedStore.forgetText(of: nil)
+        #expect(SharedStore.lastInsertedTranscript == nil)
+        #expect(SharedStore.consumeRewriteSource() == nil)
+        #expect(SharedStore.consumeRewriteResult() == nil)
+        #expect(!SharedStore.hasPendingTranscript)
+    }
 }

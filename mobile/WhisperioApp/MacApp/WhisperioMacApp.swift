@@ -69,6 +69,7 @@ struct WhisperioMacApp: App {
             // a hardcoded .rezmeTheme here would freeze it dark.
             iPadSplitView()
                 .environment(\.wzLiveJournal, true)
+                .modifier(DeletionCare())
                 .environmentObject(settings)
                 .environmentObject(recordings)
                 .environmentObject(digests)

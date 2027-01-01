@@ -399,7 +399,8 @@ struct RecordingView: View {
     // transcription and persist the recording as text-only.
     private func keptFilename(_ filename: String?) -> String {
         guard let filename, !filename.isEmpty else { return "" }
-        guard !settings.settings.keepAudioRecordings else {
+        // Without the history nothing would point to the file, and nobody could delete it.
+        guard !(settings.settings.keepAudioRecordings && settings.settings.saveRecordings) else {
             // Move the clip out of tmp into the durable Audio folder — tmp is purged by iOS
             // at will, which is what used to eat kept recordings.
             AudioStore.persist(filename)

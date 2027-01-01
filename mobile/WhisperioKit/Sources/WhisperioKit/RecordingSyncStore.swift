@@ -104,6 +104,12 @@ public final class RecordingSyncStore: ObservableObject {
     /// Current recordings, newest first, deduped on id. Recomputed after every mutation.
     @Published public private(set) var items: [Recording] = []
 
+    /// Whether the rows could be read. Until then an empty list means nothing.
+    public private(set) var hasLoaded = false
+
+    /// The database file, to tell a note deleted from it from one that was never in it.
+    public var storeName: String { ownStoreURL.lastPathComponent }
+
     /// True while a CloudKit import/export is in flight (event `endDate == nil`). Drives the
     /// UI sync spinner. Always false for a non-cloud (on-device / in-memory) store.
     @Published public private(set) var isSyncing = false
@@ -429,11 +435,23 @@ public final class RecordingSyncStore: ObservableObject {
         reload()
     }
 
-    /// Remove every row matching the recording's id.
-    public func delete(_ r: Recording) {
-        deleteByID(r.id)
-        save()
+    /// Remove every row matching the recording's id. False when that could not be saved: the note is
+    /// then back after a restart.
+    @discardableResult
+    public func delete(_ r: Recording) -> Bool {
+        guard deleteByID(r.id) else { return false }
+        let saved = save()
         reload()
+        return saved
+    }
+
+    /// Every row, also one that arrived and is not shown yet. False when it could not be saved.
+    public func eraseAll() -> Bool {
+        guard let rows = try? context.fetch(FetchDescriptor<RecordingEntity>()) else { return false }
+        for entity in rows { context.delete(entity) }
+        let saved = save()
+        reload()
+        return saved
     }
 
     /// Reassign a recording's category. No-op if no matching row exists.
@@ -542,6 +560,7 @@ public final class RecordingSyncStore: ObservableObject {
             recordError("Failed to fetch recordings: \(error.localizedDescription)")
             return
         }
+        hasLoaded = true   // before `items`, whose subscribers look at it
         items = RecordingSync.dedupByID(entities.map(\.recording))
     }
 
@@ -571,12 +590,13 @@ public final class RecordingSyncStore: ObservableObject {
         }
     }
 
-    private func deleteByID(_ id: UUID) {
+    private func deleteByID(_ id: UUID) -> Bool {
         let descriptor = FetchDescriptor<RecordingEntity>(
             predicate: #Predicate { $0.id == id }
         )
-        guard let matches = try? context.fetch(descriptor) else { return }
+        guard let matches = try? context.fetch(descriptor) else { return false }
         for entity in matches { context.delete(entity) }
+        return true
     }
 
     /// Persist pending context changes. Returns whether the save actually succeeded — callers

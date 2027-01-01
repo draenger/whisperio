@@ -75,6 +75,7 @@ final class DigestStore: ObservableObject {
                 backend = .sync(store)
                 attach(syncStore: store)
                 observeICloudAvailability()
+                observeDeletedNotes()
                 return
             } catch {
                 Self.log.error("DigestSyncStore init failed, falling back to JSON: \(error.localizedDescription)")
@@ -87,9 +88,11 @@ final class DigestStore: ObservableObject {
         loadJSON(from: url)
         updateICloudResumeAvailability()
         observeICloudAvailability()
+        observeDeletedNotes()
     }
 
     deinit {
+        if let deletedNotesObserver { NotificationCenter.default.removeObserver(deletedNotesObserver) }
         if let ubiquityObserver {
             NotificationCenter.default.removeObserver(ubiquityObserver)
         }
@@ -343,9 +346,11 @@ final class DigestStore: ObservableObject {
 
         // 3) Cache the grouped digest (keeping any prior summary until the new one lands) so the
         // day's structure + category writes survive even if the summary call fails below.
-        let priorSummary = digest(for: dayKey)?.summary
+        let prior = digest(for: dayKey)
+        let priorSummary = prior?.summary
         upsert(DailyDigest(id: dayKey, date: day,
-                           recordingIDs: dayRecs.map(\.id), groups: groups,
+                           recordingIDs: dayRecs.map(\.id),
+                           groups: prior?.summaryIsFromNotes == true ? groups.withSummaryFromNotes : groups,
                            summary: priorSummary,
                            summaryGeneratedAt: digest(for: dayKey)?.summaryGeneratedAt))
         guard !groups.isEmpty else { return }
@@ -359,8 +364,11 @@ final class DigestStore: ObservableObject {
         let summary = try await client.summarize(
             day: day, groups: promptGroups, locale: Locale.current.identifier,
             model: model, promptConfig: promptConfig)
+        // The text repeats a note that was deleted while the model was writing.
+        let left = Set(recordings.items.map(\.id))
+        guard dayRecs.allSatisfy({ left.contains($0.id) }) else { throw CancellationError() }
         upsert(DailyDigest(id: dayKey, date: day,
-                           recordingIDs: dayRecs.map(\.id), groups: groups,
+                           recordingIDs: dayRecs.map(\.id), groups: groups.withSummaryFromNotes,
                            summary: summary, summaryGeneratedAt: Date()), viaCloud: true)
     }
 
@@ -415,15 +423,91 @@ final class DigestStore: ObservableObject {
         UserDefaults.standard.set(todayKey, forKey: Self.backfillKey)
     }
 
-    /// Erase every daily summary (both backends). Used by Storage & data → Erase all data.
-    func eraseAll() {
+    /// Erase every daily summary (both backends). Used by Storage & data → Erase all data. False when
+    /// something could not be erased.
+    func eraseAll() -> Bool {
+        undecided = []
+        PendingDeletions.digests.remove(PendingDeletions.digests.ids)
+        var complete = true
         switch backend {
         case .sync(let store):
-            for digest in digests { store.delete(digest) }
-        case .json(let url):
+            complete = store.eraseAll()
+        case .json:
             digests = []
-            saveJSON(to: url)
+            if let url = try? DigestSync.storeURL(), FileManager.default.fileExists(atPath: url.path) { complete = false }
         }
+        clearWidgetSummary()
+        return LegacyCopies.erase(at: Self.legacyURL) && complete
+    }
+
+    // MARK: - Deleted notes
+
+    /// Days whose text may repeat a deleted note, or may be the user's own page: an older version did
+    /// not write down which. Without the note already; `DeletionCare` asks.
+    @Published private(set) var undecided: [DailyDigest] = []
+    private var deletedNotesObserver: NSObjectProtocol?
+
+    private static var legacyURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("journal.json")
+    }
+
+    private func observeDeletedNotes() {
+        deletedNotesObserver = NotificationCenter.default.addObserver(
+            forName: .whisperioNotesDeleted, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.forgetDeletedNotes() }
+        }
+        forgetDeletedNotes()   // deleted while this store did not exist, or asked about and not answered
+    }
+
+    private func forgetDeletedNotes() {
+        let ids = PendingDeletions.digests.ids
+        guard !ids.isEmpty else { return }
+        if case .sync(let store) = backend, !store.hasLoaded { return }
+        var open: [DailyDigest] = []
+        for day in digests {
+            switch day.afterDeleting(ids) {
+            case .unchanged: break
+            case .ask(let rest): open.append(rest)
+            case let change: apply(change, to: day)
+            }
+        }
+        undecided = open
+        if open.isEmpty { PendingDeletions.digests.remove(ids) }
+    }
+
+    /// The answer about the days in `undecided`.
+    func answerUndecided(deleteSummaries: Bool) {
+        let days = undecided
+        undecided = []
+        for day in days { apply(deleteSummaries ? day.withoutSummary() : .replace(day), to: day) }
+        forgetDeletedNotes()   // clears the list of ids, or asks about a day that came in meanwhile
+    }
+
+    private func apply(_ change: DailyDigest.AfterDeletion, to day: DailyDigest) {
+        switch change {
+        case .unchanged, .ask: return
+        case .replace(let rest): upsert(rest)
+        case .remove:
+            switch backend {
+            case .sync(let store): store.delete(day)
+            case .json(let url):
+                digests.removeAll { $0.id == day.id }
+                saveJSON(to: url)
+            }
+            if day.id == DigestGrouping.dayKey(for: Date(), calendar: Calendar.current) { clearWidgetSummary() }
+        }
+        if case .sync = backend { _ = LegacyCopies.remove(ids: [day.id], at: Self.legacyURL) }
+    }
+
+    private func clearWidgetSummary() {
+        SharedStore.updateWidgetSnapshot { snapshot in
+            snapshot.digestText = nil
+            snapshot.digestNoteCount = 0
+            snapshot.digestCategoryCount = 0
+            snapshot.digestIsCloud = nil
+        }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Journal composer (New page): cache a digest assembled outside the classify/summarize

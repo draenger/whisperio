@@ -94,6 +94,19 @@ public enum SharedStore {
         defaults?.removeObject(forKey: Key.lastInsertedTranscript)
     }
 
+    /// A note was deleted: its text must not stay here for the keyboard. Nil = drop whatever is there.
+    public static func forgetText(of texts: [String]?) {
+        guard let d = defaults else { return }
+        func plain(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let deleted = texts.map { Set($0.map(plain)) }
+        for (key, date) in [(Key.lastInsertedTranscript, nil), (Key.pendingTranscript, Key.pendingCreatedAt),
+                            (Key.rewriteSource, nil), (Key.rewriteResult, Key.rewriteResultAt)] as [(String, String?)] {
+            guard let text = d.string(forKey: key), deleted?.contains(plain(text)) ?? true else { continue }
+            d.removeObject(forKey: key)
+            if let date { d.removeObject(forKey: date) }
+        }
+    }
+
     /// Eagerly remove a pending transcript once it is older than `maxAge` (or carries no
     /// timestamp). Safe to call on every app foreground/background — a *fresh* transcript that
     /// is still awaiting the user's swipe back to the keyboard is preserved. This is what
