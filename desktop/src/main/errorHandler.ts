@@ -134,17 +134,21 @@ export function recordTranscriptionError(error: Error, provider: string): Whispe
   return whisperioError
 }
 
+/** False: nowhere. True: in the history. */
+export type KeptWhere = boolean | 'bar'
+
 /**
  * One notification for a failed provider chain: the primary (first) failure's
  * friendly message, plus a count when more than one provider failed. `kept`: the
- * recording is in the history, so nothing is lost.
+ * recording is in the history or waits on the bar, so nothing is lost.
  */
-export function notifyTranscriptionFailure(errors: WhisperioError[], kept = false): void {
+export function notifyTranscriptionFailure(errors: WhisperioError[], kept: KeptWhere = false): void {
   const primary = errors[0]
   if (!primary) return
   const message =
     errors.length > 1 ? `${primary.message} (${errors.length} providers failed)` : primary.message
-  notifyError('Transcription Error', kept ? `${message.replace(/([^.!?])$/, '$1.')} The recording is kept in Recordings.` : message)
+  const where = kept === 'bar' ? 'The recording is not saved. Choose Try again or Save on the bar.' : 'The recording is kept in Recordings.'
+  notifyError('Transcription Error', kept ? `${message.replace(/([^.!?])$/, '$1.')} ${where}` : message)
   emitErrorToRenderer({ ...primary, message })
 }
 

@@ -46,6 +46,9 @@ export interface DictationAPI {
   requestStop: () => void
   /** Gives up on the session, like Escape. */
   requestCancel: () => void
+  /** How many dictations without a text wait for a decision; they are in memory only. */
+  onUnsaved: (callback: (count: number) => void) => () => void
+  decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
@@ -643,6 +646,8 @@ const dictationApi: DictationAPI = {
   reportBarShown: (sessionId) => ipcRenderer.send('dictation:bar-shown', sessionId),
   requestStop: () => ipcRenderer.send('dictation:stop'),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
+  onUnsaved: (callback) => listen('dictation:unsaved', callback),
+  decideUnsaved: (action) => ipcRenderer.send('dictation:unsaved-action', action),
   appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),
   onActivate: (callback: (sessionId?: number) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, sessionId?: number): void => {

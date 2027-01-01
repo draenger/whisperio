@@ -93,6 +93,8 @@ export function DictationOverlay(): JSX.Element {
   const [elapsedSec, setElapsedSec] = useState(0)
   const [isLocalProvider, setIsLocalProvider] = useState(false)
   const [doneWordCount, setDoneWordCount] = useState<number | null>(null)
+  /** Dictations without a text and without a copy in the history. */
+  const [unsaved, setUnsaved] = useState(0)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
   const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording } =
@@ -115,6 +117,11 @@ export function DictationOverlay(): JSX.Element {
 
   // After a paste, main shows the bar once more for a moment with the word count.
   useEffect(() => window.api.dictation.onPasted(setDoneWordCount), [])
+
+  useEffect(() => window.api.dictation.onUnsaved?.((count) => {
+    setUnsaved(count)
+    setIsLocalProvider(false) // a second try may go elsewhere, and only a new session asks
+  }), [])
 
   // Counts from the moment the microphone is open. Display-only: the duration
   // that gets saved is computed separately in useDictation.ts.
@@ -204,7 +211,7 @@ export function DictationOverlay(): JSX.Element {
   }, [capturing, sessionId])
 
   if (mainState === 'idle' && doneWordCount === null) {
-    return <div />
+    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} /> : <div />
   }
 
   // 'armed' = session started but the mic isn't live yet — a real, brief window
@@ -309,23 +316,26 @@ export function DictationOverlay(): JSX.Element {
         )}
         {phase === 'transcribing' && (
           <>
-            <Ghost mode="thinking" size={28} bodyColor={accentColor} />
+            {/* The question needs the room. */}
+            {!overlayInfo?.notice && <Ghost mode="thinking" size={28} bodyColor={accentColor} />}
             <span style={styles.text} role="status">{overlayInfo?.notice ?? (overlayInfo?.rewriting ? 'Rewriting...' : overlayInfo?.conversation ? 'Saving...' : 'Transcribing...')}</span>
             {!overlayInfo?.notice && (
               <span style={styles.progressTrack}>
                 <span style={styles.progressSweep} />
               </span>
             )}
-            {overlayInfo?.command ? (
+            {isLocalProvider && !overlayInfo?.command && !overlayInfo?.notice && <OnDeviceBadge />}
+            {/* A conversation is only being saved here. In a dictation Escape belongs to the other programs again. */}
+            {overlayInfo && !overlayInfo.conversation && (
               <button
                 type="button"
-                title={overlayInfo.canCancel ? 'Cancel (Esc)' : 'Cancel'}
+                title={overlayInfo.command && overlayInfo.canCancel ? 'Cancel (Esc)' : 'Cancel'}
                 onClick={() => window.api.dictation.requestCancel()}
-                style={{ ...styles.stop, width: 'auto', borderRadius: '12px', padding: '0 10px', color: '#fff', fontSize: '11px' }}
+                style={styles.button}
               >
                 Cancel
               </button>
-            ) : isLocalProvider && !overlayInfo?.notice && <OnDeviceBadge />}
+            )}
           </>
         )}
         {phase === 'pasting' && (
@@ -354,6 +364,35 @@ export function DictationOverlay(): JSX.Element {
             {isLocalProvider && phase === 'recording' && <span style={{ marginLeft: '8px', flexShrink: 0 }}><OnDeviceBadge /></span>}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** No text came, and the recording exists only in memory. It stays until the person decides. */
+function UnsavedBar({ count }: { count: number }): JSX.Element {
+  const [sure, setSure] = useState(false)
+  const decide = window.api.dictation.decideUnsaved
+  return (
+    <div style={styles.container}>
+      <div
+        style={{ ...styles.pill, border: '1px solid var(--wsp-pill-border)', boxShadow: '0 2px 12px rgba(0, 0, 0, 0.45)' }}
+        data-testid="overlay-unsaved"
+      >
+        <div style={styles.row}>
+          <span style={styles.text} role="status">{count > 1 ? `${count} not transcribed` : 'Not transcribed'}</span>
+          <button type="button" onClick={() => decide('retry')} style={styles.button}>Try again</button>
+          <button type="button" title="Save the recording in Recordings" onClick={() => decide('save')} style={styles.button}>Save</button>
+          <button
+            type="button"
+            title="Delete the recording"
+            onClick={() => { if (sure) decide('discard'); else setSure(true) }}
+            onBlur={() => setSure(false)}
+            style={styles.button}
+          >
+            {sure ? 'Really?' : 'Discard'}
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -474,6 +513,18 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     flexShrink: 0
   },
+  button: {
+    flexShrink: 0,
+    height: '24px',
+    padding: '0 10px',
+    border: 'none',
+    borderRadius: '12px',
+    background: 'rgba(255, 255, 255, 0.14)',
+    color: '#fff',
+    fontFamily: 'var(--wsp-font-sans)',
+    fontSize: '11px',
+    cursor: 'pointer'
+  },
   stopIcon: {
     width: '9px',
     height: '9px',
@@ -544,7 +595,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   progressTrack: {
     position: 'relative',
-    width: '64px',
+    // Gives way first when the badge and Cancel need the room.
+    flex: '0 1 64px',
+    minWidth: 0,
     height: '4px',
     borderRadius: '2px',
     background: 'rgba(255, 255, 255, 0.12)',

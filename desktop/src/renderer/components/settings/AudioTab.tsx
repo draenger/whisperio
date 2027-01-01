@@ -92,7 +92,7 @@ export function AudioTab({
         {!saveRecordings && (
           <ToggleRow
             label="Keep the text without the audio"
-            description="The text of every dictation goes into Recordings. Its audio is never written there. A dictation that fails cannot be tried again."
+            description="The text of every dictation goes into Recordings. Its audio is never written there. A dictation that fails waits on the bar until you try again, save or discard it, or quit Whisperio."
             checked={keepText}
             onChange={setKeepText}
             theme={theme}

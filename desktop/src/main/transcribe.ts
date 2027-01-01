@@ -1,6 +1,6 @@
 import { AppSettings, getActiveVocabulary, type ProviderId } from './settingsManager'
 import { getEffectiveSettings } from './secure/keyAccessor'
-import { recordTranscriptionError, describeTranscriptionError, notifyTranscriptionFailure, type WhisperioError } from './errorHandler'
+import { recordTranscriptionError, describeTranscriptionError, notifyTranscriptionFailure, type KeptWhere, type WhisperioError } from './errorHandler'
 import { noteTranscriptionActivity } from './dictation/watchdog'
 import { isLocalHost } from './llm/provider'
 import { expandSnippets } from './snippets'
@@ -82,7 +82,7 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void } = {}
+  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void } = {}
 ): Promise<string> {
   let settings: AppSettings
   try {

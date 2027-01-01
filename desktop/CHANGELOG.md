@@ -173,9 +173,12 @@
   never answers. With "Save recordings to disk" off, dictations are still never written to disk.
 - Switching "Save recordings" off, or history encryption on, also applies to the recording in progress.
 - A full disk no longer leaves a second, cut-off copy or an empty file, and the message says what was kept.
+- With "Save recordings to disk" off, a dictation that gave no text was lost. Now it waits on the bar, in memory only, with
+  "Try again", "Save" and "Discard". Quitting Whisperio discards it.
 - Another hotkey pressed during a dictation ends it and keeps it in the history; only Escape throws it away.
 - A hotkey pressed while the app was still transcribing threw the text away without a word. Now the first press asks "Still
   transcribing. Press again to cancel." and only a second one within three seconds cancels.
+- The bar has a Cancel button while a dictation is transcribed.
 - "Cancel" ends the request that is on its way. Before, the audio still went to the provider, and to the next one.
 - Your own server gets the name of the model and the terms you added. It does not get the built-in English terms: small
   models put them into speech in other languages.
@@ -183,6 +186,13 @@
   pasted when nobody spoke.
 - Conversations were given up after 45 seconds; they now get 15 minutes. In a dictation your own server gets twice the
   length of the recording on top of the 45 seconds, at most 5 minutes, or 2 when another provider comes after it.
+- A long dictation gets more time with cloud providers too: a second more for every second of it, at most 5 minutes, or 2
+  when another provider comes after it. Before, it was given up after 45 seconds.
+- A conversation takes about a third of the space, so an hour fits into the 25 MB that OpenAI accepts. One that is too big
+  says so before it is sent.
+- "Hold to talk" switched in the tray menu is no longer put back by an open Settings window.
+- Files left behind by a save that was cut off are deleted at the next start.
+- The "Clean up" menu stays inside the window, and the version number can be read in the smallest Settings window.
 - macOS and Linux: the first steps no longer offer a model download. The app can start a model only on Windows, and says so.
 - Linux: in terminals the text is pasted with the keys they know: Ctrl+Shift+V, or Shift+Insert in xterm and urxvt. Ctrl+V
   does not paste there.

@@ -44,6 +44,9 @@ export interface DictationAPI {
   requestStop: () => void
   /** Gives up on the session, like Escape. */
   requestCancel: () => void
+  /** How many dictations without a text wait for a decision; they are in memory only. */
+  onUnsaved: (callback: (count: number) => void) => () => void
+  decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void

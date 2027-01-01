@@ -30,6 +30,7 @@ import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
 import { dropDraft, recoverDraft, releaseDraft, startDraft } from '../recordingDrafts'
+import { holdAudio, keepWaiting, putBackUnsaved, releaseAudio, takeUnsaved, unsavedCount, type UnsavedAudio } from './unsaved'
 
 setKeyHoldNotifier((title, body) => notifyInfo(title, body))
 
@@ -126,14 +127,15 @@ const transcribeWatchdog = createWatchdog({
   onFire: (reason) => {
     if (state !== 'transcribing') return
     console.error(`[Whisperio] Transcription watchdog fired (${reason}) — force-resetting to idle`)
+    const waits = audioFailed(currentSessionId)
     // Invalidate so a result that arrives after this is dropped
     // rather than auto-pasted into whatever now has focus.
     invalidateSession()
     unregisterEscape()
     setState('idle')
-    hideOverlay()
+    hideBar()
     restoreTargetWindow()
-    notifyInfo('Whisperio', 'Transcription took too long and was cancelled')
+    notifyInfo('Whisperio', `Transcription took too long and was cancelled${waits ? '. The recording is not saved. Choose Try again or Save on the bar.' : ''}`)
   }
 })
 onTranscriptionActivity(() => {
@@ -154,6 +156,8 @@ let capture: {
   target: PasteTarget | null
   /** "Always press Enter" is on, and so far only the user's own keys and clicks ran this dictation. */
   alwaysSend: boolean
+  /** How long it was, once it has ended. */
+  seconds?: number
 } | null = null
 
 /** The two states in which the overlay holds an open audio stream. */
@@ -238,9 +242,99 @@ function endWithoutRecording(): void {
   invalidateSession()
   unregisterEscape()
   setState('idle')
-  hideOverlay()
+  hideBar()
   restoreTargetWindow()
 }
+
+/**
+ * Audio without a copy in the history (see unsaved.ts). main/index.ts hands it over before it is sent and says how that
+ * ended. A spoken command is worth nothing on its own. Returns whether it will wait on the bar when it fails.
+ */
+export function holdUnsavedAudio(sessionId: number, clip: UnsavedAudio): boolean {
+  if (sessionId !== currentSessionId || !capture || capture.kind === 'command' || capture.kind === 'conversation') return false
+  clip.seconds ||= capture.seconds ?? 0 // a second try has it already
+  holdAudio(sessionId, clip)
+  return true
+}
+
+/** No text. After a cancel the session is over, and with it the audio: that is what was asked for. True when it waits now. */
+export function audioFailed(sessionId: number): boolean {
+  if (sessionId !== currentSessionId || !capture) {
+    releaseAudio(sessionId)
+    return false
+  }
+  const kind = capture.kind === 'output' ? 'output' : 'dictation'
+  const waits = keepWaiting(sessionId, { kind, target: capture.target })
+  if (waits) tellUnsaved()
+  return waits
+}
+
+export interface UnsavedActions {
+  /** Sends it again and gives the text. Holds the audio like the first time. */
+  transcribe: (clip: UnsavedAudio, sessionId: number) => Promise<string>
+  /** Puts it into the history. False when that did not work. */
+  save: (clip: UnsavedAudio) => Promise<boolean>
+}
+let unsavedActions: UnsavedActions | null = null
+export function setUnsavedActions(actions: UnsavedActions): void {
+  unsavedActions = actions
+}
+
+const tellUnsaved = (): void => broadcastToOverlays('dictation:unsaved', unsavedCount())
+
+/** The bar goes away, unless a dictation without text still waits there for a decision. */
+function hideBar(): void {
+  if (state !== 'idle' || unsavedCount() === 0) return hideOverlay()
+  tellUnsaved()
+  showOverlay()
+}
+
+/** The session of a second try. Cancel ends the try, not the recording. */
+let secondTry = -1
+
+async function retryUnsaved(): Promise<void> {
+  const clip = unsavedActions && state === 'idle' ? takeUnsaved() : undefined
+  if (!clip) return
+  const sessionId = startSession()
+  secondTry = sessionId
+  // Enter is never pressed here: a while has passed since it was asked for.
+  capture = { kind: clip.kind, sessionId, startedAt: Date.now(), target: clip.target, alwaysSend: false }
+  tellUnsaved()
+  setState('transcribing')
+  overlayInfo = { sourceName: 'Microphone', stopHotkey: '', recordingType: clip.kind === 'output' ? 'output' : 'input' }
+  broadcastToOverlays('dictation:overlay-info', overlayInfo)
+  showOverlay()
+  let text = ''
+  let failed = false
+  try {
+    text = await unsavedActions!.transcribe(clip, sessionId)
+  } catch {
+    failed = true // the person has been told, and the audio waits again
+  }
+  await handleResult(null, text, sessionId, failed ? undefined : 'nothing')
+}
+
+async function saveUnsaved(): Promise<void> {
+  const clip = unsavedActions ? takeUnsaved() : undefined
+  if (!clip) return
+  if (!(await unsavedActions!.save(clip).catch(() => false))) putBackUnsaved(clip)
+  refreshUnsaved()
+}
+
+function refreshUnsaved(): void {
+  tellUnsaved()
+  if (state === 'idle' && !pastedTimer) hideBar()
+}
+
+/** The buttons on the bar. */
+const guardedUnsaved = guardOn((_event, action: unknown) => {
+  if (action === 'retry') void retryUnsaved()
+  else if (action === 'save') void saveUnsaved()
+  else if (action === 'discard') {
+    takeUnsaved()
+    refreshUnsaved()
+  }
+})
 
 /** How long the "Pasted" confirmation stays on screen. */
 const PASTED_MS = 1200
@@ -256,7 +350,7 @@ function showPasted(text: string): void {
   showOverlay()
   pastedTimer = setTimeout(() => {
     clearPasted()
-    hideOverlay()
+    hideBar()
   }, PASTED_MS)
 }
 
@@ -346,6 +440,7 @@ function stopCapture(): void {
   if (opening) return endWithoutRecording()
   cancelHoldWatch()
   if (!activeSessionIsCommand) unregisterEscape() // a command can be cancelled until its answer is there
+  if (capture) capture.seconds = (Date.now() - capture.startedAt) / 1000
   setState('transcribing')
   // Tag the result the renderer is about to produce with this session id.
   sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
@@ -362,7 +457,7 @@ function forceReset(): void {
   invalidateSession()
   unregisterEscape()
   setState('idle')
-  hideOverlay()
+  hideBar()
   restoreTargetWindow()
 }
 
@@ -372,7 +467,7 @@ function resetAfterError(where: string, err: unknown): void {
   invalidateSession()
   unregisterEscape()
   setState('idle')
-  hideOverlay()
+  hideBar()
 }
 
 export async function startConversation(): Promise<boolean> {
@@ -406,11 +501,14 @@ export function recorderGone(): void {
   micLive = false
   updateMicSign()
   if (state === 'idle' || !capture) return
+  audioFailed(capture.sessionId)
   keepInHistory(capture.sessionId)
   invalidateSession()
   unregisterEscape()
   setState('idle')
-  hideOverlay()
+  // Maybe that was the only bar.
+  if (unsavedCount() > 0) void ensureOverlayReady().then(refreshUnsaved)
+  else hideBar()
 }
 
 /** Presses closer together than this are one: a double tap by accident, or a key that is held down and repeats. */
@@ -581,12 +679,13 @@ async function activateCommand(): Promise<void> {
 function cancel(): void {
   if (isConversation()) return stopCapture()
   cancelHoldWatch()
+  if (currentSessionId === secondTry) audioFailed(currentSessionId)
   // Invalidate so any in-flight transcription's result is dropped rather than
   // pasted after the user cancelled.
   invalidateSession()
   unregisterEscape()
   setState('idle')
-  hideOverlay()
+  hideBar()
   restoreTargetWindow()
 }
 
@@ -608,7 +707,8 @@ const guardedMicLive = guardOn((_event, live: unknown, name: unknown) => {
 
 /** A bar page has just loaded, maybe in the middle of a session: tell it what is going on. */
 const guardedOverlayReady = guardOn((event) => {
-  if (state === 'idle') return
+  if (unsavedCount() > 0) event.sender.send('dictation:unsaved', unsavedCount())
+  if (state === 'idle') return unsavedCount() > 0 ? showOverlay() : undefined
   event.sender.send('dictation:state-changed', state)
   if (overlayInfo) event.sender.send('dictation:overlay-info', overlayInfo)
   event.sender.send('dictation:mic-live', micLive)
@@ -679,7 +779,7 @@ function isInHistory(text: string): boolean {
 }
 
 async function handleResult(
-  _event: Electron.IpcMainInvokeEvent,
+  _event: unknown,
   text: string,
   sessionId?: number,
   reason?: 'silent' | 'empty' | 'nothing'
@@ -709,7 +809,7 @@ async function handleResult(
     if (reason === 'silent') notifyInfo('Whisperio', 'Nothing heard — recording was silent')
     if (reason === 'nothing') notifyInfo('Whisperio', 'No speech was recognised, so nothing was pasted')
     setState('idle')
-    hideOverlay()
+    hideBar()
     restoreTargetWindow()
     return
   }
@@ -724,7 +824,7 @@ async function handleResult(
   let pasted = false
   try {
     setState('pasting')
-    hideOverlay()
+    hideBar()
     restoreTargetWindow()
     pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: () => isInHistory(text) })
     if (pasted && (shouldSend || alwaysSend)) {
@@ -740,6 +840,7 @@ async function handleResult(
     if (!superseded()) {
       setState('idle')
       if (pasted) showPasted(text.trim())
+      else if (unsavedCount() > 0) hideBar()
     }
   }
 }
@@ -789,7 +890,7 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
     rewriting = null
     unregisterEscape()
     setState('pasting')
-    hideOverlay()
+    hideBar()
     restoreTargetWindow()
     pasted = (await autoPaste(result.text, { target, cancelled: superseded })) ? result.text.trim() : ''
   } catch (err) {
@@ -802,7 +903,7 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
       rewriting = null
       unregisterEscape()
       setState('idle')
-      hideOverlay()
+      hideBar()
       restoreTargetWindow()
       if (pasted) showPasted(pasted)
     }
@@ -934,6 +1035,7 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:bar-ready', guardedBarReady)
   ipcMain.on('dictation:bar-visible', guardedBarVisible)
   ipcMain.on('dictation:level', guardedLevel)
+  ipcMain.on('dictation:unsaved-action', guardedUnsaved)
   ipcMain.handle('dictation:result', guard(handleResult))
   onHotkeysChanged?.(getHotkeyStatus())
 }
@@ -986,6 +1088,7 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:bar-ready', guardedBarReady)
   ipcMain.removeListener('dictation:bar-visible', guardedBarVisible)
   ipcMain.removeListener('dictation:level', guardedLevel)
+  ipcMain.removeListener('dictation:unsaved-action', guardedUnsaved)
   ipcMain.removeHandler('dictation:result')
 }
 

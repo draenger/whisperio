@@ -2,7 +2,8 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions } from './dictation'
+import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
@@ -519,6 +520,59 @@ app.whenReady().then(() => {
   ipcMain.handle('usage:get', guard(() => getUsage()))
   ipcMain.handle('usage:reset', guard(() => resetUsage()))
 
+  const secondsOf = (clip: UnsavedAudio): number => Math.round(clip.seconds || estimateAudioSeconds(clip.audio.buffer, clip.audio.filename))
+  /** A dictation without a copy in the history. When it gives no text, the audio waits on the bar. */
+  const transcribeUnsaved = async (clip: UnsavedAudio, session: number | undefined): Promise<string> => {
+    const held = session !== undefined && holdUnsavedAudio(session, clip)
+    try {
+      const text = await withCancel(session, () => transcribeAudio(clip.audio.buffer, clip.audio.filename, clip.context, clip.wav, {
+        fromDictation: true,
+        kept: held ? 'bar' : false,
+        onAsk: (place) => { if (!clip.wentTo.includes(place)) clip.wentTo.push(place) }
+      }))
+      if (session !== undefined) releaseAudio(session)
+      const settings = loadSettings()
+      if (!settings.saveRecordings && settings.keepText && text.trim()) {
+        const provider = chosenProviders(settings)[0] ?? 'openai'
+        // The text is pasted either way.
+        await saveTextOnly({ text, duration: secondsOf(clip), provider, audioWentTo: clip.wentTo })
+          .then(() => sendToAllWindows('recordings:changed'))
+          .catch((err) => {
+            console.error('[Whisperio] The text was not added to the history:', err instanceof Error ? err.name : 'Error')
+            notifyInfo('Not in the history', 'The text was transcribed, but it could not be added to the history.')
+          })
+      }
+      return text
+    } catch (err) {
+      if (session !== undefined) audioFailed(session)
+      throw err
+    }
+  }
+  setUnsavedActions({
+    transcribe: transcribeUnsaved,
+    // Only after a click on Save.
+    save: async (clip) => {
+      try {
+        await saveRecording(clip.audio.buffer, {
+          duration: secondsOf(clip),
+          provider: chosenProviders(loadSettings())[0] ?? 'openai',
+          timestamp: clip.at,
+          status: 'failed',
+          error: 'Not transcribed yet. Choose Transcribe again.',
+          audioWentTo: clip.wentTo,
+          ...(clip.context ? { recordedProcessName: clip.context.processName, recordedWindowTitle: clip.context.windowTitle } : {})
+        })
+      } catch (err) {
+        console.error('[Whisperio] The recording was not saved:', err instanceof Error ? err.name : 'Error')
+        notifyError('Recording not saved', 'It could not be added to the history. Check that the disk is not full. It still waits on the bar.', 'audio')
+        return false
+      }
+      sendToAllWindows('recordings:changed')
+      notifyInfo('Recording saved', 'You will find it in Recordings. Choose Transcribe again there.')
+      return true
+    }
+  })
+
   // Register transcription IPC handler
   ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown, recordingId?: unknown, sessionId?: unknown) => {
     // Reset the local whisper-server idle clock so an actively-used server is
@@ -540,19 +594,7 @@ app.whenReady().then(() => {
     if (typeof recordingId === 'string') {
       return withCancel(session, () => transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: true, recordingId }))
     }
-    const asked: string[] = []
-    const text = await withCancel(session, () => transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, onAsk: (place) => { if (!asked.includes(place)) asked.push(place) } }))
-    if (!settings.saveRecordings && settings.keepText && text.trim()) {
-      const provider = chosenProviders(settings)[0] ?? 'openai'
-      // The text is pasted either way.
-      await saveTextOnly({ text, duration: Math.round(estimateAudioSeconds(audioBuffer, filename)), provider, audioWentTo: asked })
-        .then(() => sendToAllWindows('recordings:changed'))
-        .catch((err) => {
-          console.error('[Whisperio] The text was not added to the history:', err instanceof Error ? err.name : 'Error')
-          notifyInfo('Not in the history', 'The text was transcribed, but it could not be added to the history.')
-        })
-    }
-    return text
+    return transcribeUnsaved({ audio: { buffer: audioBuffer, filename }, wav, context, at: Date.now(), seconds: 0, wentTo: [] }, session)
   }))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
