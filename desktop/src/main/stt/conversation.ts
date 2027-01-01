@@ -13,6 +13,9 @@ import { openAITranscribeDiarized } from './openai'
 
 /** Conversations: which provider tells the speakers apart, and what it returned. */
 
+/** OpenAI refuses more than 25 MB with everything that belongs to the request. */
+const OPENAI_MAX_BYTES = 26_000_000
+
 /** The provider that gets the conversation, or null: then the record button is off and says why. */
 export const getConfiguredDiarizingProvider = chosenForConversation
 
@@ -57,6 +60,13 @@ async function transcribeConversationInner(
   if (!provider) {
     const err = new Error(only ? `${PROVIDER_LABELS[only]} cannot transcribe this conversation. Check its key in Settings, Providers.` : noConversationProviderMessage(settings))
     recordTranscriptionError(err, only ?? 'elevenlabs')
+    throw err
+  }
+
+  // Say it before anything is sent. It is not cut in two: the speakers of the parts could not be matched.
+  if (provider === 'openai' && audioBuffer.length > OPENAI_MAX_BYTES) {
+    const err = new Error(`This conversation has ${Math.ceil(audioBuffer.length / 1_048_576)} MB, and OpenAI takes at most 25 MB. Transcribe it again with ElevenLabs, Deepgram or AssemblyAI.`)
+    recordTranscriptionError(err, 'openai')
     throw err
   }
 

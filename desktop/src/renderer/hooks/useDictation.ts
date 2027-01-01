@@ -53,6 +53,9 @@ async function trimmedWavOrNull(buffer: ArrayBuffer): Promise<ArrayBuffer | null
 
 type CaptureSource = 'input' | 'output' | 'conversation'
 
+/** Plenty for speech. An hour is about 15 MB; at the usual rate it is 48 MB, and OpenAI takes at most 25. */
+const CONVERSATION_BITS_PER_SECOND = 32_000
+
 /** One open audio stream and everything recorded from it. */
 interface Capture {
   source: CaptureSource
@@ -218,7 +221,10 @@ export function useDictation(): UseDictationReturn {
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : 'audio/webm'
-      const recorder = new MediaRecorder(source === 'output' ? new MediaStream(stream.getAudioTracks()) : stream, { mimeType })
+      const recorder = new MediaRecorder(source === 'output' ? new MediaStream(stream.getAudioTracks()) : stream, {
+        mimeType,
+        ...(source === 'conversation' ? { audioBitsPerSecond: CONVERSATION_BITS_PER_SECOND } : {})
+      })
       capture.recorder = recorder
       // Every piece also goes to disk at once, in order, so a crash or quit cannot lose it.
       let writing: Promise<unknown> = Promise.resolve()
