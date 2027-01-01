@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, nativeImage } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
+import { windowLook } from './windowLook'
 
 let recordingsWin: BrowserWindow | null = null
 
@@ -20,6 +21,7 @@ export function openRecordingsWindow(): void {
   const icon = nativeImage.createFromPath(getIconPath())
 
   const isMac = process.platform === 'darwin'
+  const { backgroundColor, additionalArguments } = windowLook()
   recordingsWin = new BrowserWindow({
     width: 700,
     height: 600,
@@ -28,9 +30,11 @@ export function openRecordingsWindow(): void {
     resizable: true,
     ...(isMac ? { titleBarStyle: 'hiddenInset' as const } : { frame: false }),
     icon,
+    backgroundColor,
     title: 'Whisperio Recordings',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      additionalArguments,
       spellcheck: false,
       contextIsolation: true,
       nodeIntegration: false,

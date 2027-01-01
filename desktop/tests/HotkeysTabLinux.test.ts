@@ -14,6 +14,8 @@ it.each([['Linux x86_64', false], ['Win32', true], ['MacIntel', true]])('on %s "
     hotkeyMode: 'hold', setHotkeyMode: nothing, outputRecordingHotkey: '', setOutputRecordingHotkey: nothing, status: null, s: {}, theme: {}
   } as unknown as ComponentProps<typeof HotkeysTab>
   render(createElement(HotkeysTab, props))
+  // Nothing chosen, and yet a hotkey works.
+  expect(screen.getByText('Space')).toBeTruthy()
   expect(screen.queryByText('Hold to talk') !== null).toBe(offered)
   expect(screen.queryByText(/does not exist on Linux/) !== null).toBe(!offered)
 })

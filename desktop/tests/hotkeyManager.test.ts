@@ -227,6 +227,25 @@ describe('hotkeyManager', () => {
       expect([offered(), sent('dictation:forget').length]).toEqual([false, 2])
     })
 
+    it('also with the key for the bar, which goes back to the other programs afterwards', async () => {
+      const keyOnBar = (): unknown => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:bar-key').at(-1)?.[1]
+      mockRegister.mockReturnValue(true)
+      await record(5000)
+      on('dictation:cancel')(OWN_FRAME)
+      expect(keyOnBar()).toBe('Ctrl+Alt+Enter')
+      ;(mockRegister.mock.calls.findLast((c) => c[0] === 'Ctrl+Alt+Enter')![1] as () => void)()
+      expect(sent('dictation:undo')).toHaveLength(1)
+      expect([mod.getState(), keyOnBar(), offered()]).toEqual(['transcribing', null, false])
+      on('dictation:cancel')(OWN_FRAME)
+
+      vi.advanceTimersByTime(1000)
+      await record(5000)
+      on('dictation:cancel')(OWN_FRAME)
+      expect(keyOnBar()).toBe('Ctrl+Alt+Enter')
+      vi.advanceTimersByTime(6100)
+      expect(keyOnBar()).toBeNull()
+    })
+
     it('is not offered for a recording under two seconds, or once the text is being made', async () => {
       await record(1500)
       on('dictation:cancel')(OWN_FRAME)
@@ -520,6 +539,19 @@ describe('hotkeyManager', () => {
       expect(mod.getState()).toBe('idle')
       expect(waiting()).toBe(1)
       expect(mockShowOverlay.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(mockHideOverlay.mock.invocationCallOrder.at(-1) ?? 0)
+    })
+
+    it('says why, in a few words', async () => {
+      const why = (): unknown => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:waiting-why').at(-1)?.[1]
+      await press()
+      vi.advanceTimersByTime(4000)
+      await press()
+      mod.holdUnsavedAudio(lastSession(), clip())
+      mod.audioFailed(lastSession(), 'OpenAI did not accept the key')
+      expect(why()).toBe('OpenAI did not accept the key')
+      await channel('dictation:result')(OWN_FRAME, '', lastSession())
+      click('discard')
+      expect(why()).toBe('')
     })
 
     it('"Try again" sends the same audio, and the text goes to the window it was meant for, without Enter', async () => {
@@ -925,6 +957,29 @@ describe('hotkeyManager', () => {
 
     expect(mod.getState()).toBe('idle')
     expect(mockHideOverlay).toHaveBeenCalled()
+  })
+
+  it('one press while pasting starts the next recording as soon as the text is there', async () => {
+    vi.useFakeTimers()
+    mod.registerHotkey()
+    const press = mockRegister.mock.calls[0][1] as () => Promise<void>
+    const handleResult = mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result')![1] as (event: unknown, text: string) => Promise<void>
+    await press()
+    vi.advanceTimersByTime(3000)
+    await press()
+    let pasted!: (ok: boolean) => void
+    mockAutoPaste.mockImplementation(() => new Promise((r) => (pasted = r)))
+    const done = handleResult(OWN_FRAME, 'text')
+    vi.advanceTimersByTime(1000)
+    await press()
+    expect(mod.getState()).toBe('pasting')
+    expect(mockBroadcastToOverlays).not.toHaveBeenCalledWith('dictation:overlay-info', { notice: expect.stringContaining('Press again') })
+    pasted(true)
+    await done
+    await vi.advanceTimersByTimeAsync(10)
+    expect(mod.getState()).toBe('recording')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(mod.getState()).toBe('recording')
   })
 
   it('two presses while pasting give up', async () => {

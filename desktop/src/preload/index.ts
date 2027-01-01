@@ -54,6 +54,10 @@ export interface DictationAPI {
   onUnsaved: (callback: (count: number) => void) => () => void
   /** Whether the one on the bar is in the history. */
   onWaitingSaved: (callback: (saved: boolean) => void) => () => void
+  /** Why it has no text, in a few words; '' when nothing short can be said. */
+  onWaitingWhy: (callback: (why: string) => void) => () => void
+  /** A hotkey was pressed, and no provider is set up. */
+  onNeedsSetup: (callback: (on: boolean) => void) => () => void
   decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
   /** The hotkey that brings the keyboard to the bar. Null = none works now. */
   onBarKey: (callback: (key: string | null) => void) => () => void
@@ -659,6 +663,8 @@ export interface HistoryEncryptionProgress {
 }
 
 export interface WhisperioAPI {
+  /** The colours the page starts with, before the settings are there. */
+  startLook: { theme?: string; accent?: string }
   dictation: DictationAPI
   settings: SettingsAPI
   recordings: RecordingsAPI
@@ -704,6 +710,8 @@ const dictationApi: DictationAPI = {
   onUndoOffer: (callback) => listen('dictation:undo-offer', callback),
   requestUndo: () => ipcRenderer.send('dictation:undo-cancel'),
   onWaitingSaved: (callback) => listen('dictation:waiting-saved', callback),
+  onWaitingWhy: (callback) => listen('dictation:waiting-why', callback),
+  onNeedsSetup: (callback) => listen('dictation:needs-setup', callback),
   onUnsaved: (callback) => listen('dictation:unsaved', callback),
   onBarKey: (callback) => listen('dictation:bar-key', callback),
   onChoose: (callback) => listen('dictation:choose', callback),
@@ -954,7 +962,11 @@ const conversationApi: ConversationAPI = {
     ipcRenderer.invoke('conversation:save', Buffer.from(audioData), metadata)
 }
 
+/** From windowLook.ts in the main process. */
+const [startTheme, startAccent] = process.argv.find((a) => a.startsWith('--whisperio-look='))?.split('=')[1].split(',') ?? []
+
 contextBridge.exposeInMainWorld('api', {
+  startLook: { theme: startTheme, accent: startAccent },
   dictation: dictationApi,
   settings: settingsApi,
   recordings: recordingsApi,

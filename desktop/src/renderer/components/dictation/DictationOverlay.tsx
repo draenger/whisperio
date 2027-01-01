@@ -108,6 +108,8 @@ export function DictationOverlay(): JSX.Element {
   const [waitingSaved, setWaitingSaved] = useState(false)
   const [canUndo, setCanUndo] = useState<boolean | 'rest'>(false)
   const [barKey, setBarKey] = useState<string | null>(null)
+  const [why, setWhy] = useState('')
+  const [needsSetup, setNeedsSetup] = useState(false)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
   const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording, pauseRecording, setAside, undoCancel, forgetRecording } =
@@ -132,6 +134,8 @@ export function DictationOverlay(): JSX.Element {
   useEffect(() => window.api.dictation.onPasted(setDoneWordCount), [])
 
   useEffect(() => window.api.dictation.onWaitingSaved?.(setWaitingSaved), [])
+  useEffect(() => window.api.dictation.onWaitingWhy?.(setWhy), [])
+  useEffect(() => window.api.dictation.onNeedsSetup?.(setNeedsSetup), [])
   useEffect(() => window.api.dictation.onBarKey?.(setBarKey), [])
   useEffect(() => window.api.dictation.onUnsaved?.((count) => {
     setUnsaved(count)
@@ -243,8 +247,9 @@ export function DictationOverlay(): JSX.Element {
   }, [capturing, sessionId])
 
   if (mainState === 'idle' && doneWordCount === null) {
-    if (canUndo) return <UndoBar rest={canUndo === 'rest'} />
-    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} barKey={barKey} /> : <div />
+    if (needsSetup) return <SetupBar />
+    if (canUndo) return <UndoBar rest={canUndo === 'rest'} barKey={barKey} />
+    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} why={why} barKey={barKey} /> : <div />
   }
 
   // 'armed' = session started but the mic isn't live yet — a real, brief window
@@ -408,8 +413,26 @@ export function DictationOverlay(): JSX.Element {
   )
 }
 
+/** A hotkey was pressed, but nobody can make the text yet. */
+function SetupBar(): JSX.Element {
+  return (
+    <div style={styles.container}>
+      <div
+        style={{ ...styles.pill, border: '1px solid var(--wsp-pill-border)', boxShadow: '0 2px 12px rgba(0, 0, 0, 0.45)' }}
+        data-testid="overlay-setup"
+      >
+        <div style={styles.row}>
+          <span style={styles.text} role="status">Set up a provider first</span>
+          <button type="button" onClick={() => window.api.settings.openTab('providers')} style={styles.button}>Open Settings</button>
+        </div>
+        <div style={styles.hint}>Whisperio needs an API key or a local model</div>
+      </div>
+    </div>
+  )
+}
+
 /** Shown for a few seconds after Escape. The microphone is closed already. */
-function UndoBar({ rest }: { /** A part is pasted already. */ rest: boolean }): JSX.Element {
+function UndoBar({ rest, barKey }: { /** A part is pasted already. */ rest: boolean; barKey: string | null }): JSX.Element {
   return (
     <div style={styles.container}>
       <div
@@ -420,13 +443,14 @@ function UndoBar({ rest }: { /** A part is pasted already. */ rest: boolean }): 
           <span style={styles.text} role="status">{rest ? 'The last words are not pasted' : 'Dictation cancelled'}</span>
           <button type="button" title="Transcribe it after all" onClick={() => window.api.dictation.requestUndo()} style={styles.button}>{rest ? 'Paste them' : 'Undo'}</button>
         </div>
+        {barKey && <div style={styles.hint}>{`${barKey} does the same`}</div>}
       </div>
     </div>
   )
 }
 
 /** No text came. A recording that exists only in memory stays until the person decides; a saved one is in Recordings anyway. */
-function UnsavedBar({ count, saved, barKey }: { count: number; saved: boolean; barKey: string | null }): JSX.Element {
+function UnsavedBar({ count, saved, why, barKey }: { count: number; saved: boolean; why: string; barKey: string | null }): JSX.Element {
   const [sure, setSure] = useState(false)
   const first = useRef<HTMLButtonElement>(null)
   /** When the hotkey brought the keyboard here; null = it is elsewhere, and the bar works with the mouse. */
@@ -487,6 +511,7 @@ function UnsavedBar({ count, saved, barKey }: { count: number; saved: boolean; b
             {sure ? 'Really?' : 'Discard'}
           </button>}
         </div>
+        {why && <div style={styles.hint} title={why} role="status"><span style={styles.hintFinish}>{why}</span></div>}
         {(byKey !== null || barKey) && (
           <div style={styles.hint} role="status">
             {byKey !== null ? 'Tab to move, Enter to choose, Esc to go back' : `${barKey} to choose with the keyboard`}

@@ -52,6 +52,13 @@ describe('ThemeProvider data-theme/data-accent stamping', () => {
     expect(document.documentElement.dataset.accent).toBe('teal')
   })
 
+  it('starts with the look that main gave to the window, without a dark moment', () => {
+    mockSettingsApi({ theme: 'light', accentColor: 'blue' })
+    window.api.startLook = { theme: 'light', accent: 'blue' }
+    renderProvider()
+    expect([document.documentElement.dataset.theme, document.documentElement.dataset.accent]).toEqual(['light', 'blue'])
+  })
+
   it('stamps the persisted theme and accent once settings load', async () => {
     mockSettingsApi({ theme: 'light', accentColor: 'amber' })
     renderProvider()

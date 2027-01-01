@@ -265,6 +265,10 @@ describe('hotkeyManager edge branches', () => {
     await mod.cliStart()
     expect(mod.getState()).toBe('idle')
     expect(mockNotifyError).toHaveBeenCalledWith('Set up a provider first', expect.any(String))
+    // Notifications can be switched off.
+    expect(mockBroadcastToOverlays).toHaveBeenCalledWith('dictation:needs-setup', true)
+    mod.setupSeen()
+    expect(mockBroadcastToOverlays).toHaveBeenLastCalledWith('dictation:needs-setup', false)
     expect(mockSendToPrimaryOverlay).not.toHaveBeenCalledWith('dictation:activate', expect.anything())
   })
 

@@ -52,6 +52,10 @@ export interface DictationAPI {
   onUnsaved: (callback: (count: number) => void) => () => void
   /** Whether the one on the bar is in the history. */
   onWaitingSaved: (callback: (saved: boolean) => void) => () => void
+  /** Why it has no text, in a few words; '' when nothing short can be said. */
+  onWaitingWhy: (callback: (why: string) => void) => () => void
+  /** A hotkey was pressed, and no provider is set up. */
+  onNeedsSetup: (callback: (on: boolean) => void) => () => void
   decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
   /** The hotkey that brings the keyboard to the bar. Null = none works now. */
   onBarKey: (callback: (key: string | null) => void) => () => void
@@ -647,6 +651,8 @@ export interface HistoryEncryptionProgress {
 }
 
 export interface WhisperioAPI {
+  /** The colours the page starts with, before the settings are there. */
+  startLook: { theme?: string; accent?: string }
   dictation: DictationAPI
   settings: SettingsAPI
   recordings: RecordingsAPI

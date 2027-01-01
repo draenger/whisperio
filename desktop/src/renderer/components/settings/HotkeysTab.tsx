@@ -19,6 +19,7 @@ type HotkeyField = 'dictation' | 'send' | 'command' | 'output'
 function HotkeyInput({
   label,
   value,
+  works,
   placeholder,
   isRecording,
   liveKeys,
@@ -31,6 +32,8 @@ function HotkeyInput({
 }: {
   label: string
   value: string
+  /** What is used when nothing was chosen. */
+  works?: string
   placeholder: string
   isRecording: boolean
   liveKeys: string
@@ -67,7 +70,7 @@ function HotkeyInput({
           {liveKeys || 'Press keys…'}
         </span>
       ) : (
-        <Keycaps combo={value} theme={theme} />
+        <Keycaps combo={value || works || ''} theme={theme} />
       )}
 
       <button
@@ -352,7 +355,8 @@ export function HotkeysTab({
           label={LABELS.dictation}
           problem={problemOf('dictation')}
           value={dictationHotkey}
-          placeholder="Ctrl+Shift+Space (default)"
+          works={saved.dictation}
+          placeholder="The default"
           isRecording={recordingField === 'dictation'}
           liveKeys={recordingField === 'dictation' ? liveKeys : ''}
           onStartRecording={() => startRecording('dictation')}

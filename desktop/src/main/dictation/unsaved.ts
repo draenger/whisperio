@@ -22,6 +22,8 @@ export interface UnsavedAudio {
   recordedIn?: number
   /** Text from before this audio, that the person has already: it was pasted while they spoke. */
   before?: string
+  /** Why there is no text, in a few words. */
+  why?: string
   /** Set when it is in the history already. */
   recordingId?: string
 }
@@ -48,17 +50,18 @@ export function releaseAudio(sessionId: number): void {
 }
 
 /** No text came of it. Says whether it waits now, and whether the history has it. */
-export function keepWaiting(sessionId: number, where: Pick<Waiting, 'kind' | 'target'>): false | 'unsaved' | 'saved' {
+export function keepWaiting(sessionId: number, where: Pick<Waiting, 'kind' | 'target'>, why?: string): false | 'unsaved' | 'saved' {
   const clip = sending.get(sessionId)
   if (!clip) return false
   sending.delete(sessionId)
-  waiting.push({ ...clip, ...where })
+  waiting.push({ ...clip, ...where, why: why || clip.why })
   return clip.recordingId ? 'saved' : 'unsaved'
 }
 
 export const unsavedCount = (): number => waiting.length
 /** The one the bar shows is in the history. */
 export const firstIsSaved = (): boolean => !!waiting[0]?.recordingId
+export const firstWhy = (): string => waiting[0]?.why ?? ''
 /** They are not lost: Recordings has them. */
 export function forgetSaved(): boolean {
   const before = waiting.length

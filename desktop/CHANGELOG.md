@@ -9,10 +9,17 @@
   wrong, the right one is offered. The check sends nothing you said, for some servers a second of silence, and only to the address you entered.
 - Your key and your recordings go only to the server you entered. Before, a server could send them on to another port of the
   same computer. If yours sends requests on, Whisperio says so; enter the address it leads to.
+  A server that only sends them to another path of its own is Ready, because dictation works there.
 - A dictation that failed says so on the bar also when it is saved in Recordings, with "Try again". The bar goes away after
   half a minute, or when you dictate again.
 - After Escape, "Undo" stays on the bar for 6 seconds and transcribes the dictation after all. The microphone is closed at
-  once, and the recording is only in memory until then. Dictations under 2 seconds are gone at once.
+  once, and the recording is only in memory until then. Dictations under 2 seconds are gone at once. The key for the bar
+  (Ctrl+Alt+Enter) works for "Undo" too.
+- A dictation that failed says why on the bar, for example "OpenAI did not accept the key".
+- Without a provider, a hotkey shows on the bar what to do, with "Open Settings". Before, only a notification said it.
+- A hotkey pressed while the text is still being pasted starts the next recording. Before, that press was lost.
+- Hotkeys shows the default dictation hotkey. It said "Not set", although the hotkey worked.
+- With the light theme, windows no longer open dark for a moment.
 - "Try again", "Save" and "Discard" on the bar work from the keyboard. While a dictation waits there, Ctrl+Alt+Enter (or
   Alt+Shift+Enter, when another program has the first) brings the keyboard to the bar, and Esc takes you back.
 - When silence ends a dictation, Enter is never pressed, also not with the hotkey that dictates and sends. The text is

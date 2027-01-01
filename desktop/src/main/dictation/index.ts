@@ -1,9 +1,9 @@
 import { createOverlayWindow, destroyOverlay, setRecorderGoneHandler } from './overlayWindow'
-import { registerHotkey, unregisterHotkey, getActiveHotkey, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, stopRecording, recorderGone, setRecoveredListener, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener } from './hotkeyManager'
+import { registerHotkey, unregisterHotkey, getActiveHotkey, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, stopRecording, recorderGone, setRecoveredListener, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen } from './hotkeyManager'
 import { ensureAccessibilityPermission } from './autoPaste'
 import { flushPendingClipboardRestore } from './clipboardRestore'
 
-export { reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, stopRecording, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener }
+export { reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, stopRecording, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen }
 
 /** `onRecovered` runs when an interrupted recording was moved to the history. */
 export function initDictation(onRecovered: () => void): void {

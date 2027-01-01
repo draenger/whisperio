@@ -17,6 +17,7 @@ const requestCancel = vi.fn()
 const decideUnsaved = vi.fn()
 const requestUndo = vi.fn()
 const leaveBar = vi.fn()
+const openTab = vi.fn()
 
 beforeEach(() => {
   load.mockReset()
@@ -26,8 +27,8 @@ beforeEach(() => {
   const on = (name: string) => (cb: (value?: unknown) => void) => { listeners[name] = cb; return () => {} }
   // @ts-expect-error only what this component uses
   window.api = {
-    settings: { load },
-    dictation: { requestCancel, decideUnsaved, requestUndo, leaveBar, ...Object.fromEntries(['onBarKey', 'onChoose', 'onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
+    settings: { load, openTab },
+    dictation: { requestCancel, decideUnsaved, requestUndo, leaveBar, ...Object.fromEntries(['onWaitingWhy', 'onNeedsSetup', 'onBarKey', 'onChoose', 'onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
   }
 })
 afterEach(cleanup)
@@ -94,6 +95,20 @@ describe('the recording bar', () => {
     expect(requestUndo).toHaveBeenCalledTimes(1)
     tell('onStateChanged', 'recording')
     expect(screen.queryByText('Undo')).toBeNull()
+  })
+
+  it('says why there is no text, which key does "Undo", and what to do without a provider', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onWaitingWhy', 'OpenAI did not accept the key')
+    tell('onUnsaved', 1)
+    expect(screen.getByText('OpenAI did not accept the key')).toBeTruthy()
+    tell('onBarKey', 'Ctrl+Alt+Enter')
+    tell('onUndoOffer', true)
+    expect(screen.getByText('Ctrl+Alt+Enter does the same')).toBeTruthy()
+    tell('onNeedsSetup', true)
+    fireEvent.click(screen.getByText('Open Settings'))
+    expect(openTab).toHaveBeenCalledWith('providers')
   })
 
   it('offers only the last words when the rest is pasted already', () => {

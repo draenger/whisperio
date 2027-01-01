@@ -2,7 +2,8 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen } from './dictation'
+import { shortReason } from '../shared/errorText'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { keyFromWindow, keysFromWindow, settingsFromWindow, withoutKeys } from './secure/keysForWindows'
@@ -568,7 +569,7 @@ app.whenReady().then(() => {
       if (text.trim()) await keepOnlyText(wholeText(clip, text), secondsOf(clip), clip.wentTo)
       return text
     } catch (err) {
-      if (session !== undefined) audioFailed(session)
+      if (session !== undefined) audioFailed(session, shortReason(err))
       throw err
     }
   }
@@ -580,7 +581,7 @@ app.whenReady().then(() => {
       if (session !== undefined) releaseAudio(session)
       return text
     } catch (err) {
-      if (session !== undefined) audioFailed(session)
+      if (session !== undefined) audioFailed(session, shortReason(err))
       throw err
     }
   }
@@ -657,6 +658,7 @@ app.whenReady().then(() => {
   ))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
+    setupSeen()
     if (tab === 'providers' || tab === 'audio') openSettingsWindow(tab)
   }))
   setErrorClickHandler((tab) => openSettingsWindow(tab))

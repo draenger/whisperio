@@ -33,7 +33,7 @@ import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
 import { dropDraft, notePaused, recoverDraft, releaseDraft, startDraft } from '../recordingDrafts'
-import { firstIsSaved, forgetSaved, holdAudio, keepWaiting, putBackUnsaved, releaseAudio, takeUnsaved, unsavedCount, type UnsavedAudio } from './unsaved'
+import { firstIsSaved, firstWhy, forgetSaved, holdAudio, keepWaiting, putBackUnsaved, releaseAudio, takeUnsaved, unsavedCount, type UnsavedAudio } from './unsaved'
 
 setKeyHoldNotifier((title, body) => notifyInfo(title, body))
 
@@ -66,6 +66,7 @@ let currentSessionId = 0
 
 /** Start a fresh session and return its id. */
 function startSession(): number {
+  next = null
   cancelHoldWatch()
   clearSessionFlags()
   return ++currentSessionId
@@ -76,6 +77,7 @@ let rewriting: AbortController | null = null
 
 /** Given up, by the person or by the watchdog: the request ends, nobody else gets the audio, a late result is dropped. */
 function invalidateSession(): void {
+  next = null
   endLive() // first: a cancel of the session itself has to be the last one (stt/cancel.ts)
   cancelDictationRequest(currentSessionId)
   rewriting?.abort()
@@ -132,7 +134,7 @@ const transcribeWatchdog = createWatchdog({
   onFire: (reason) => {
     if (state !== 'transcribing') return
     console.error(`[Whisperio] Transcription watchdog fired (${reason}) — force-resetting to idle`)
-    const waits = audioFailed(currentSessionId)
+    const waits = audioFailed(currentSessionId, 'It took too long')
     // Invalidate so a result that arrives after this is dropped
     // rather than auto-pasted into whatever now has focus.
     invalidateSession()
@@ -359,14 +361,14 @@ export function holdUnsavedAudio(sessionId: number, clip: UnsavedAudio): boolean
   return true
 }
 
-/** No text. After a cancel the session is over, and with it the audio: that is what was asked for. Says whether it waits now, and whether the history has it. */
-export function audioFailed(sessionId: number): ReturnType<typeof keepWaiting> {
+/** No text, and `why` in a few words for the bar. After a cancel the session is over, and with it the audio: that is what was asked for. Says whether it waits now, and whether the history has it. */
+export function audioFailed(sessionId: number, why?: string): ReturnType<typeof keepWaiting> {
   if (sessionId !== currentSessionId || !capture) {
     releaseAudio(sessionId)
     return false
   }
   const kind = capture.kind === 'output' ? 'output' : 'dictation'
-  const waits = keepWaiting(sessionId, { kind, target: capture.target })
+  const waits = keepWaiting(sessionId, { kind, target: capture.target }, why)
   if (waits) tellUnsaved()
   return waits
 }
@@ -386,11 +388,12 @@ export function setUnsavedActions(actions: UnsavedActions): void {
 
 function tellUnsaved(): void {
   broadcastToOverlays('dictation:waiting-saved', firstIsSaved())
+  broadcastToOverlays('dictation:waiting-why', firstWhy())
   broadcastToOverlays('dictation:unsaved', unsavedCount())
   updateBarKey()
 }
 
-/** Brings the keyboard to the bar. Only while something waits there; the rest of the time other programs have these keys. */
+/** Brings the keyboard to the bar, or does what "Undo" there does. Only while something waits there; the rest of the time other programs have these keys. */
 const BAR_KEYS = ['Ctrl+Alt+Enter', 'Alt+Shift+Enter']
 let barKey: string | null = null
 /** The keyboard is on the bar. `from` is the window the person was in, where the system says. */
@@ -404,11 +407,14 @@ function dropBarKey(): void {
 }
 
 function updateBarKey(): void {
-  if (state !== 'idle' || unsavedCount() === 0 || undo) return dropBarKey()
+  if (state !== 'idle' || (unsavedCount() === 0 && !undo)) return dropBarKey()
   if (barKey) return
-  barKey = BAR_KEYS.find((key) => !globalShortcut.isRegistered(key) && globalShortcut.register(key, chooseOnBar)) ?? null
+  barKey = BAR_KEYS.find((key) => !globalShortcut.isRegistered(key) && globalShortcut.register(key, barKeyPressed)) ?? null
   if (barKey) broadcastToOverlays('dictation:bar-key', barKey)
 }
+
+/** "Undo" is there for six seconds, too short to go to it first. */
+const barKeyPressed = (): void => (undo ? undoCancel() : chooseOnBar())
 
 function chooseOnBar(): void {
   if (state !== 'idle' || unsavedCount() === 0) return
@@ -461,6 +467,7 @@ function takeUndo(): typeof undo {
   clearTimeout(taken.timer)
   undo = null
   broadcastToOverlays('dictation:undo-offer', false)
+  updateBarKey()
   return taken
 }
 
@@ -472,7 +479,7 @@ function forgetUndo(): void {
 }
 
 /** As if the recording had been stopped, not cancelled. */
-const guardedUndo = guardOn(() => {
+function undoCancel(): void {
   const taken = state === 'idle' ? takeUndo() : null
   if (!taken) return
   const sessionId = startSession()
@@ -487,13 +494,33 @@ const guardedUndo = guardOn(() => {
   broadcastToOverlays('dictation:overlay-info', overlayInfo)
   showOverlay()
   sendToPrimaryOverlay('dictation:undo', sessionId)
-})
+}
+const guardedUndo = guardOn(undoCancel)
+
+/** How long the bar says that there is no provider yet. */
+const SETUP_MS = 6000
+let setupTimer: ReturnType<typeof setTimeout> | null = null
+/** On the bar too: notifications can be switched off, and then the hotkey would seem to do nothing. */
+async function askForSetup(): Promise<void> {
+  if (!(await ensureOverlayReady()) || state !== 'idle') return
+  if (setupTimer) clearTimeout(setupTimer)
+  setupTimer = setTimeout(setupSeen, SETUP_MS)
+  broadcastToOverlays('dictation:needs-setup', true)
+  showOverlay()
+}
+export function setupSeen(): void {
+  if (!setupTimer) return
+  clearTimeout(setupTimer)
+  setupTimer = null
+  broadcastToOverlays('dictation:needs-setup', false)
+  if (state === 'idle' && !pastedTimer) hideBar()
+}
 
 /** The bar goes away, unless a dictation without text still waits there for a decision. */
 function hideBar(): void {
   if (savedTimer) clearTimeout(savedTimer)
   savedTimer = null
-  if (state !== 'idle' || (unsavedCount() === 0 && !undo)) return hideOverlay()
+  if (state !== 'idle' || (unsavedCount() === 0 && !undo && !setupTimer)) return hideOverlay()
   if (firstIsSaved() && !choosing) savedTimer = setTimeout(() => { if (forgetSaved()) refreshUnsaved() }, SAVED_WAITS_MS)
   tellUnsaved()
   showOverlay()
@@ -578,7 +605,10 @@ function setState(newState: DictationState): void {
   const abandoned = isCapturing(state) && !isCapturing(newState) && newState !== 'transcribing'
   state = newState
   if (!isCapturing(newState)) stopOpening()
-  if (newState !== 'idle') clearPasted()
+  if (newState !== 'idle') {
+    clearPasted()
+    setupSeen()
+  }
   broadcastToOverlays('dictation:state-changed', newState)
   if (abandoned) {
     sendToPrimaryOverlay('dictation:cancel')
@@ -607,6 +637,7 @@ async function beginCapture(
   // Say it before the user talks to nobody. (Conversations check their own providers.)
   if (kind !== 'conversation' && !canTranscribe()) {
     notifyError('Set up a provider first', 'Whisperio needs an API key or a local model to turn speech into text. Click to choose one.')
+    await askForSetup()
     return false
   }
   leaveBar(true) // the text belongs to the window behind the bar
@@ -773,8 +804,19 @@ function notePress(now: number): number {
 /** The microphone is closed and the text is not there yet. */
 const isBusy = (): boolean => state === 'transcribing' || state === 'pasting'
 
-/** A hotkey while the text is being made or pasted. One press must not lose the text, so it only asks. */
-function pressedWhileBusy(gap: number, now: number): void {
+/** Pressed while the text was being pasted: it starts as soon as that is done. */
+let next: (() => void) | null = null
+function startNext(): void {
+  const start = next
+  next = null
+  start?.()
+}
+
+/**
+ * A hotkey while the text is being made or pasted. One press must not lose the text, so it only asks. Once the text is being
+ * pasted there is nothing to ask: the person sees it already and goes on. `again` is the same press once more.
+ */
+function pressedWhileBusy(gap: number, now: number, again: () => void): void {
   if (givingUp) {
     clearTimeout(givingUp) // it repeats, so it is held down
     givingUp = null
@@ -782,6 +824,7 @@ function pressedWhileBusy(gap: number, now: number): void {
   }
   if (gap < ONE_PRESS_MS) return
   const session = currentSessionId
+  if (state === 'pasting') next = again
   if (asked.session === session && now - asked.at <= ASK_MS) {
     givingUp = setTimeout(() => {
       givingUp = null
@@ -793,6 +836,7 @@ function pressedWhileBusy(gap: number, now: number): void {
     return
   }
   asked = { session, at: now }
+  if (state === 'pasting') return
   broadcastToOverlays('dictation:overlay-info', { notice: 'Still transcribing. Press again to cancel.' })
   setTimeout(() => {
     if (asked.session === session && asked.at === now) broadcastToOverlays('dictation:overlay-info', { notice: null })
@@ -862,7 +906,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
       if (accel === null && capture) capture.alwaysSend = false // ended by a link or a command line
       stopCapture()
     } else if (isBusy()) {
-      pressedWhileBusy(gap, pressedAt)
+      pressedWhileBusy(gap, pressedAt, () => void activateWith(accel, sendEnter))
     } else {
       forceReset()
     }
@@ -883,7 +927,7 @@ async function activateOutput(): Promise<void> {
     if (stillHeldAfterGivingUp(gap)) return
     if (state === 'idle') await beginCapture('output', activeOutputHotkey)
     else if (state === 'recording') stopCapture()
-    else if (isBusy()) pressedWhileBusy(gap, pressedAt)
+    else if (isBusy()) pressedWhileBusy(gap, pressedAt, () => void activateOutput())
     else forceReset()
   } catch (err) {
     resetAfterError('activateOutput()', err)
@@ -908,7 +952,7 @@ async function activateCommand(): Promise<void> {
     if (stillHeldAfterGivingUp(gap)) return
     if (state === 'idle') await beginCapture('command', activeCommandHotkey)
     else if (state === 'command') stopCapture()
-    else if (isBusy()) pressedWhileBusy(gap, pressedAt)
+    else if (isBusy()) pressedWhileBusy(gap, pressedAt, () => void activateCommand())
     else forceReset()
   } catch (err) {
     resetAfterError('activateCommand()', err)
@@ -961,6 +1005,7 @@ const guardedMicLive = guardOn((_event, live: unknown, name: unknown) => {
 const guardedOverlayReady = guardOn((event) => {
   if (unsavedCount() > 0) {
     event.sender.send('dictation:waiting-saved', firstIsSaved())
+    event.sender.send('dictation:waiting-why', firstWhy())
     event.sender.send('dictation:unsaved', unsavedCount())
     event.sender.send('dictation:bar-key', barKey)
   }
@@ -1119,6 +1164,7 @@ async function handleResult(
       setState('idle')
       if (pasted && !(spoken && unsavedCount() > 0)) showPasted(whole.trim())
       else if (unsavedCount() > 0) hideBar()
+      startNext()
     }
   }
 }
@@ -1184,6 +1230,7 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
       hideBar()
       restoreTargetWindow()
       if (pasted) showPasted(pasted)
+      startNext()
     }
   }
 }

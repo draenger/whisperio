@@ -40,6 +40,32 @@ export function friendlyError(raw: string): string {
   return text
 }
 
+/** The same in a few words, for the one line that the bar has. Empty when nothing short is true. */
+export function shortReason(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err)
+  const name = (label: string): string => (label === OWN_SERVER ? 'Your server' : label)
+  const api = text.match(/^(.+?) API error (\d{3})\b/)
+  if (api) {
+    const who = name(api[1])
+    const status = Number(api[2])
+    if (status === 402 || text.includes('insufficient_quota')) return `No credit left at ${who}`
+    if (status === 401) return `${who} did not accept the key`
+    if (status === 403) return `${who} refused access`
+    if (status === 404 && api[1] === OWN_SERVER) return 'No speech to text at the address of your server'
+    if (status === 413) return `Too long for ${who}`
+    if (status === 429) return `Too many requests to ${who}. Wait a moment`
+    if (status >= 500) return `${who} has a problem right now`
+    return `${who} could not process it`
+  }
+  const keyless = text.match(/^No (.+?) API key configured/)
+  if (keyless) return `No key for ${keyless[1]}`
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|net::ERR_|fetch failed/.test(text)) return 'Could not reach the provider'
+  if (text.includes('Blocked redirect')) return 'The server sent the request on to another address'
+  if (/takes at most 25 MB|^Clip too long/.test(text)) return 'The recording is too long'
+  const late = text.match(/^(.+?) transcription request timed out/)
+  return late ? `${name(late[1])} did not answer in time` : ''
+}
+
 /** True when the way out of a failure is in Settings, Providers. */
 export function needsProviderSettings(raw: string): boolean {
   return /API key configured|API error 40[123]\b|insufficient_quota|server URL|Self-hosted API error 404|Blocked redirect/.test(raw)

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode, type ReactElement } from 'react'
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, type ReactNode, type ReactElement } from 'react'
 import { type ThemeMode, type ThemeChoice, type Theme, type AccentColor, buildTheme, DEFAULT_ACCENT, ACCENT_ORDER } from './theme'
 import { stepTextSize, TEXT_SIZES } from '../shared/textSize'
 
@@ -79,10 +79,10 @@ function persistQuietly(patch: Parameters<Window['api']['settings']['save']>[0])
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }): ReactElement {
-  const [choice, setModeState] = useState<ThemeChoice>('dark')
+  const [choice, setModeState] = useState<ThemeChoice>(() => coerceMode(window.api?.startLook?.theme))
   const system = useSystemMode()
   const mode = choice === 'system' ? system : choice
-  const [accent, setAccentState] = useState<AccentColor>(DEFAULT_ACCENT)
+  const [accent, setAccentState] = useState<AccentColor>(() => coerceAccent(window.api?.startLook?.accent))
 
   useEffect(() => {
     window.api.settings.load().then((settings) => {
@@ -137,13 +137,14 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
 
   // Stamp <html data-theme/data-accent> so tokens.css's [data-theme]/[data-accent]
   // selectors resolve the right --wsp-* literal for the CSS-var Theme above.
-  useEffect(() => {
+  // Before the first picture, or it would have the wrong colours.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = mode
     document.documentElement.dataset.accent = accent
   }, [mode, accent])
 
   // Update background and global styles to match theme
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.body.style.background = theme.bg
     document.documentElement.style.background = theme.bg
 

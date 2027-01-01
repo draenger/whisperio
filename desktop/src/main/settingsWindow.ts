@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, nativeImage } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
+import { windowLook } from './windowLook'
 
 let settingsWin: BrowserWindow | null = null
 
@@ -23,6 +24,7 @@ export function openSettingsWindow(initialTab?: string): void {
   const icon = nativeImage.createFromPath(getIconPath())
 
   const isMac = process.platform === 'darwin'
+  const { backgroundColor, additionalArguments } = windowLook()
   settingsWin = new BrowserWindow({
     width: 760,
     height: 780,
@@ -33,9 +35,11 @@ export function openSettingsWindow(initialTab?: string): void {
     // Windows/Linux: fully frameless with our own controls in TitleBar.
     ...(isMac ? { titleBarStyle: 'hiddenInset' as const } : { frame: false }),
     icon,
+    backgroundColor,
     title: 'Whisperio Settings',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      additionalArguments,
       spellcheck: false,
       contextIsolation: true,
       nodeIntegration: false,
