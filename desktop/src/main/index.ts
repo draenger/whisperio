@@ -20,7 +20,7 @@ import { clockLooksRight } from './clockGuard'
 import { withCancel } from './stt/cancel'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, rebuildMenu, setTrayRecording } from './tray'
-import { loadSettings, saveSettings, removeUnfinishedSettings, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
+import { loadSettings, saveSettings, removeUnfinishedSettings, writeForOlderVersions, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
 import { startsWithSystem, applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
   unreadableKeys,
@@ -381,6 +381,7 @@ app.whenReady().then(() => {
   } catch (err) {
     console.error('[Whisperio] provider-key migration failed (' + ((err as NodeJS.ErrnoException | null)?.code ?? 'unknown') + '); continuing startup.')
   }
+  writeForOlderVersions()
   // Linux without a keyring: keep earlier-wrapped keys usable in memory and
   // warn once per app version (no-op on Windows/macOS).
   try {

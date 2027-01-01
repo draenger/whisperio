@@ -742,6 +742,20 @@ export function removeUnfinishedSettings(now = Date.now()): void {
   } catch { /* no folder yet */ }
 }
 
+/**
+ * A file from an earlier version may still hold what 1.6 misreads, and reading it changes nothing. Called once at the
+ * start, so that whoever goes back without having saved anything is safe too (see forFile).
+ */
+export function writeForOlderVersions(): void {
+  const settings = loadSettings()
+  if (settingsUnavailable || forFile(settings) === settings) return
+  try {
+    saveSettings({})
+  } catch (err) {
+    console.error(`[Whisperio] settings.json could not be written for older versions (${errCode(err)}).`)
+  }
+}
+
 function writeSettingsFile(filePath: string, settings: LoadedSettings): void {
   // Durable atomic write: temp file -> fsync -> rename over settings.json.
   // A crash/power loss leaves the previous, valid file or the complete new one.
