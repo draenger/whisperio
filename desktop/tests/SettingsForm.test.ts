@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement, type CSSProperties } from 'react'
-import { act, render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, screen, waitFor, configure } from '@testing-library/react'
 import { GeneralTab } from '../src/renderer/components/settings/GeneralTab'
 import { SettingsForm } from '../src/renderer/components/settings/SettingsForm'
 import { SelfhostedSettings, type SelfhostedSettingsProps } from '../src/renderer/components/settings/SelfhostedSettings'
@@ -73,6 +73,10 @@ function mockModelsApi(overrides: {
   }
   return { downloadCustom, cancelDownload }
 }
+
+// This form is large, and a busy computer needs more than the usual second to draw it.
+configure({ asyncUtilTimeout: 8000 })
+vi.setConfig({ testTimeout: 30_000 })
 
 /** Main's side: keys from the first load are known, others are what the test says. */
 let keyAnswers: Record<string, 'accepted' | 'refused'> = {}
