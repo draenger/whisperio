@@ -13,6 +13,7 @@ docs/release-notes-v1.6.3.pl.md (PL).
   OpenAI refuses the new one.
 - From 2027-02-26 OpenAI cannot tell speakers apart. Conversations then need ElevenLabs, Deepgram or AssemblyAI, and the
   app says so. It does not send the recording to another provider by itself.
+- Conversations over 30 seconds with OpenAI: the request now has `chunking_strategy`, which OpenAI requires for them.
 - Usage counts the new prices.
 
 Other providers:
@@ -20,7 +21,8 @@ Other providers:
   2026, so the text stayed as it was. They now use Claude Haiku 5.5. A retired Claude model saved in the settings is
   replaced as well.
 - Claude Sonnet 5 and Opus 4.8 refused every request, because the app sent them a temperature. It no longer does.
-- An answer of Claude that was cut off or refused is not pasted in place of your text. Long texts get more room.
+- An answer of Claude or OpenAI that was cut off or refused is not pasted in place of your text. With Claude, long texts
+  get more room.
 - Mistral: dictation uses `voxtral-mini-transcribe-3`. The model used before is not listed for transcription.
 - AssemblyAI: with automatic language detection, languages that its newest model does not know go to the older one again.
 

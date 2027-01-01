@@ -10,6 +10,9 @@ working on 14 January 2027, and dictation with OpenAI on 26 February 2027**.
 - Dictation now uses `gpt-transcribe`.
 - **Conversations:** from 26 February OpenAI no longer has a model that tells speakers apart. Turn on ElevenLabs, Deepgram
   or AssemblyAI in Providers for them. Whisperio never sends a conversation to another provider by itself.
+- Until then, conversations longer than 30 seconds work with OpenAI. It refused them, because the app left out a setting
+  that OpenAI requires.
+- When the AI stops halfway or refuses, your own text stays. Half an answer no longer takes its place.
 
 OpenAI lists lower prices for both new models than for the default ones they replace.
 
@@ -17,7 +20,7 @@ OpenAI lists lower prices for both new models than for the default ones they rep
 
 - **Anthropic:** if you had not chosen a model, AI cleanup left your text as it was, because the app asked for a model that
   no longer exists. It now uses Claude Haiku 5.5. Claude Sonnet 5 and Opus 4.8 work again too.
-- **Mistral:** dictation uses the current transcription model.
+- **Mistral:** dictation uses Voxtral Mini Transcribe 3.
 - **AssemblyAI:** with automatic language detection, languages its newest model does not know are recognised by the older
   one again.
 

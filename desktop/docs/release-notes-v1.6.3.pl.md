@@ -10,6 +10,9 @@ z OpenAI przestaną działać 14 stycznia 2027, a dyktowanie przez OpenAI 26 lut
 - Dyktowanie używa teraz `gpt-transcribe`.
 - **Rozmowy:** od 26 lutego OpenAI nie ma już modelu, który rozróżnia mówiące osoby. Włącz do nich w Providers ElevenLabs,
   Deepgram albo AssemblyAI. Whisperio nigdy sam nie wysyła rozmowy do innego dostawcy.
+- Do tego czasu rozmowy dłuższe niż 30 sekund działają z OpenAI. Wcześniej je odrzucał, bo aplikacja nie wysyłała
+  ustawienia, którego OpenAI wymaga.
+- Gdy AI przerwie w połowie albo odmówi, zostaje Twój tekst. Połowa odpowiedzi już go nie zastąpi.
 
 Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastępują.
 
@@ -17,7 +20,7 @@ Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastę
 
 - **Anthropic:** jeśli żaden model nie był wybrany, czyszczenie przez AI zostawiało tekst bez zmian, bo aplikacja prosiła
   o model, którego już nie ma. Teraz używa Claude Haiku 5.5. Claude Sonnet 5 i Opus 4.8 też znów działają.
-- **Mistral:** dyktowanie używa aktualnego modelu do transkrypcji.
+- **Mistral:** dyktowanie używa modelu Voxtral Mini Transcribe 3.
 - **AssemblyAI:** przy automatycznym wykrywaniu języka języki, których nie zna najnowszy model, znów rozpoznaje starszy.
 
 Ustawienia, historia i klucze zostają bez zmian.
