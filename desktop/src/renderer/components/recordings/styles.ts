@@ -48,6 +48,7 @@ export function makeStyles(theme: Theme) {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: '10px',
       padding: '6px 2px 2px'
     } as React.CSSProperties,

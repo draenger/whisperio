@@ -39,6 +39,9 @@ import {
   deleteAllRecordings,
   deleteRecordingsByDate,
   getRecordingAudio,
+  getDigests,
+  saveDigest,
+  deleteDigest,
   loadIndex,
   saveIndex,
   IndexUnavailableError,
@@ -60,6 +63,47 @@ describe('recordingStore', () => {
     if (existsSync(testDir)) {
       rmSync(testDir, { recursive: true })
     }
+  })
+
+  describe('summaries of days', () => {
+    const digest = (from: string[]): { text: string; at: number; by: string; from: string[] } => ({ text: 'A day.', at: 1, by: 'OpenAI', from })
+    const two = async (): Promise<[string, string]> => {
+      const a = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      const b = await saveRecording(Buffer.from('b'), { duration: 1, provider: 'openai' })
+      return [a.id, b.id]
+    }
+
+    it('stays while its recordings are there, through other changes', async () => {
+      const [a, b] = await two()
+      expect(await saveDigest('2027-01-02', digest([a]))).toBe(true)
+      await updateRecording(a, { transcription: 'x' })
+      await deleteRecording(b)
+      expect(getDigests()['2027-01-02'].text).toBe('A day.')
+      await deleteDigest('2027-01-02')
+      expect(getDigests()).toEqual({})
+    })
+
+    it.each(['one', 'the day', 'all'])('goes with a recording it was made from (delete %s)', async (what) => {
+      const [a, b] = await two()
+      await saveDigest('2027-01-02', digest([a, b]))
+      const d = new Date()
+      const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      if (what === 'one') await deleteRecording(a)
+      else if (what === 'the day') await deleteRecordingsByDate(today)
+      else await deleteAllRecordings()
+      expect(getDigests()).toEqual({})
+      expect(readFileSync(join(getRecordingsDir(), 'index.json'), 'utf-8')).not.toContain('A day.')
+    })
+
+    it('deleting another day leaves it alone, and one from a deleted recording is not stored', async () => {
+      const [a, b] = await two()
+      await saveDigest('2027-01-02', digest([a]))
+      await deleteRecordingsByDate('2001-01-01')
+      expect(Object.keys(getDigests())).toEqual(['2027-01-02'])
+      await deleteRecording(b)
+      expect(await saveDigest('2027-01-03', digest([b]))).toBe(false)
+      expect(Object.keys(getDigests())).toEqual(['2027-01-02'])
+    })
   })
 
   describe('getRecordingsDir', () => {

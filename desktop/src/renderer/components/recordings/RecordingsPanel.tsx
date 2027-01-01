@@ -12,6 +12,7 @@ import { isIndexUnavailable as isIndexUnavailableStatus, TRY_AGAIN_STILL_LOCKED,
 import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, formatDate, dayKeyOf, formatSize } from './recording'
 import { RecordingDetail } from './RecordingDetail'
 import { RecordingRow } from './RecordingRow'
+import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
 import { makeStyles } from './styles'
 
@@ -157,7 +158,37 @@ export function RecordingsView(): ReactElement {
 
   const s = makeStyles(theme)
 
+  const [digests, setDigests] = useState<Record<string, DayDigest>>({})
+  const [summaries, setSummaries] = useState<Record<string, SummaryState | undefined>>({})
+  const setSummary = useCallback((day: string, state?: SummaryState) => setSummaries((prev) => ({ ...prev, [day]: state })), [])
+  const loadDigests = useCallback(async () => {
+    try {
+      setDigests(await window.api.recordings.digests())
+    } catch {
+      setDigests({}) // the recordings themselves are shown either way
+    }
+  }, [])
+  const handleSummarize = useCallback(async (day: string, agreed?: string) => {
+    setSummary(day, { kind: 'busy' })
+    try {
+      const result = await window.api.recordings.summarizeDay(day, agreed)
+      if (result.status === 'confirm') setSummary(day, { kind: 'ask', recipient: result.recipient, count: result.count })
+      else if (result.status === 'error') setSummary(day, { kind: 'error', message: result.message })
+      else {
+        setDigests((prev) => ({ ...prev, [day]: result.digest }))
+        setSummary(day)
+      }
+    } catch {
+      setSummary(day, { kind: 'error', message: 'The summary was not made. Please try again.' })
+    }
+  }, [setSummary])
+  const handleRemoveSummary = useCallback(async (day: string) => {
+    await window.api.recordings.deleteDigest(day).catch(() => setActionError('The summary was not removed. Please try again.'))
+    await loadDigests()
+  }, [loadDigests, setActionError])
+
   const loadRecordings = useCallback(async () => {
+    void loadDigests()
     try {
       const list = await window.api.recordings.list()
       setRecordings(list.sort((a, b) => b.timestamp - a.timestamp))
@@ -168,7 +199,7 @@ export function RecordingsView(): ReactElement {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [loadDigests])
 
   useEffect(() => {
     loadRecordings()
@@ -681,6 +712,16 @@ export function RecordingsView(): ReactElement {
                           <span style={s.recordingMeta}>{dayCounts[dayKey]} recording{dayCounts[dayKey] !== 1 ? 's' : ''}</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          {cleanupDefaults.cleanupEnabled && dayWithText.has(dayKey) && !digests[dayKey] && (
+                            <button
+                              onClick={() => handleSummarize(dayKey)}
+                              disabled={summaries[dayKey]?.kind === 'busy'}
+                              style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
+                              title="A short summary of this day by your AI provider"
+                            >
+                              Summarize day
+                            </button>
+                          )}
                           {dayWithText.has(dayKey) && (
                             <button
                               onClick={() => handleSaveToFile({ day: dayKey })}
@@ -718,6 +759,18 @@ export function RecordingsView(): ReactElement {
                           </button>
                         </div>
                       </div>
+                    )}
+                    {showDayHeader && (
+                      <DaySummary
+                        theme={theme}
+                        button={s.toolbarButton}
+                        digest={digests[dayKey]}
+                        newer={digests[dayKey] ? recordings.filter((r) => r.status === 'completed' && r.transcription && dayKeyOf(r.timestamp) === dayKey && !digests[dayKey].from.includes(r.id)).length : 0}
+                        state={summaries[dayKey]}
+                        onRun={(agreed) => handleSummarize(dayKey, agreed)}
+                        onClose={() => setSummary(dayKey)}
+                        onRemove={() => handleRemoveSummary(dayKey)}
+                      />
                     )}
                     <RecordingRow
                       theme={theme}

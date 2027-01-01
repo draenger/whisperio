@@ -172,3 +172,19 @@ export function buildCommandMessages({ command, selection }: CommandPromptInput)
     { role: 'user', content: `Instruction: ${command}\n\n${wrapData('clipboard', selection)}` }
   ]
 }
+
+/** The summary of a day. `notes` is every note of the day, each with its time in front. */
+export function buildDaySummaryMessages({ notes, day }: { notes: string; day: string }): LLMMessage[] {
+  return [
+    {
+      role: 'system',
+      content:
+        `You write a short summary of a person's voice notes from ${day}. Each note starts with its time in brackets.\n` +
+        'Say what the day was about, the decisions, and what is left to do. Put tasks in a list with "- " in front. ' +
+        'Use only what the notes say: never add or guess. Leave out a part that has nothing in it. ' +
+        'Write in the language most of the notes are in. Plain text, no headings with # and no bold. ' +
+        `Return ONLY the summary.\n${DATA_RULE}`
+    },
+    { role: 'user', content: wrapData('transcript', notes) }
+  ]
+}

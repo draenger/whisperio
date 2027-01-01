@@ -131,6 +131,8 @@ export interface AppSettings {
   /** The key for the server at aiBaseUrl, and the server it was entered for. */
   aiServerKey: string
   aiServerKeyServer: string
+  /** Who the user agreed to send the text of a day to, for a summary. */
+  summaryRecipient: string
   aiModel: string
   anthropicApiKey: string
   launchAtStartup: boolean
@@ -282,6 +284,18 @@ export interface TranscriptSearchResult {
   score: number
 }
 
+export interface DayDigest {
+  text: string
+  at: number
+  by: string
+  from: string[]
+}
+
+export type DaySummaryResult =
+  | { status: 'done'; digest: DayDigest }
+  | { status: 'confirm'; recipient: string; count: number }
+  | { status: 'error'; message: string }
+
 export interface RecordingsAPI {
   openWindow: () => void
   list: () => Promise<RecordingEntry[]>
@@ -306,6 +320,11 @@ export interface RecordingsAPI {
   // handler) and is NOT added here; wiring it up is a follow-up outside this
   // package's assigned files.
   cleanup: (id: string, options: CleanupRequestOptions) => Promise<CleanupRequestResult>
+  /** The AI summaries of days, by YYYY-MM-DD. */
+  digests: () => Promise<Record<string, DayDigest>>
+  /** Summarizes a day with the AI provider for cleanup. Asks first ('confirm') until `agreed` names the recipient. */
+  summarizeDay: (day: string, agreed?: string) => Promise<DaySummaryResult>
+  deleteDigest: (day: string) => Promise<void>
   /** Asks where to save the text of one recording, or of a day (YYYY-MM-DD), and writes the file. */
   saveToFile: (scope: { id: string } | { day: string }) => Promise<'saved' | 'cancelled' | 'empty' | 'failed'>
   // Group-conversation mode: rename a raw speaker id to a user-chosen

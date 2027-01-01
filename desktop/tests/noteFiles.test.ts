@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({ notes: [] as Record<string, unknown>[], ask: vi.fn
 vi.mock('electron', () => ({ app: { getPath: () => 'docs' }, dialog: { showSaveDialog: h.ask }, BrowserWindow: class {} }))
 vi.mock('../src/main/recordingStore', () => ({
   getRecordings: () => h.notes,
+  getDigests: () => ({ '2027-01-02': { text: 'A short day.' } }),
   getRecording: (id: string) => h.notes.find((r) => r.id === id) ?? null
 }))
 import { noteText, saveNotes } from '../src/main/noteFiles'
@@ -50,7 +51,8 @@ describe('saveNotes', () => {
     h.ask.mockResolvedValue({ canceled: false, filePath })
     expect(await saveNotes({ day: '2027-01-02' }, null)).toBe('saved')
     const text = readFileSync(filePath, 'utf8')
-    expect(text.match(/^## /gm)).toHaveLength(2)
+    expect(text.match(/^## /gm)).toHaveLength(3)
+    expect(text).toContain('# 2027-01-02\n\n## Summary by AI\n\nA short day.\n\n## 09:05\n')
     expect(text).not.toContain('text other')
   })
   it('writes nothing when the user cancels, and does not ask when there is no text', async () => {

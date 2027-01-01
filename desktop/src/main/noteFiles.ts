@@ -1,7 +1,7 @@
 import { writeFile } from 'fs/promises'
 import { join } from 'path'
 import { app, BrowserWindow, dialog } from 'electron'
-import { getRecording, getRecordings, type RecordingEntry } from './recordingStore'
+import { getDigests, getRecording, getRecordings, type RecordingEntry } from './recordingStore'
 import { PROVIDER_LABELS } from './stt/chosen'
 
 /** What to save: one recording, or every one of a day (YYYY-MM-DD, local time). */
@@ -9,10 +9,10 @@ export type NoteScope = { id: string } | { day: string }
 export type NoteFileResult = 'saved' | 'cancelled' | 'empty' | 'failed'
 
 const two = (n: number): string => String(n).padStart(2, '0')
-const dayOf = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
-const timeOf = (d: Date, sep = ':'): string => `${two(d.getHours())}${sep}${two(d.getMinutes())}`
+export const dayOf = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+export const timeOf = (d: Date, sep = ':'): string => `${two(d.getHours())}${sep}${two(d.getMinutes())}`
 
-const hasText = (r: RecordingEntry): boolean => r.status === 'completed' && !!r.transcription?.trim()
+export const hasText = (r: RecordingEntry): boolean => r.status === 'completed' && !!r.transcription?.trim()
 
 function lengthOf(seconds: number): string {
   const s = Math.round(seconds)
@@ -20,7 +20,7 @@ function lengthOf(seconds: number): string {
 }
 
 /** The notes as a file, oldest first. Markdown for ".md", the same without the marks for anything else. */
-export function noteText(notes: RecordingEntry[], markdown: boolean): string {
+export function noteText(notes: RecordingEntry[], markdown: boolean, summary?: string): string {
   const heading = (marks: string, text: string): string => (markdown ? `${marks} ${text}` : text)
   const sorted = [...notes].sort((a, b) => a.timestamp - b.timestamp)
   const day = sorted.length > 1
@@ -33,6 +33,7 @@ export function noteText(notes: RecordingEntry[], markdown: boolean): string {
     }
     return lines.join('\n')
   })
+  if (day && summary) parts.unshift(`${heading('##', 'Summary by AI')}\n\n${summary.trim()}`)
   if (day) parts.unshift(heading('#', dayOf(new Date(sorted[0].timestamp))))
   return parts.join('\n\n') + '\n'
 }
@@ -56,7 +57,7 @@ export async function saveNotes(scope: unknown, win: BrowserWindow | null): Prom
   const { canceled, filePath } = await (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options))
   if (canceled || !filePath) return 'cancelled'
   try {
-    await writeFile(filePath, noteText(notes, /\.(md|markdown)$/i.test(filePath)), 'utf8')
+    await writeFile(filePath, noteText(notes, /\.(md|markdown)$/i.test(filePath), typeof day === 'string' ? getDigests()[day]?.text : undefined), 'utf8')
     return 'saved'
   } catch (err) {
     console.error('[Whisperio] The notes were not saved:', (err as NodeJS.ErrnoException).code ?? 'unknown')

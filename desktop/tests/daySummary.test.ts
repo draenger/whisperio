@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** The text of a day goes to one recipient, after the user has read its name and said yes. */
+const h = vi.hoisted(() => ({
+  settings: {} as Record<string, unknown>, notes: [] as Record<string, unknown>[], saved: [] as unknown[], keep: true,
+  sent: [] as { host: string; body: string }[], answer: 'You planned the report.'
+}))
+vi.mock('../src/main/settingsManager', () => ({
+  loadSettings: () => h.settings,
+  saveSettings: (s: object) => Object.assign(h.settings, s),
+  getActiveVocabulary: () => ''
+}))
+vi.mock('../src/main/recordingStore', () => ({
+  getRecordings: () => h.notes,
+  getRecording: () => null,
+  getDigests: () => ({}),
+  updateRecording: async () => null,
+  saveDigest: async (day: string, d: object) => { if (h.keep) h.saved.push({ day, ...d }); return h.keep }
+}))
+vi.mock('../src/main/localServer', () => ({ getServerStatus: () => ({ port: 8178 }) }))
+vi.mock('../src/main/usageTracker', () => ({ recordLLM: vi.fn() }))
+vi.mock('active-win', () => ({ default: vi.fn() }))
+vi.mock('electron', () => ({
+  Notification: class { static isSupported = (): boolean => false },
+  BrowserWindow: { getAllWindows: () => [] },
+  dialog: {},
+  app: { isPackaged: true, getPath: () => '.' }
+}))
+vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  const u = new URL(String(url))
+  if (init?.method === 'POST') h.sent.push({ host: u.host, body: String(init.body) })
+  if (u.host === '127.0.0.1:8178') throw new Error('refused')
+  return new Response(JSON.stringify({ data: [], choices: [{ message: { content: h.answer } }] }))
+})
+
+import { aiRecipient, summarizeDay } from '../src/main/daySummary'
+import { __resetCleanupCandidatesCacheForTests } from '../src/main/cleanup'
+
+const DAY = '2027-01-02'
+const at = (day: number, hour: number): number => new Date(2027, 0, day, hour, 5).getTime()
+const note = (id: string, timestamp: number, transcription: string, over = {}): Record<string, unknown> =>
+  ({ id, timestamp, duration: 5, status: 'completed', provider: 'openai', transcription, ...over })
+
+beforeEach(() => {
+  __resetCleanupCandidatesCacheForTests()
+  vi.spyOn(console, 'info').mockImplementation(() => {})
+  Object.assign(h, { sent: [], saved: [], keep: true, answer: 'You planned the report.' })
+  h.settings = { cleanupEnabled: true, aiProvider: 'openai', openaiApiKey: 'sk', summaryRecipient: '' }
+  // Newest first, as the store gives them.
+  h.notes = [note('c', at(3, 9), 'another day'), note('b', at(2, 14), 'second note'), note('x', at(2, 12), '', { status: 'failed' }), note('a', at(2, 9), 'first note')]
+})
+
+describe('summarizeDay', () => {
+  it('sends nothing before the user has agreed to this recipient', async () => {
+    expect(await summarizeDay(DAY)).toEqual({ status: 'confirm', recipient: 'OpenAI', count: 2 })
+    expect(await summarizeDay(DAY, 'Anthropic')).toMatchObject({ status: 'confirm' })
+    expect(h.sent).toEqual([])
+    expect(h.settings.summaryRecipient).toBe('')
+  })
+
+  it('sends the notes of that day in their order, keeps the summary, and does not ask again', async () => {
+    expect(await summarizeDay(DAY, 'OpenAI')).toMatchObject({ status: 'done', digest: { text: 'You planned the report.', by: 'OpenAI', from: ['a', 'b'] } })
+    expect(h.sent.map((s) => s.host)).toEqual(['api.openai.com'])
+    expect(h.sent[0].body).toMatch(/\[09:05\] first note.*\[14:05\] second note/)
+    expect(h.sent[0].body).not.toContain('another day')
+    expect(h.saved).toHaveLength(1)
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'done' })
+  })
+
+  it('asks again after a change of provider or server', async () => {
+    h.settings.summaryRecipient = 'OpenAI'
+    Object.assign(h.settings, { aiProvider: 'anthropic', anthropicApiKey: 'a' })
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'confirm', recipient: 'Anthropic' })
+    Object.assign(h.settings, { aiProvider: 'local', aiBaseUrl: 'http://192.168.1.5:11434' })
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'confirm', recipient: '192.168.1.5:11434' })
+    expect(h.sent).toEqual([])
+  })
+
+  it('does not ask when the text stays on this computer', async () => {
+    Object.assign(h.settings, { aiProvider: 'local', aiBaseUrl: 'http://127.0.0.1:11434' })
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'done', digest: { by: '127.0.0.1:11434' } })
+    expect(h.sent.map((s) => s.host)).toEqual(['127.0.0.1:11434'])
+  })
+
+  it('sends nothing when AI is off, when the key of a server is undecided, or when there is no text', async () => {
+    h.settings.cleanupEnabled = false
+    expect(await summarizeDay(DAY, 'OpenAI')).toMatchObject({ status: 'error', message: expect.stringContaining('Turn on AI cleanup') })
+    Object.assign(h.settings, { cleanupEnabled: true, aiBaseUrl: 'https://proxy.example.com' })
+    expect(await summarizeDay(DAY, 'proxy.example.com')).toMatchObject({ status: 'error', message: expect.stringContaining('proxy.example.com') })
+    h.settings.aiBaseUrl = ''
+    expect(await summarizeDay('2020-01-01', 'OpenAI')).toMatchObject({ status: 'error' })
+    expect(await summarizeDay({ day: DAY }, 'OpenAI')).toMatchObject({ status: 'error' })
+    expect(h.sent).toEqual([])
+  })
+
+  it('says so when there is no answer, too much text, or a recording was deleted meanwhile', async () => {
+    h.settings.summaryRecipient = 'OpenAI'
+    h.answer = ''
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('OpenAI did not give a summary') })
+    h.answer = 'Short.'
+    h.keep = false
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('deleted meanwhile') })
+    h.sent = []
+    h.notes = [note('a', at(2, 9), 'x'.repeat(200_001))]
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('too much text') })
+    expect(h.sent).toEqual([])
+  })
+
+  it('names the recipient the way the user entered it', () => {
+    expect(aiRecipient({ aiProvider: 'local', aiBaseUrl: '' } as never)).toEqual({ name: 'this computer', onDevice: true })
+    expect(aiRecipient({ aiProvider: 'openai', aiBaseUrl: 'https://proxy.example.com/v1' } as never)).toEqual({ name: 'proxy.example.com', onDevice: false })
+    expect(aiRecipient({ aiProvider: 'replicate' } as never)).toEqual({ name: 'Replicate', onDevice: false })
+  })
+})

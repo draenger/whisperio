@@ -138,6 +138,8 @@ export interface AppSettings {
   /** The key for the server at aiBaseUrl, and the server it was entered for (shared/aiServer.ts). */
   aiServerKey: string
   aiServerKeyServer: string
+  /** Who the user agreed to send the text of a day to, for a summary (daySummary.ts). */
+  summaryRecipient: string
   // Empty string = a sensible built-in default model for the selected provider.
   aiModel: string
   anthropicApiKey: string
@@ -345,6 +347,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   aiBaseUrl: '',
   aiServerKey: '',
   aiServerKeyServer: '',
+  summaryRecipient: '',
   aiModel: '',
   anthropicApiKey: '',
   launchAtStartup: true,

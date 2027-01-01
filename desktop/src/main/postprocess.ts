@@ -12,7 +12,7 @@
 // enforced here, not by callers remembering to catch.
 
 import type { LLMProvider, LLMMessage } from './llm/provider'
-import { buildCleanupMessages, buildFormatMessages, buildCommandMessages, type CleanupMode as PromptCleanupMode } from './llm/prompts'
+import { buildCleanupMessages, buildFormatMessages, buildCommandMessages, type CleanupMode as PromptCleanupMode, buildDaySummaryMessages } from './llm/prompts'
 import { recordLLM } from './usageTracker'
 
 export type CleanupMode = 'off' | PromptCleanupMode
@@ -233,4 +233,9 @@ export async function rewriteSelection(selection: string, opts: CommandRewriteOp
   if (!opts.command || !opts.command.trim()) return { text: selection, ok: false }
   const messages = buildCommandMessages({ command: opts.command, selection })
   return runCleanupCore(selection, messages, opts.provider, opts.signal, 'lenient')
+}
+
+/** The summary of a day's notes. `ok: false` means there is none; the text is then not one. */
+export function summarizeNotes(notes: string, day: string, provider: LLMProvider | null, signal?: AbortSignal): Promise<CleanupResult> {
+  return runCleanupCore(notes, buildDaySummaryMessages({ notes, day }), provider, signal, 'lenient')
 }

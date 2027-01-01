@@ -79,6 +79,7 @@ const DEFAULT_SETTINGS = {
   aiBaseUrl: '',
   aiServerKey: '',
   aiServerKeyServer: '',
+  summaryRecipient: '',
   aiModel: '',
   anthropicApiKey: '',
   launchAtStartup: true,

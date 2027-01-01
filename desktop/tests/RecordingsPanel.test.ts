@@ -138,6 +138,59 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
   })
 })
 
+describe('RecordingsPanel — summary of a day', () => {
+  const digest = { text: 'You planned the report.', at: 1, by: 'OpenAI', from: ['rec-1'] }
+
+  it('says who gets the text and waits for a yes', async () => {
+    const summarizeDay = vi.fn().mockResolvedValue({ status: 'confirm', recipient: 'OpenAI', count: 1 })
+    mockApi({ recordings: { summarizeDay, digests: vi.fn().mockResolvedValue({}) } })
+    render(createElement(RecordingsView))
+    const start = await screen.findByText('Summarize day')
+    expect(summarizeDay).not.toHaveBeenCalled() // never by itself
+    fireEvent.click(start)
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask.textContent).toContain('The text of 1 recording from this day will be sent to OpenAI')
+    expect(document.activeElement).toBe(within(ask).getByText('Cancel'))
+    fireEvent.click(within(ask).getByText('Cancel'))
+    expect(screen.queryByTestId('day-summary')).toBeNull()
+    expect(summarizeDay).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByText('Summarize day'))
+    summarizeDay.mockResolvedValue({ status: 'done', digest })
+    fireEvent.click(await screen.findByText('Send to OpenAI'))
+    expect(await screen.findByText('You planned the report.')).toBeTruthy()
+    expect(summarizeDay.mock.calls.at(-1)![1]).toBe('OpenAI')
+    expect(screen.getByText(/Written by AI \(OpenAI\)/)).toBeTruthy()
+  })
+
+  it('shows a summary made earlier, tells about newer recordings, and removes it', async () => {
+    const day = new Date(RECORDING.timestamp)
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    const digests = vi.fn().mockResolvedValue({ [key]: { ...digest, from: [] } })
+    const deleteDigest = vi.fn().mockResolvedValue(undefined)
+    mockApi({ recordings: { digests, deleteDigest } })
+    render(createElement(RecordingsView))
+    expect(await screen.findByText(/1 newer recording is not in it/)).toBeTruthy()
+    expect(screen.queryByText('Summarize day')).toBeNull()
+    digests.mockResolvedValue({})
+    fireEvent.click(screen.getByText('Remove'))
+    await waitFor(() => expect(screen.queryByTestId('day-summary')).toBeNull())
+    expect(deleteDigest).toHaveBeenCalledWith(key)
+  })
+
+  it('says what went wrong, and is not offered when AI cleanup is off', async () => {
+    mockApi({ recordings: { digests: vi.fn().mockResolvedValue({}), summarizeDay: vi.fn().mockResolvedValue({ status: 'error', message: 'OpenAI did not give a summary.' }) } })
+    const { unmount } = render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Summarize day'))
+    expect((await screen.findByRole('alert')).textContent).toContain('OpenAI did not give a summary.')
+    unmount()
+    mockApi({ settings: { load: vi.fn().mockResolvedValue({ cleanupEnabled: false }) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('Save this day')
+    await waitFor(() => expect(screen.queryByText('Summarize day')).toBeNull())
+  })
+})
+
 describe('RecordingsPanel — on-demand Clean up action', () => {
   it('renders a Clean up trigger for a completed recording with a transcript, opening a menu with mode/templates/custom', async () => {
     mockApi()

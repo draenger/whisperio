@@ -9,6 +9,7 @@ import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDr
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
+import { summarizeDay } from './daySummary'
 import { enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
@@ -39,6 +40,8 @@ import { openSettingsWindow } from './settingsWindow'
 import { getRecentErrors, notifyError, notifyInfo, setErrorClickHandler } from './errorHandler'
 import { openRecordingsWindow } from './recordingsWindow'
 import {
+  deleteDigest,
+  getDigests,
   getRecordings,
   getRecording,
   saveRecording,
@@ -566,6 +569,13 @@ app.whenReady().then(() => {
     // The list that asked may be closed by now, and another one open.
     reprocessRecording(id, wav, only).finally(() => sendToAllWindows('recordings:changed'))
   ))
+  ipcMain.handle('recordings:digests', guard(() => getDigests()))
+  ipcMain.handle('recordings:summarizeDay', guard(async (_e, day: unknown, agreed?: unknown) => {
+    const result = await summarizeDay(day, agreed)
+    if (result.status === 'done') sendToAllWindows('recordings:changed')
+    return result
+  }))
+  ipcMain.handle('recordings:deleteDigest', guard((_e, day: string) => deleteDigest(day)))
   ipcMain.handle('recordings:engines', guard((_e, id: string) => enginesToPickFrom(getEffectiveSettings(), getRecording(id)?.provider === 'conversation')))
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)

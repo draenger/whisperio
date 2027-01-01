@@ -96,8 +96,27 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
 }
 
+/** The AI summary of a day. Kept in the index, so it is encrypted and erased together with the recordings. */
+export interface DayDigest {
+  text: string
+  at: number
+  /** Who wrote it, by the name shown to people. */
+  by: string
+  /** The recordings it was made from. When one of them is deleted, the summary goes too. */
+  from: string[]
+}
+
 interface RecordingIndex {
   recordings: RecordingEntry[]
+  /** By day, YYYY-MM-DD in local time. */
+  digests?: Record<string, DayDigest>
+}
+
+/** The summaries whose recordings are all still there. A summary repeats what was said in them. */
+function liveDigests(index: RecordingIndex): Record<string, DayDigest> {
+  const live = new Set(index.recordings.filter((r) => !r.deletedAt).map((r) => r.id))
+  return Object.fromEntries(Object.entries(index.digests ?? {}).filter(([, d]) =>
+    typeof d?.text === 'string' && Array.isArray(d.from) && d.from.every((id) => live.has(id))))
 }
 
 /**
@@ -490,7 +509,11 @@ function backupBeforeFilter(indexPath: string, dropped: number, total: number): 
 const RENAME_RETRIES = 5
 // isTransientRenameError (EPERM/EBUSY/EACCES) is imported from audioVault.
 
-export function saveIndex(index: RecordingIndex): void {
+export function saveIndex(toSave: RecordingIndex): void {
+  // Here and not where recordings are deleted, so that no way of deleting can forget it.
+  const digests = liveDigests(toSave)
+  const index: RecordingIndex = { ...toSave, digests }
+  if (Object.keys(digests).length === 0) delete index.digests
   // Never overwrite a sealed index we cannot open (would destroy the user's history).
   const st = readIndexState()
   if (st.locked) throw new HistoryLockedError()
@@ -663,6 +686,30 @@ export function updateRecording(id: string, updates: Partial<RecordingEntry>): P
     index.recordings[idx] = { ...index.recordings[idx], ...updates, updatedAt: Date.now() }
     saveIndex(index)
     return index.recordings[idx]
+  })
+}
+
+export function getDigests(): Record<string, DayDigest> {
+  return liveDigests(loadIndex())
+}
+
+/** False, and nothing is stored, when one of its recordings is gone by now. */
+export function saveDigest(day: string, digest: DayDigest): Promise<boolean> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    index.digests = { ...index.digests, [day]: digest }
+    if (!(day in liveDigests(index))) return false
+    saveIndex(index)
+    return true
+  })
+}
+
+export function deleteDigest(day: string): Promise<void> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    if (!index.digests?.[day]) return
+    delete index.digests[day]
+    saveIndex(index)
   })
 }
 
@@ -1088,7 +1135,7 @@ export function deleteRecordingsByDate(dateStr: string): Promise<void> {
       }
     }
 
-    saveIndex({ recordings: toKeep })
+    saveIndex({ ...index, recordings: toKeep })
   })
 }
 
