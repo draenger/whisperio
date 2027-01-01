@@ -182,7 +182,7 @@ export interface AppSettings {
   /** Windows: press Enter after every dictation that was pasted into the window it started in. */
   dictateAlwaysSends: boolean
   clipboardRestoreDelayMs: number
-  theme: 'dark' | 'light'
+  theme: 'dark' | 'light' | 'system'
   /** Internal: app version the Linux basic_text warning was last shown for (no UI control). */
   linuxKeyringWarningShownFor: string
   accentColor: 'graphite' | 'blue' | 'teal' | 'emerald' | 'amber'

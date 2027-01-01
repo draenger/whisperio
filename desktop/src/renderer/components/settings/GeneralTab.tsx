@@ -1,6 +1,6 @@
 import { type ReactElement } from 'react'
 import { useTheme as useThemeHook } from '../../ThemeContext'
-import { type Theme, type ThemeMode, tint, ACCENTS, ACCENT_ORDER, ACCENT_LABELS } from '../../theme'
+import { type Theme, type ThemeChoice, tint, ACCENTS, ACCENT_ORDER, ACCENT_LABELS } from '../../theme'
 import { makeStyles } from './styles'
 import { Keycaps, Segmented, ToggleRow, SectionHeader } from './controls'
 
@@ -38,7 +38,8 @@ export function TryItCard({ hotkey, hold, noMicrophone, onDone, s, theme }: {
 /* Theme mode picker (Segmented, per docs/design/wz-parts.jsx). Module-level
    so the array identity is stable across renders. */
 
-const THEME_MODE_OPTIONS: { value: ThemeMode; label: string }[] = [
+const THEME_MODE_OPTIONS: { value: ThemeChoice; label: string }[] = [
+  { value: 'system', label: 'System' },
   { value: 'dark', label: 'Dark' },
   { value: 'light', label: 'Light' }
 ]
@@ -85,7 +86,7 @@ export function GeneralTab({
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
-  const { mode, setMode, accent, setAccent } = useThemeHook()
+  const { choice, setMode, accent, setAccent } = useThemeHook()
 
   return (
     <>
@@ -186,10 +187,10 @@ export function GeneralTab({
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 14, fontWeight: 500, color: theme.text }}>Theme</div>
             <div style={{ fontSize: 12.5, color: theme.textMuted, marginTop: 2 }}>
-              {THEME_MODE_OPTIONS.find((o) => o.value === mode)?.label ?? 'Dark'}
+              {choice === 'system' ? 'Light or dark, like the rest of your system' : choice === 'light' ? 'Always light' : 'Always dark'}
             </div>
           </div>
-          <Segmented options={THEME_MODE_OPTIONS} value={mode} onChange={setMode} theme={theme} />
+          <Segmented options={THEME_MODE_OPTIONS} value={choice} onChange={setMode} theme={theme} />
         </div>
         <div
           style={{

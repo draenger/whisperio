@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode, type ReactElement } from 'react'
-import { type ThemeMode, type Theme, type AccentColor, buildTheme, DEFAULT_ACCENT, ACCENT_ORDER } from './theme'
+import { type ThemeMode, type ThemeChoice, type Theme, type AccentColor, buildTheme, DEFAULT_ACCENT, ACCENT_ORDER } from './theme'
 
 /* Known theme modes, in the order the settings Segmented control renders them.
    Anything else coming out of persisted settings (old build, corrupted JSON,
@@ -8,11 +8,26 @@ import { type ThemeMode, type Theme, type AccentColor, buildTheme, DEFAULT_ACCEN
    'violet-legacy' was removed from the product (VIOLET-OUT): it is mapped to
    'dark' below rather than just falling through to the generic default, so
    users who had it saved land on the closest still-supported look. */
-const KNOWN_MODES: ThemeMode[] = ['dark', 'light']
+const KNOWN_MODES: ThemeChoice[] = ['dark', 'light', 'system']
 
-function coerceMode(value: unknown): ThemeMode {
+function coerceMode(value: unknown): ThemeChoice {
   if (value === 'violet-legacy') return 'dark'
-  return KNOWN_MODES.includes(value as ThemeMode) ? (value as ThemeMode) : 'dark'
+  return KNOWN_MODES.includes(value as ThemeChoice) ? (value as ThemeChoice) : 'dark'
+}
+
+const LIGHT = '(prefers-color-scheme: light)'
+/** What the system shows now. Dark when it does not say. */
+function useSystemMode(): ThemeMode {
+  const [light, setLight] = useState(() => window.matchMedia?.(LIGHT)?.matches === true)
+  useEffect(() => {
+    const query = window.matchMedia?.(LIGHT)
+    if (!query) return undefined
+    const follow = (): void => setLight(query.matches)
+    follow()
+    query.addEventListener('change', follow)
+    return () => query.removeEventListener('change', follow)
+  }, [])
+  return light ? 'light' : 'dark'
 }
 
 /* Same fallback contract as coerceMode, for the accent picker. 'violet' was
@@ -27,16 +42,19 @@ function coerceAccent(value: unknown): AccentColor {
 }
 
 interface ThemeContextValue {
+  /** What is shown. */
   mode: ThemeMode
+  choice: ThemeChoice
   accent: AccentColor
   theme: Theme
   toggleTheme: () => void
-  setMode: (mode: ThemeMode) => void
+  setMode: (mode: ThemeChoice) => void
   setAccent: (accent: AccentColor) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   mode: 'dark',
+  choice: 'dark',
   accent: DEFAULT_ACCENT,
   theme: buildTheme('dark', DEFAULT_ACCENT),
   toggleTheme: () => {},
@@ -55,7 +73,9 @@ function persistQuietly(patch: Parameters<Window['api']['settings']['save']>[0])
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }): ReactElement {
-  const [mode, setModeState] = useState<ThemeMode>('dark')
+  const [choice, setModeState] = useState<ThemeChoice>('dark')
+  const system = useSystemMode()
+  const mode = choice === 'system' ? system : choice
   const [accent, setAccentState] = useState<AccentColor>(DEFAULT_ACCENT)
 
   useEffect(() => {
@@ -70,14 +90,12 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
   }, [])
 
   const toggleTheme = useCallback(() => {
-    setModeState((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark'
-      persistQuietly({ theme: next })
-      return next
-    })
-  }, [])
+    const next = mode === 'dark' ? 'light' : 'dark'
+    setModeState(next)
+    persistQuietly({ theme: next })
+  }, [mode])
 
-  const setMode = useCallback((next: ThemeMode) => {
+  const setMode = useCallback((next: ThemeChoice) => {
     setModeState(next)
     persistQuietly({ theme: next })
   }, [])
@@ -203,7 +221,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
   }, [theme, mode])
 
   return (
-    <ThemeContext.Provider value={{ mode, accent, theme, toggleTheme, setMode, setAccent }}>
+    <ThemeContext.Provider value={{ mode, choice, accent, theme, toggleTheme, setMode, setAccent }}>
       {children}
     </ThemeContext.Provider>
   )

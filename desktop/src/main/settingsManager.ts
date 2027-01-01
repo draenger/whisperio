@@ -179,7 +179,8 @@ export interface AppSettings {
   // 'violet-legacy' (added in STEP0 theming wiring) was removed from the
   // product in VIOLET-OUT — see migrateLegacyTheme() below, which maps any
   // saved 'violet-legacy' value back to 'dark' on load.
-  theme: 'dark' | 'light'
+  /** 'system' = light or dark like the other programs. */
+  theme: 'dark' | 'light' | 'system'
   accentColor: AccentColor
   inputDeviceId: string
   outputDeviceId: string
@@ -345,7 +346,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   // Empty on purpose: a global Ctrl+Shift+C took copying away from terminals. See LEGACY_COMMAND_HOTKEY.
   commandHotkey: '',
   hotkeyMode: 'toggle',
-  theme: 'dark',
+  theme: 'system',
   accentColor: 'blue',
   inputDeviceId: '',
   outputDeviceId: '',
@@ -684,8 +685,8 @@ export function loadSettings(): LoadedSettings {
   }
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(fromFile(parsed as FileSettings)))))
-  // Who already uses the app keeps what it did before: an update must not change where the text goes.
-  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, ...migrated }
+  // Who already uses the app keeps what it did before: an update must not change where the text goes, or how it looks.
+  const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, theme: 'dark' as const, ...migrated }
   const aiModel = typeof merged.aiModel === 'string' ? merged.aiModel : ''
   merged.aiModel = merged.aiProvider === 'anthropic' ? currentClaudeModel(aiModel) : currentTextModel({ ...merged, aiModel }) ?? ''
   // Saved by a version that did not remember it: the key belongs to the address next to it.

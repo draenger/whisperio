@@ -1,4 +1,6 @@
 export type ThemeMode = 'dark' | 'light'
+/** What the person chose. 'system' follows the other programs. */
+export type ThemeChoice = ThemeMode | 'system'
 
 export type AccentColor = 'graphite' | 'blue' | 'teal' | 'emerald' | 'amber'
 
