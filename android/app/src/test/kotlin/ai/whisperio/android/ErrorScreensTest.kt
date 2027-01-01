@@ -76,6 +76,20 @@ class ErrorScreensTest {
         assertEquals(1, saved)
     }
 
+    @Test fun theKeyDialogSaysThatTheOwnServerRefusedTheKey() {
+        show { KeyDialogBody(KeyDialogState(ProviderId.SELFHOSTED, baseUrl = "http://nas.local", ui = KeyUi.Invalid), object : SettingsActions {}) }
+        rule.onNodeWithText(app.getString(R.string.server_key_invalid)).assertExists()
+    }
+
+    @Test fun theSettingsSayThatTheOwnServerRefusedTheKey() {
+        val state = SettingsUiState(
+            settings = AppSettings(order = listOf(ProviderSlot(ProviderId.SELFHOSTED, "whisper-1"))),
+            keyChecks = mapOf(ProviderId.SELFHOSTED to KeyUi.Invalid),
+        )
+        show { SettingsScreen(state, object : SettingsActions {}) }
+        rule.onNodeWithText(app.getString(R.string.server_key_invalid)).assertExists()
+    }
+
     @Test fun rowsOfChipsInTheFirstSetupDoNotTouch() {
         show { OnboardingScreen(OnboardingState(OnboardingStep.PROVIDER), object : OnboardingActions {}) }
         assertChipRowsApart(1)
