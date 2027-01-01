@@ -683,6 +683,21 @@ export function saveSettings(settings: Partial<LoadedSettings>): LoadedSettings 
   return merged
 }
 
+/**
+ * A program that was killed while saving leaves `settings.json.<pid>.<time>.tmp` behind. The real file is whole then, old
+ * or new. Called once at the start; a file from the last minute may still be in use.
+ */
+export function removeUnfinishedSettings(now = Date.now()): void {
+  const dir = dirname(getSettingsPath())
+  try {
+    for (const name of readdirSync(dir)) {
+      const written = /^settings\.json\.\d+\.(\d+)\.tmp$/.exec(name)
+      if (!written || now - Number(written[1]) < 60_000) continue
+      try { unlinkSync(join(dir, name)) } catch { /* the next start tries again */ }
+    }
+  } catch { /* no folder yet */ }
+}
+
 function writeSettingsFile(filePath: string, settings: AppSettings): void {
   // Durable atomic write: temp file -> fsync -> rename over settings.json.
   // A crash/power loss leaves the previous, valid file or the complete new one.

@@ -18,7 +18,7 @@ import { clockLooksRight } from './clockGuard'
 import { withCancel } from './stt/cancel'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, rebuildMenu, setTrayRecording } from './tray'
-import { loadSettings, saveSettings, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
+import { loadSettings, saveSettings, removeUnfinishedSettings, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
 import { startsWithSystem, applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
   unreadableKeys,
@@ -356,6 +356,7 @@ app.whenReady().then(() => {
       })
   })
 
+  removeUnfinishedSettings()
   // One-time, idempotent migration: move any plaintext provider API keys
   // sitting in settings.json into the OS-secure-storage-backed key store
   // (see secure/keyAccessor.ts). Must run before anything below reads
