@@ -29,6 +29,8 @@ import {
   deleteRecording,
   deleteAllRecordings,
   deleteRecordingsByDate,
+  getMaxDiskBytes,
+  setMaxDiskBytes,
   setHistoryEncryption,
   getHistoryEncryptionStatus,
   setEncryptHistoryReader,
@@ -96,6 +98,23 @@ describe('recordingStore - sealed index', () => {
     expect(typeof parsed.tag).toBe('string')
     expect(loadSettings().encryptHistory).toBe(true)
     expect(getHistoryEncryptionStatus()).toEqual({ enabled: true, sealedOnDisk: true, locked: false })
+  })
+
+  it('a text whose audio was removed to save space stays sealed, and survives switching it off and on', async () => {
+    const limit = getMaxDiskBytes()
+    await setHistoryEncryption(true)
+    const id = await seed()
+    setMaxDiskBytes(6)
+    try { await saveRecording(Buffer.from('audio'), { duration: 1, provider: 'openai' }) } finally { setMaxDiskBytes(limit) }
+    expect(audioCount()).toBe(1)
+    const kept = { transcription: SECRET, filename: '', audioRemoved: 'space' }
+    expect(getRecording(id)).toMatchObject(kept)
+    expect(readFileSync(INDEX, 'utf-8')).not.toContain(SECRET)
+    expect(await setHistoryEncryption(false)).toEqual({ ok: true })
+    expect(getRecording(id)).toMatchObject(kept)
+    expect(await setHistoryEncryption(true)).toEqual({ ok: true })
+    expect(getRecording(id)).toMatchObject(kept)
+    expect(readFileSync(INDEX, 'utf-8')).not.toContain(SECRET)
   })
 
   it('round-trips getRecordings/getRecording/updateRecording with ON', async () => {
