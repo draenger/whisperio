@@ -65,8 +65,9 @@ struct OpenAIProvider: DiarizingProvider {
                   contentType: "application/octet-stream", data: clip.data)
         req.httpBody = body.finalize()
 
-        let (data, resp) = try await MultipartBody.uploadSession.data(for: req)
+        let (data, resp) = try await MultipartBody.uploadSession.data(for: req, delegate: SameServerRedirects.shared)
         guard let http = resp as? HTTPURLResponse else { throw Self.err("No response from OpenAI.") }
+        if let refusal = SameServerRedirects.refusal(status: http.statusCode) { throw Self.err(refusal) }
         guard (200..<300).contains(http.statusCode) else {
             throw Self.err("OpenAI error: \(ProviderError.userMessage(status: http.statusCode, body: data))")
         }

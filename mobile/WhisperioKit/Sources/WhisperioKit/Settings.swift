@@ -176,6 +176,10 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     /// The server that key was entered for (`BaseURLPolicy.server(of:)`). It is not sent to any other.
     public private(set) var selfHostedKeyServer: String
     public var selfHostedModel: String
+    /// Settings of an older version that used the own server in the model order but, without the
+    /// cloud consent, silently passed over it. The server is not used until the user has been told
+    /// (`answerOwnServerNotice`).
+    public private(set) var ownServerNoticePending: Bool
     /// On-device Whisper (WhisperKit/CoreML) — which local model variant a modelless
     /// `.localWhisper` slot follows. One of `LocalWhisperModel`'s raw values (e.g.
     /// "openai_whisper-base"). Not a secret — no Keychain scrubbing needed, unlike the cloud keys.
@@ -369,6 +373,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         self.selfHostedKey = selfHostedKey
         self.selfHostedKeyServer = BaseURLPolicy.server(of: selfHostedURL)
         self.selfHostedModel = selfHostedModel
+        self.ownServerNoticePending = false
         self.localWhisperModel = localWhisperModel
         self.chatModel = chatModel
         self.localLLMModel = localLLMModel
@@ -502,6 +507,9 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         autoDeleteAfterDays = decodedDays > 0 ? decodedDays : d.autoDeleteAfterDays
         keepAudioRecordings = try c.decodeIfPresent(Bool.self, forKey: .keepAudioRecordings) ?? d.keepAudioRecordings
         oldDeviceNoticeShown = try c.decodeIfPresent(Bool.self, forKey: .oldDeviceNoticeShown) ?? d.oldDeviceNoticeShown
+        ownServerNoticePending = try c.decodeIfPresent(Bool.self, forKey: .ownServerNoticePending)
+            ?? (!cloudConsentGranted && !BaseURLPolicy.server(of: selfHostedURL).isEmpty
+                && (fallbackEnabled ? modelOrder[...] : modelOrder.prefix(1)).contains { $0.provider == .selfHosted })
     }
 
     /// Whether the given engine requires (and currently has) cloud consent to run. Both
@@ -521,8 +529,35 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         }
     }
 
+    /// For the saved copy while the key itself is not stored: the key is then for no server.
+    public mutating func forgetKeyServer() { selfHostedKeyServer = "" }
+
     /// Whether a key is saved that is not sent to the current address, so the settings can say so.
     public var hasKeyOfAnotherServer: Bool { !selfHostedKey.isEmpty && selfHostedKeyForServer.isEmpty }
+
+    /// Whether to tell the user now that the own server is going to get the audio.
+    public var ownServerNoticeDue: Bool {
+        ownServerNoticePending && hasSetup(.selfHosted)
+            && (fallbackEnabled ? modelOrder[...] : modelOrder.prefix(1)).contains { $0.provider == .selfHosted }
+    }
+
+    /// The text of that notice, with the address.
+    public var ownServerNotice: String {
+        var address = selfHostedURL
+        if case .success(let url) = BaseURLPolicy.validate(selfHostedURL, assumeHTTPForBareHost: true), let host = url.host {
+            address = host + (url.port.map { ":\($0)" } ?? "")
+        }
+        return "Your model order includes your own server, \(address). Until now Whisperio skipped it and used another " +
+            "engine, because cloud transcription was off. If you agree, your audio is sent to that server."
+    }
+
+    /// The answer. Without a yes the server leaves the model order; its address stays saved.
+    public mutating func answerOwnServerNotice(use: Bool) {
+        ownServerNoticePending = false
+        guard !use else { return }
+        if primaryProvider == .selfHosted { setPrimaryProvider(.onDevice) }
+        modelOrder.removeAll { $0.provider == .selfHosted }
+    }
 
     // MARK: - Model order accessors
 

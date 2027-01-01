@@ -83,6 +83,9 @@ final class MacDictationSession: ObservableObject {
     // MARK: - Start / stop
 
     private func start(_ action: MacHotkeyAction) async {
+        // Read again every time: the windows save through a store of their own, and a switch turned
+        // off there, such as Apple online speech, has to count from the next dictation.
+        settings = SettingsStore()
         if action == .outputRecording {
             await startOutputRecording()
             return
@@ -408,7 +411,7 @@ final class MacDictationSession: ObservableObject {
     /// Feeds `OverlayModel.onDevice`. The live preview always runs on Apple Speech, so its online
     /// mode counts here whatever the first engine is.
     private var audioStaysOnDevice: Bool {
-        settings.settings.dictationPrivacy == .onDevice && !settings.settings.appleAllowOnline
+        settings.dictationPrivacy == .onDevice && !settings.settings.appleAllowOnline
     }
 }
 #endif

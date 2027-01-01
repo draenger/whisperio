@@ -51,7 +51,7 @@ struct KeyboardSetupView: View {
                             SectionLabel(text: "How the mic works").padding(.leading, 4)
                             VStack(alignment: .leading, spacing: 10) {
                                 explainerRow("keyboard", "Tap the mic on the keyboard")
-                                explainerRow("mic", "Whisperio opens and records. \(settings.settings.dictationPrivacyNote)")
+                                explainerRow("mic", "Whisperio opens and records. \(settings.dictationPrivacyNote)")
                                 explainerRow("arrowUR", "Swipe back — the text is inserted for you")
                             }
                             .padding(16)
@@ -78,7 +78,7 @@ struct KeyboardSetupView: View {
                 .background(t.gradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text("Dictate from any app").font(WZFont.display(18)).foregroundStyle(t.text)
-                Text("A mic key on your keyboard. \(settings.settings.dictationPrivacyNote)")
+                Text("A mic key on your keyboard. \(settings.dictationPrivacyNote)")
                     .font(WZFont.ui(13)).foregroundStyle(t.muted).lineSpacing(2)
             }
         }

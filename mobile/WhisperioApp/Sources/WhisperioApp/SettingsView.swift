@@ -446,9 +446,9 @@ struct SettingsView: View {
             HStack {
                 SectionLabel(text: "Remote connectors")
                 Spacer(minLength: 0)
-                if engine == .selfHosted {
-                    // Own-server pill instead of the usual on-device/cloud badge — the primary
-                    // engine is neither: it's a third machine the user runs themselves.
+                if settings.dictationPrivacy == .ownServer {
+                    // Own-server pill instead of the usual on-device/cloud badge: the audio goes to
+                    // a third machine the user runs themselves, and nowhere else.
                     HStack(spacing: 5) {
                         WIcon("server", size: 11)
                         Text("your server")
@@ -459,8 +459,8 @@ struct SettingsView: View {
                     .background(t.green.opacity(0.1), in: Capsule())
                     .overlay(Capsule().stroke(t.green.opacity(0.25), lineWidth: 1))
                 } else {
-                    // The badge reflects slot 0 of the model order — the engine that transcribes.
-                    PrivacyBadge.of(settings.settings.dictationPrivacy, small: true)
+                    // Where the audio of the next dictation may go, fallbacks included.
+                    PrivacyBadge.of(settings.dictationPrivacy, small: true)
                 }
             }
             .padding(.leading, 4)
@@ -543,7 +543,7 @@ struct SettingsView: View {
                 // Green "your own server" banner — verbatim design copy, mob-settings.jsx:339-346.
                 HStack(alignment: .top, spacing: 10) {
                     WIcon("lock", size: 15).foregroundStyle(t.green).padding(.top, 1)
-                    Text("Audio goes only to your own server — no third-party cloud. OpenAI-compatible endpoints (whisper.cpp, faster-whisper, Speaches) work out of the box.")
+                    Text("When this engine runs, Whisperio sends your audio to this address and nowhere else. It works without the cloud consent. OpenAI-compatible servers (whisper.cpp, faster-whisper, Speaches) work out of the box.")
                         .font(WZFont.ui(12.5)).foregroundStyle(t.muted).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1051,7 +1051,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             SettGroup(title: "Live") {
                 SettRow(icon: "mic", label: "Live transcription",
-                        sub: "See text as you speak · on-device, free", last: true) {
+                        sub: "See text as you speak · only with Apple Speech", last: true) {
                     WToggle(on: boolBinding(\.liveTranscriptionEnabled))
                 }
             }
@@ -1705,7 +1705,7 @@ struct SettingsView: View {
                 }
             }
 
-            Text("Whisperio \(appVersion) · on-device")
+            Text("Whisperio \(appVersion)")
                 .font(WZFont.mono(11)).foregroundStyle(t.faint)
                 .frame(maxWidth: .infinity, alignment: .center)
 
@@ -2089,7 +2089,7 @@ struct CloudConsentSheet: View {
 
                 GradButton(title: "I understand — enable \(provider.displayName)", icon: "cloud", action: onAccept)
                     .padding(.bottom, 10)
-                GhostButton(title: "Keep audio on-device", action: onCancel)
+                GhostButton(title: "Not now", action: onCancel)
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .topLeading)

@@ -79,8 +79,9 @@ struct ScratchpadView: View {
                     }
                     noteHeader
                     if cloudFallback != nil {
-                        StateBanner(tone: .warn, icon: "cloud", title: "Couldn’t reach the cloud",
-                                    sub: settings.settings.appleAllowOnline
+                        StateBanner(tone: .warn, icon: "cloud",
+                                    title: cloudFallback?.from == .selfHosted ? "Couldn’t reach your server" : "Couldn’t reach the cloud",
+                                    sub: cloudFallback?.to == .onDevice && settings.settings.appleAllowOnline
                                     ? "Transcribed by Apple Speech instead — your note is saved."
                                     : "Transcribed on-device instead — your note is saved.")
                             .padding(.horizontal, 16).padding(.bottom, 10)

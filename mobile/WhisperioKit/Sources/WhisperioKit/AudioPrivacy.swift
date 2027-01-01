@@ -37,16 +37,19 @@ extension WhisperioSettings {
         case .assemblyAI: value = assemblyAIKey
         case .mistral: value = mistralKey
         case .replicate: value = replicateKey
-        case .selfHosted: value = selfHostedURL
+        case .selfHosted: value = BaseURLPolicy.server(of: selfHostedURL)   // empty for a rejected address
         }
         return !value.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// The slots a dictation may use, in order: the first one, and the rest only with fallback on.
-    /// Without consent the cloud engines are left out; Apple Speech steps in when nothing remains.
+    /// Without consent the cloud engines are left out, and so is the own server while its notice is
+    /// pending; Apple Speech steps in when nothing remains.
     public var dictationSlots: [ProviderSlot] {
         var slots = fallbackEnabled ? modelOrder : Array(modelOrder.prefix(1))
-        slots.removeAll { needsCloudConsent($0.provider) && !cloudConsentGranted }
+        slots.removeAll {
+            needsCloudConsent($0.provider) ? !cloudConsentGranted : $0.provider == .selfHosted && ownServerNoticePending
+        }
         return slots.isEmpty ? [ProviderSlot(provider: .onDevice)] : slots
     }
 

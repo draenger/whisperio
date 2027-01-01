@@ -259,14 +259,14 @@ struct MacProvidersTab: View {
                 .font(WZFont.mono(9, .semibold)).tracking(0.8)
                 .foregroundStyle(t.faint)
             inUseRow(eyebrow: "SPEECH → TEXT (STT)", provider: stt.provider,
-                     model: stt.model, badge: stt.onDevice ? .onDevice : .cloud)
+                     model: stt.model, badge: stt.place == .onDevice ? .onDevice : .cloud, place: stt.place.label)
             Divider().overlay(t.line)
             inUseRow(eyebrow: "LANGUAGE MODEL (LLM)", provider: llm.provider,
                      model: llm.model, badge: llm.badge)
         }
     }
 
-    private func inUseRow(eyebrow: String, provider: String, model: String, badge: InUseBadge) -> some View {
+    private func inUseRow(eyebrow: String, provider: String, model: String, badge: InUseBadge, place: String? = nil) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(eyebrow)
@@ -275,11 +275,11 @@ struct MacProvidersTab: View {
                 Text(model).font(WZFont.mono(10.5)).foregroundStyle(t.muted)
             }
             Spacer(minLength: 12)
-            inUseBadgeView(badge)
+            inUseBadgeView(badge, place)
         }
     }
 
-    private func inUseBadgeView(_ badge: InUseBadge) -> some View {
+    private func inUseBadgeView(_ badge: InUseBadge, _ place: String?) -> some View {
         let label: String
         let color: Color
         switch badge {
@@ -289,18 +289,18 @@ struct MacProvidersTab: View {
         }
         return HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(label).font(WZFont.mono(9, .semibold)).foregroundStyle(color)
+            Text(place ?? label).font(WZFont.mono(9, .semibold)).foregroundStyle(color)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(color.opacity(0.12), in: Capsule())
         .overlay(Capsule().stroke(color.opacity(0.28), lineWidth: 1))
     }
 
-    /// The engine + model the primary STT slot actually runs with (slot 0 of the chain) —
+    /// The engine + model the next dictation runs with —
     /// `.onDevice`/`.localWhisper` resolve to friendly on-device names, cloud engines to their
     /// resolved model (empty = the provider's own default).
-    private var inUseSTT: (provider: String, model: String, onDevice: Bool) {
-        let slot = slots.first ?? ProviderSlot(provider: .onDevice)
+    private var inUseSTT: (provider: String, model: String, place: AudioPrivacy) {
+        let slot = settings.dictationSlot   // the engine that runs, which is not always the first in the chain
         let resolved = settings.settings.resolvedModel(for: slot)
         let model: String
         switch slot.provider {
@@ -312,7 +312,7 @@ struct MacProvidersTab: View {
         default:
             model = resolved.isEmpty ? "Provider default" : resolved
         }
-        return (slot.provider.displayName, model, settings.settings.audioPrivacy(of: slot.provider) == .onDevice)
+        return (slot.provider.displayName, model, settings.settings.audioPrivacy(of: slot.provider))
     }
 
     /// Exactly what `makeChatClient` would serve for the current selection — same resolution order
@@ -516,6 +516,9 @@ struct MacProvidersTab: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             plainField("Model", binding(\.selfHostedModel), placeholder: "whisper-large-v3")
+            Text("When this engine runs, Whisperio sends your audio to this address and nowhere else. It works without the cloud consent.")
+                .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
+                .fixedSize(horizontal: false, vertical: true)
         case .onDevice:
             Text("Apple Speech needs no configuration and no key. " + (settings.settings.appleAllowOnline
                 ? "Apple online speech is on, so audio may be sent to Apple."

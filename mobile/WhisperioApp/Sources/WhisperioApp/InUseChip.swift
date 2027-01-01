@@ -17,6 +17,8 @@ struct InUseChip: View {
     let model: String
     let isCloud: Bool
     var icon: String? = nil
+    /// Words for the badge, when "cloud" or "on-device" would not be exact.
+    var place: String? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -37,7 +39,7 @@ struct InUseChip: View {
                     .lineLimit(1).minimumScaleFactor(0.85)
             }
             Spacer(minLength: 8)
-            InUseBadge(isCloud: isCloud)
+            InUseBadge(isCloud: isCloud, place: place)
         }
         .padding(.vertical, 11)
     }
@@ -49,9 +51,10 @@ struct InUseChip: View {
 struct InUseBadge: View {
     @Environment(\.wz) private var t
     let isCloud: Bool
+    var place: String? = nil
     var body: some View {
         let c = isCloud ? t.amber : t.green
-        Text(isCloud ? "◆ cloud" : "▪ on-device")
+        Text((isCloud ? "◆ " : "▪ ") + (place ?? (isCloud ? "cloud" : "on-device")))
             .font(WZFont.mono(9, .semibold))
             .foregroundStyle(c)
             .padding(.horizontal, 8).padding(.vertical, 3)

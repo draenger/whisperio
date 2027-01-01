@@ -6,7 +6,7 @@ import WhisperioKit
 /// Who gets the audio. These run the app's own SettingsStore and cloud engines; a URLProtocol
 /// answers every request with an error and writes down which host was asked.
 @MainActor @Suite(.serialized) struct AudioRecipientTests {
-    private let clip = AudioClip(data: Data("audio".utf8), filename: "a.m4a", duration: 1)
+    let clip = AudioClip(data: Data("audio".utf8), filename: "a.m4a", duration: 1)
 
     private nonisolated static let hosts: [ProviderID: String] = [
         .openAI: "api.openai.com", .elevenLabs: "api.elevenlabs.io", .groq: "api.groq.com",
@@ -69,7 +69,7 @@ import WhisperioKit
                 let s = store([first, second], fallback: fallback, consent: consent)
                 _ = await s.makeChain().transcribe(clip)
                 let asked = Set(RecordingHosts.seen)
-                #expect((s.settings.dictationPrivacy == .onDevice) == asked.isEmpty, "\(first), \(second)")
+                #expect((s.dictationPrivacy == .onDevice) == asked.isEmpty, "\(first), \(second)")
                 #expect(asked == Set(Self.hosts(s.settings.dictationEngines)), "\(first), \(second)")
             }
         }
@@ -126,7 +126,7 @@ import WhisperioKit
 
 /// Answers every request with HTTP 500 and keeps the hosts. Set before the app's
 /// sessions are first used; the container has no network either.
-private final class RecordingHosts: URLProtocol, @unchecked Sendable {
+final class RecordingHosts: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var hosts: [String] = []
     static func start() {

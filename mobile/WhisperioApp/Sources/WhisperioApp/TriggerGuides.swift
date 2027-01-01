@@ -94,7 +94,7 @@ private struct TriggerGuide: Identifiable {
                 GuideStep(icon: "lock.iphone", title: "Or put it on the Lock Screen",
                           detail: "Long-press the Lock Screen → Customize → Lock Screen, tap a control slot and choose Whisperio."),
                 GuideStep(icon: "doc.on.clipboard", title: "Tap to record → paste",
-                          detail: "Tap the control to record on-device. The transcript is copied to your clipboard for you to paste."),
+                          detail: "Tap the control to record. The transcript is copied to your clipboard for you to paste."),
             ],
             note: GuideNote(icon: "lock",
                             text: "From the Lock Screen and Control Center, Whisperio records and copies to the clipboard — iOS doesn’t allow silent paste into another app, so the last step is yours."),
@@ -115,7 +115,7 @@ private struct TriggerGuide: Identifiable {
                 GuideStep(icon: "globe", title: "Switch to the Whisperio keyboard",
                           detail: "In any text field, hold the 🌐 globe key and pick Whisperio, then tap the mic."),
                 GuideStep(icon: "arrow.uturn.backward", title: "Record, then swipe back",
-                          detail: "Whisperio opens and records on-device. Swipe back (or tap “← app” top-left) and the text is inserted for you."),
+                          detail: "Whisperio opens and records. Swipe back (or tap “← app” top-left) and the text is inserted for you."),
             ],
             note: GuideNote(icon: "keyboard",
                             text: "A keyboard can’t record audio itself, so the mic key BOUNCES to the Whisperio app to listen, then hands the text back when you return. That one swipe back is the only manual step — nothing happens behind your back."),
@@ -136,7 +136,7 @@ private struct TriggerGuide: Identifiable {
                 GuideStep(icon: "square.grid.2x2", title: "Add the Dictate widget",
                           detail: "Tap “Add Widget”, then position it and tap Done."),
                 GuideStep(icon: "mic.fill", title: "Tap the widget to record",
-                          detail: "One tap opens Whisperio recording on-device — no menus, no waiting."),
+                          detail: "One tap opens Whisperio and starts recording — no menus, no waiting."),
             ],
             note: GuideNote(icon: "clip",
                             text: "The widget launches recording; the finished transcript is saved in Whisperio and copied to your clipboard so you can paste it anywhere."),
@@ -151,7 +151,7 @@ private struct TriggerGuide: Identifiable {
             whatYouGet: "Start dictation and Whisperio lives in the Dynamic Island — with a Stop button — while you use other apps.",
             steps: [
                 GuideStep(icon: "mic.fill", title: "Start dictation any way you like",
-                          detail: "Action Button, Back Tap, keyboard or widget — recording begins on-device."),
+                          detail: "Action Button, Back Tap, keyboard or widget — recording begins."),
                 GuideStep(icon: "capsule.portrait", title: "Watch the Dynamic Island",
                           detail: "A live waveform appears at the top of your screen. Whisperio keeps listening as you switch apps."),
                 GuideStep(icon: "hand.tap.fill", title: "Long-press to expand",
@@ -171,6 +171,7 @@ private struct TriggerGuide: Identifiable {
 // "Set up dictation triggers" — lists every trigger with a short blurb; taps drill into a guide.
 struct TriggerGuidesView: View {
     @Environment(\.wz) private var t
+    @EnvironmentObject private var settings: SettingsStore
     var onBack: () -> Void
     @State private var open: TriggerGuide?
 
@@ -194,9 +195,10 @@ struct TriggerGuidesView: View {
                             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(t.line, lineWidth: 1))
                         }
 
-                        StateBanner(tone: .ok, icon: "lock",
-                                    title: "On-device by default",
-                                    sub: "Every trigger records privately on your iPhone. Your words never leave unless you turn on a cloud engine.")
+                        StateBanner(tone: settings.dictationPrivacy == .onDevice ? .ok : .warn,
+                                    icon: settings.dictationPrivacy == .onDevice ? "lock" : "cloud",
+                                    title: "The same engine for every trigger",
+                                    sub: settings.dictationPrivacyNote)
 
                         Text("Honest by design: iOS never lets one app type into another for you. Most triggers copy your words to the clipboard so you paste them; the keyboard bounces to Whisperio and swipes back. Nothing happens behind your back.")
                             .font(WZFont.mono(11)).foregroundStyle(t.faint).lineSpacing(3)
@@ -245,6 +247,7 @@ struct TriggerGuidesView: View {
 // One clear, numbered, visual guide for a single trigger.
 private struct TriggerGuideDetail: View {
     @Environment(\.wz) private var t
+    @EnvironmentObject private var settings: SettingsStore
     let guide: TriggerGuide
     var onClose: () -> Void
 
@@ -284,9 +287,10 @@ private struct TriggerGuideDetail: View {
                         honestNote
 
                         HStack(spacing: 6) {
-                            WIcon("lock", size: 12).foregroundStyle(t.green)
-                            Text("Records on-device by default")
-                                .font(WZFont.mono(11.5)).foregroundStyle(t.green)
+                            let stays = settings.dictationPrivacy == .onDevice
+                            WIcon(stays ? "lock" : "cloud", size: 12).foregroundStyle(stays ? t.green : t.amber)
+                            Text(settings.dictationPrivacyNote)
+                                .font(WZFont.mono(11.5)).foregroundStyle(stays ? t.green : t.amber)
                             Spacer(minLength: 0)
                         }
                     }

@@ -106,7 +106,7 @@ struct DigestPromptEditorView: View {
     private var autoCategorizeGroup: some View {
         SettGroup {
             SettRow(icon: "spark", label: "Auto-categorize",
-                    sub: "Sort every note into a category as it’s transcribed · on-device",
+                    sub: "Sort every note into a category as it’s transcribed",
                     last: true) {
                 WToggle(on: autoCategorize)
             }
