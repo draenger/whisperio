@@ -160,6 +160,11 @@ const fetchStub = async (url: string, init: RequestInit = {}): Promise<Response>
   return response(reply)
 }
 
+const recordSTT = vi.fn()
+vi.mock('../src/main/usageTracker', async (original) => ({
+  ...(await original<object>()), recordSTT: (o: unknown) => recordSTT(o), recordLLM: () => {}
+}))
+
 import { transcribeAudio, transcribeConversation, cleanupOnDemand, rewriteClipboardForCommand, __resetCleanupCandidatesCacheForTests } from '../src/main/transcribe'
 
 const audio = Buffer.from('audio')
@@ -233,6 +238,8 @@ describe('dictation', () => {
     if (requests === 2) expect(await said).toBe('dzień dobry')
     else await expect(said).rejects.toThrow('OpenAI API error 400')
     expect(calls.map((c) => c.fields!.model[0])).toEqual(['gpt-transcribe', 'gpt-4o-transcribe'].slice(0, requests))
+    // The cost is counted for the model that did the work.
+    if (requests === 2) expect(recordSTT).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gpt-4o-transcribe' }))
     expect(problems).toEqual([])
   })
 })
@@ -254,6 +261,18 @@ describe('conversation', () => {
     else expect((await said).text).toBe('x')
     expect(calls).toHaveLength(1)
     expect(hosts()).toEqual(['api.openai.com'])
+  })
+
+  it.each([['before', Date.UTC(2027, 1, 25, 12), 'OpenAI API error 400'], ['after', Date.UTC(2027, 1, 26), 'can tell speakers apart']])('a bare 400 %s the last day says what it means then', async (_when, now, message) => {
+    vi.setSystemTime(now)
+    settings({})
+    replies = [json(400, {})]
+    GONE['gpt-4o-transcribe-diarize'] = Infinity // the answer does not name the model
+    try {
+      await expect(settled(transcribeConversation(audio, 'a.webm'))).rejects.toThrow(message)
+    } finally {
+      GONE['gpt-4o-transcribe-diarize'] = Date.UTC(2027, 1, 26)
+    }
   })
 
   it.each(['openai', 'assemblyai'].flatMap((id) => FAILURES.map(([name, reply]) => [id, name, reply] as const)))('%s: %s is an error, sent once and to nobody else', async (id, _name, reply) => {
