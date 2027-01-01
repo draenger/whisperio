@@ -33,7 +33,7 @@ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   return new Response(JSON.stringify({ data: [], choices: [{ message: { content: h.answer } }] }))
 })
 
-import { aiRecipient, summarizeDay } from '../src/main/daySummary'
+import { __forgetQuestionsForTests, aiRecipient, summarizeDay } from '../src/main/daySummary'
 import { __resetCleanupCandidatesCacheForTests } from '../src/main/cleanup'
 
 const DAY = '2027-01-02'
@@ -43,6 +43,7 @@ const note = (id: string, timestamp: number, transcription: string, over = {}): 
 
 beforeEach(() => {
   __resetCleanupCandidatesCacheForTests()
+  __forgetQuestionsForTests()
   vi.spyOn(console, 'info').mockImplementation(() => {})
   Object.assign(h, { sent: [], saved: [], keep: true, answer: 'You planned the report.' })
   h.settings = { cleanupEnabled: true, aiProvider: 'openai', openaiApiKey: 'sk', summaryRecipient: '' }
@@ -59,6 +60,7 @@ describe('summarizeDay', () => {
   })
 
   it('sends the notes of that day in their order, keeps the summary, and does not ask again', async () => {
+    await summarizeDay(DAY)
     expect(await summarizeDay(DAY, 'OpenAI')).toMatchObject({ status: 'done', digest: { text: 'You planned the report.', by: 'OpenAI', from: ['a', 'b'] } })
     expect(h.sent.map((s) => s.host)).toEqual(['api.openai.com'])
     expect(h.sent[0].body).toMatch(/\[09:05\] first note.*\[14:05\] second note/)
@@ -74,6 +76,26 @@ describe('summarizeDay', () => {
     Object.assign(h.settings, { aiProvider: 'local', aiBaseUrl: 'http://192.168.1.5:11434' })
     expect(await summarizeDay(DAY)).toMatchObject({ status: 'confirm', recipient: '192.168.1.5:11434' })
     expect(h.sent).toEqual([])
+  })
+
+  it('takes a yes only as the answer to the question just asked', async () => {
+    Object.assign(h.settings, { anthropicApiKey: 'a', aiBaseUrl: 'https://box.local', aiProvider: 'local' })
+    expect(await summarizeDay('2027-01-03', 'box.local')).toMatchObject({ status: 'confirm' }) // never asked
+    expect(await summarizeDay(DAY, 'box.local')).toMatchObject({ status: 'confirm' }) // asked about another day
+    h.settings.aiBaseUrl = 'http://box.local' // the same name on the button, but another server
+    expect(await summarizeDay(DAY, 'box.local')).toMatchObject({ status: 'confirm' })
+    expect(h.sent).toEqual([])
+    expect(await summarizeDay(DAY, 'box.local')).toMatchObject({ status: 'done' })
+    h.settings.aiBaseUrl = 'https://box.local'
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'confirm' })
+    expect(h.sent.map((s) => s.host)).toEqual(['box.local'])
+  })
+
+  it('does not hand the text to another provider when the named one has no key', async () => {
+    Object.assign(h.settings, { aiProvider: '', openaiApiKey: '', anthropicApiKey: 'a' })
+    await summarizeDay(DAY)
+    expect(await summarizeDay(DAY, 'OpenAI')).toMatchObject({ status: 'error' })
+    expect(h.sent.map((s) => s.host).filter((x) => x !== '127.0.0.1:8178')).toEqual([])
   })
 
   it('does not ask when the text stays on this computer', async () => {

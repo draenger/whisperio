@@ -366,6 +366,8 @@ app.whenReady().then(() => {
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.
     const newSettings = { ...(incoming as Parameters<typeof saveSettingsWithKeys>[0]) }
     delete newSettings.encryptHistory
+    // Who the user agreed to send a day to. Only the answer to that question may change it (daySummary.ts).
+    delete newSettings.summaryRecipient
     const before = loadSettings()
     const prevChecks = before.checkForUpdates !== false
     const saved = saveSettingsWithKeys(newSettings)

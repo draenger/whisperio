@@ -714,6 +714,7 @@ export function RecordingsView(): ReactElement {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           {cleanupDefaults.cleanupEnabled && dayWithText.has(dayKey) && !digests[dayKey] && (
                             <button
+                              id={`summarize-${dayKey}`}
                               onClick={() => handleSummarize(dayKey)}
                               disabled={summaries[dayKey]?.kind === 'busy'}
                               style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
@@ -768,7 +769,10 @@ export function RecordingsView(): ReactElement {
                         newer={digests[dayKey] ? recordings.filter((r) => r.status === 'completed' && r.transcription && dayKeyOf(r.timestamp) === dayKey && !digests[dayKey].from.includes(r.id)).length : 0}
                         state={summaries[dayKey]}
                         onRun={(agreed) => handleSummarize(dayKey, agreed)}
-                        onClose={() => setSummary(dayKey)}
+                        onClose={() => {
+                          setSummary(dayKey)
+                          requestAnimationFrame(() => document.getElementById(`summarize-${dayKey}`)?.focus())
+                        }}
                         onRemove={() => handleRemoveSummary(dayKey)}
                       />
                     )}

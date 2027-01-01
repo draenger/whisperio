@@ -35,6 +35,10 @@ export function aiRecipient(settings: AppSettings): { name: string; onDevice: bo
 }
 
 const running = new Set<string>()
+/** Who the user was asked about, by day. A yes counts only as the answer to that question, and only once. */
+const asked = new Map<string, string>()
+/** Test hook. */
+export const __forgetQuestionsForTests = (): void => asked.clear()
 const error = (message: string): DaySummaryResult => ({ status: 'error', message })
 
 /** `agreed` is the recipient the user has just agreed to. It counts only for that one, and is remembered. */
@@ -49,9 +53,14 @@ export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DayS
   if (notes.length === 0) return error('There is no text from this day.')
 
   const to = aiRecipient(settings)
-  if (!to.onDevice && settings.summaryRecipient !== to.name) {
-    if (agreed !== to.name) return { status: 'confirm', recipient: to.name, count: notes.length }
-    saveSettings({ summaryRecipient: to.name })
+  // The whole address, not the name on the button: https and http on one host are two recipients.
+  const recipient = ownAiServer(settings) || to.name
+  if (!to.onDevice && settings.summaryRecipient !== recipient) {
+    const answered = asked.get(day) === recipient && agreed === to.name
+    asked.set(day, recipient)
+    if (!answered) return { status: 'confirm', recipient: to.name, count: notes.length }
+    asked.delete(day)
+    saveSettings({ summaryRecipient: recipient })
   }
 
   const text = notes.map((r) => `[${timeOf(new Date(r.timestamp))}] ${r.transcription!.trim()}`).join('\n\n')
@@ -59,11 +68,13 @@ export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DayS
   if (running.has(day)) return error('This day is being summarized already.')
   running.add(day)
   try {
-    const provider = await selectProvider(settings, buildCleanupCandidates(settings))
+    // By name: with none set the first one with a key would be taken, and that is not who the user agreed to.
+    const aiProvider = settings.aiProvider || 'openai'
+    const provider = await selectProvider({ ...settings, aiProvider }, buildCleanupCandidates(settings))
     const result = await summarizeNotes(text, day, provider, AbortSignal.timeout(TIMEOUT_MS))
     if (!provider || !result.ok) return error(`${to.onDevice ? 'The local model' : to.name} did not give a summary. ${hint(settings)}`)
     // The chosen one was away and the model on this computer answered.
-    const by = provider.id === (settings.aiProvider || 'openai') ? to.name : 'this computer'
+    const by = provider.id === aiProvider ? to.name : 'this computer'
     const digest: DayDigest = { text: result.text, at: Date.now(), by, from: notes.map((r) => r.id) }
     if (!(await saveDigest(day, digest))) return error('A recording of this day was deleted meanwhile. Please try again.')
     return { status: 'done', digest }

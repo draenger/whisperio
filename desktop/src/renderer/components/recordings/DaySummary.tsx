@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactElement } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 
 /** Mirrors recordingStore.ts's DayDigest. */
@@ -20,6 +20,8 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
   onRemove: () => void
 }): ReactElement | null {
   const [copied, setCopied] = useState(false)
+  const question = useId()
+  const box = useRef<HTMLDivElement>(null)
   if (!digest && !state) return null
   const small: CSSProperties = { ...button, padding: '4px 10px', fontSize: '11px' }
   const row: CSSProperties = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }
@@ -33,20 +35,28 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
 
   return (
     <div
+      ref={box}
+      tabIndex={-1}
       data-testid="day-summary"
       style={{
-        display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px', borderRadius: '14px',
+        outline: 'none', display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px', borderRadius: '14px',
         background: theme.bgSecondary, border: `1px solid ${theme.border}`, borderLeft: `3px solid ${theme.accent}`
       }}
     >
       {state?.kind === 'ask' && (
-        <div role="alertdialog" aria-label="Who gets the text" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span style={{ fontSize: 13, lineHeight: 1.5, color: theme.text }}>
+        <div
+          role="alertdialog"
+          aria-label="Who gets the text"
+          aria-describedby={question}
+          onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
+          <span id={question} style={{ fontSize: 13, lineHeight: 1.5, color: theme.text }}>
             The text of {state.count} recording{state.count !== 1 ? 's' : ''} from this day will be sent to <b>{state.recipient}</b>, the AI
             provider from your settings. The audio is not sent. Next time it goes there without asking.
           </span>
           <div style={row}>
-            <button style={small} onClick={() => onRun(state.recipient)}>Send to {state.recipient}</button>
+            <button style={small} onClick={() => { box.current?.focus(); onRun(state.recipient) }}>Send to {state.recipient}</button>
             {/* Not on "Send": Enter pressed twice must not count as a yes. */}
             <button autoFocus style={small} onClick={onClose}>Cancel</button>
           </div>
