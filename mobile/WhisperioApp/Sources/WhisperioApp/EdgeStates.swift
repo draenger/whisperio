@@ -166,7 +166,6 @@ struct OldDeviceView: View {
                         .padding(.horizontal, 16)
                         .background(t.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(t.line, lineWidth: 1))
-                        FlowLine(cloud: settings.dictationPrivacy != .onDevice)
                         Text("Whisper works without the internet once its model is downloaded in Settings → Models. You can still review, edit and export transcripts.")
                             .font(WZFont.ui(13)).foregroundStyle(t.muted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     }
