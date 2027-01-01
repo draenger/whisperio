@@ -42,6 +42,8 @@ async function start() {
 type App = Awaited<ReturnType<typeof start>>
 
 const file = (): string => join(h.dir, 'settings.json')
+/** Without it, each of the other signs of an earlier start has to do on its own. */
+const removeKeys = (): void => rmSync(join(h.dir, 'provider-keys.enc.json'))
 const audio = Buffer.alloc(4000)
 
 async function expectNothingSent(app: App, why: string): Promise<void> {
@@ -132,13 +134,15 @@ describe('settings that cannot be read', () => {
   it('deleted while the app runs: what was read last stays in force, also after a restart', async () => {
     const app = await start()
     app.loadSettings()
+    removeKeys()
     rmSync(file())
     expect(app.getEffectiveSettings().providerChain).toEqual(['groq'])
-    expect((await start()).getEffectiveSettings()).toMatchObject({ providerChain: ['groq'], groqApiKey: 'gsk-1' })
+    expect((await start()).getEffectiveSettings().providerChain).toEqual(['groq'])
   })
 
   it('killed after a damaged file was moved away, before the new one was written: still not a first start', async () => {
     renameSync(file(), join(h.dir, 'settings.corrupt-1.json'))
+    removeKeys()
     await expectNothingSent(await start(), 'was damaged or is missing, so nothing was sent')
   })
 
@@ -147,6 +151,7 @@ describe('settings that cannot be read', () => {
     h.busy = true
     expect(app.loadSettings().settingsUnknown).toBe('unreadable')
     rmSync(file())
+    removeKeys()
     h.busy = false
     await expectNothingSent(app, 'was damaged or is missing, so nothing was sent')
   })

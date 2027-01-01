@@ -312,7 +312,10 @@ describe('SettingsForm — settings.load() failure handling', () => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai'], settingsUnknown: 'damaged' }) })
     const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
     render(createElement(SettingsForm))
-    fireEvent.click(await screen.findByText('Use these settings'))
+    const confirm = await screen.findByText('Use these settings')
+    // Above the first tab, not below it, where nobody sees it.
+    expect(confirm.compareDocumentPosition(screen.getByText('Launch at Windows startup')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(confirm)
     await waitFor(() => expect(screen.queryByText('Use these settings')).toBeNull())
     expect(save.mock.calls[0][0]).not.toHaveProperty('settingsUnknown')
     expect(save.mock.calls.at(-1)![0]).toMatchObject({ settingsUnknown: null })
