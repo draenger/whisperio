@@ -135,6 +135,15 @@ describe('useDictation — saveRecordings gate', () => {
     expect(update).toHaveBeenCalledWith('rec-1', { status: 'failed', error: 'nothing was sent' })
   })
 
+  it('keeps the recording while the settings wait for the person after a damage, whatever they say about saving', async () => {
+    const { save, transcribe } = mockApi({ saveRecordings: false, settingsUnknown: 'damaged' } as never)
+    transcribe.mockRejectedValue(new Error('nothing was sent'))
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startRecording() })
+    await act(async () => { await result.current.stopAndTranscribe(7) })
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('calls recordings.save with the expected args when settings.saveRecordings is true', async () => {
     const { save, update, sendResult } = mockApi({ saveRecordings: true })
     const { result } = renderHook(() => useDictation())

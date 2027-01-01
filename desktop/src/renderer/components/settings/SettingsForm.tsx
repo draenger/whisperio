@@ -967,6 +967,15 @@ export function SettingsForm(): ReactElement {
             <>
               <div style={s.scrollArea}>
                 <div style={s.container}>
+                  {settingsDamaged && (
+                    <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
+                      The settings file was damaged or is missing, so these are the default settings. A damaged file is kept as a
+                      copy. Nothing is sent to any provider until you check Providers and confirm.
+                      <div style={{ marginTop: 8 }}>
+                        <button onClick={() => void confirmSettings()} style={s.button as React.CSSProperties}>Use these settings</button>
+                      </div>
+                    </div>
+                  )}
                   {activeTab === 'general' && (
                     <GeneralTab
                       launchAtStartup={launchAtStartup}
@@ -986,15 +995,6 @@ export function SettingsForm(): ReactElement {
                     />
                   )}
 
-                  {settingsDamaged && (
-                    <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
-                      The settings file was damaged or is missing, so these are the default settings. A damaged file is kept as a
-                      copy. Nothing is sent to any provider until you check Providers and confirm.
-                      <div style={{ marginTop: 8 }}>
-                        <button onClick={() => void confirmSettings()} style={s.button as React.CSSProperties}>Use these settings</button>
-                      </div>
-                    </div>
-                  )}
                   {activeTab === 'providers' && keysUnreadable && (
                     <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
                       Stored API keys cannot be read right now, so some fields are empty. Nothing was deleted. Try again, or type
