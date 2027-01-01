@@ -281,16 +281,16 @@ describe('keyAccessor', () => {
       warn.mockRestore()
     })
 
-    it('still blanks settings.json when deleting a cleared field from the key store throws (best-effort)', () => {
+    it('says so, and saves nothing, when a cleared field cannot be deleted from the key store', () => {
       mockIsEncryptionAvailable.mockReturnValue(true)
       mockDeleteKey.mockImplementation(() => {
         throw new Error('disk full')
       })
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-      saveSettingsWithKeys({ openaiApiKey: '' })
+      expect(() => saveSettingsWithKeys({ openaiApiKey: '' })).toThrow('could not be removed')
 
-      expect(mockSaveSettings).toHaveBeenCalledWith({ openaiApiKey: '' })
+      expect(mockSaveSettings).not.toHaveBeenCalled()
       errSpy.mockRestore()
     })
 

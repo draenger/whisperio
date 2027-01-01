@@ -89,8 +89,12 @@ export function getEffectiveSettings(): AppSettings {
   return { ...settings, ...overlay, ...sessionOverlay }
 }
 
-/** Keys that are stored but cannot be read now. Settings show them as empty, and must not take that for "removed". */
-export const unreadableKeys = (): ProviderKeyField[] => PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && isKeyUnreadable(f))
+/**
+ * Keys that are stored but could not be read for `seen`. Settings show them as empty, and must not take that for
+ * "removed". The file may be free again by now, so a stored key that `seen` lacks counts as well.
+ */
+export const unreadableKeys = (seen: AppSettings): ProviderKeyField[] =>
+  PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && (isKeyUnreadable(f) || (!seen[f] && getKey(f) !== null)))
 
 /**
  * Write (or clear) a single provider-key field to the key store, with a
@@ -105,12 +109,13 @@ export const unreadableKeys = (): ProviderKeyField[] => PROVIDER_KEY_FIELDS.filt
  */
 function writeKeyField(field: ProviderKeyField, value: string): boolean {
   if (!value) {
-    // Clearing: best-effort delete. Always safe to blank the settings.json
-    // copy too — there is nothing left to lose either way.
+    // Clearing. When it fails the save must fail too: Settings send a removal only once, so "Saved" would
+    // leave a key on disk that the user took out.
     try {
       deleteKey(field)
     } catch (err) {
       console.error(`[Whisperio] failed to delete provider key "${field}" from the key store (${errName(err)}).`)
+      throw new Error('The API key could not be removed. Try again shortly.')
     }
     return true
   }
@@ -149,6 +154,8 @@ export function saveSettingsWithKeys(partial: Partial<AppSettings>): AppSettings
   if (areSettingsUnavailable()) {
     throw new Error('Settings file could not be read; refusing to overwrite it. Try again shortly.')
   }
+  // A key the store refused earlier is in memory only. Settings do not send it again, so try it here.
+  if (isEncryptionAvailable()) partial = { ...Object.fromEntries(sessionKeys), ...partial }
   const jsonPatch: Partial<AppSettings> = { ...partial }
   if (isEncryptionAvailable()) {
     let sessionOnly = false

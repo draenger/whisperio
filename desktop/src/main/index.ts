@@ -383,7 +383,10 @@ app.whenReady().then(() => {
       if (!w.isDestroyed()) w.webContents.send('settings:secure-storage-warning', message)
     }
   })
-  ipcMain.handle('settings:load', guard(() => ({ ...getEffectiveSettings(), unreadableKeys: unreadableKeys() })))
+  ipcMain.handle('settings:load', guard(() => {
+    const settings = getEffectiveSettings()
+    return { ...settings, unreadableKeys: unreadableKeys(settings) }
+  }))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
     // encryptHistory is owned by history:encryption:set (which proves the key works and rewrites the
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.

@@ -17,6 +17,7 @@ vi.mock('../src/main/settingsManager', () => ({
 }))
 vi.mock('../src/main/secure/keyAccessor', () => ({
   saveSettingsWithKeys: vi.fn(),
+  unreadableKeys: vi.fn(() => []),
   getEffectiveSettings: vi.fn(() => ({ githubRepo: 'me/repo', githubBranch: 'main' }))
 }))
 vi.mock('../src/main/secretVault', () => ({

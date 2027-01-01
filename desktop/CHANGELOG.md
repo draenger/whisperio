@@ -32,6 +32,8 @@ API keys:
   that you changed, and say when a stored key cannot be read.
 - When the file with the keys was held by another program, saving one key could remove the others. It is no longer written
   over then.
+- A key that could not be removed, for the same reason, is no longer reported as saved: Settings say so, and the next
+  change tries again. A new key that could not be stored is tried again with the next change, too.
 - GitHub sync: keys that cannot be read are not pushed as empty ones over the good copy, and an empty key in the copy does
   not delete the one on this computer.
 

@@ -228,7 +228,7 @@ export async function pushSecrets(opts: PushOptions = {}): Promise<SyncResult> {
   const repo = settings.githubRepo
   if (!repo) throw new Error('No repository selected')
   const branch = settings.githubBranch || undefined
-  const unreadable: readonly string[] = unreadableKeys()
+  const unreadable: readonly string[] = unreadableKeys(settings)
   if (SECRET_KEYS.some((k) => unreadable.includes(k))) {
     throw new Error('Some API keys on this computer cannot be read right now, so nothing was pushed. Please try again.')
   }

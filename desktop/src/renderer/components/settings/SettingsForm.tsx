@@ -725,7 +725,7 @@ export function SettingsForm(): ReactElement {
   }, [])
 
   // --- Save ---
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (): Promise<boolean> => {
     // Built as a plain `const` (not passed inline) so the AI Cleanup fields —
     // not yet on preload's AppSettings type, see SettingsWithCleanup above —
     // don't trip TS's excess-property check the way an inline object literal
@@ -793,13 +793,14 @@ export function SettingsForm(): ReactElement {
       withoutUnchangedKeys(payload, knownKeys.current) as unknown as Parameters<Window['api']['settings']['save']>[0]
     ).then(() => true, () => false)
     setSaveError(!ok)
-    if (!ok) return
+    if (!ok) return false
     knownKeys.current = keysOf(payload)
     setSaved(true)
     // Saved pulse duration per docs/design/wz-shell-excerpts.jsx's auto-save
     // affordance contract (1400ms) — the footer flips back to the resting
     // "Changes save automatically" copy after this.
     setTimeout(() => setSaved(false), 1400)
+    return true
   }, [
     providerChain, apiKey, openaiBaseUrl, whisperModel, elevenlabsApiKey, replicateApiKey, sttReplicateModel,
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
@@ -979,8 +980,9 @@ export function SettingsForm(): ReactElement {
                     <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
                       Stored API keys cannot be read right now, so some fields are empty. Nothing was deleted. Try again, or type
                       a key to replace the stored one.
+                      {/* Save first: loading puts back what is stored, over a key typed just now. */}
                       <div style={{ marginTop: 8 }}>
-                        <button onClick={() => void loadSettings()} style={s.button as React.CSSProperties}>Try again</button>
+                        <button onClick={() => void handleSave().then((ok) => { if (ok) void loadSettings() })} style={s.button as React.CSSProperties}>Try again</button>
                       </div>
                     </div>
                   )}
