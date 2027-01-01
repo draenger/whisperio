@@ -370,7 +370,7 @@ struct WZPhoneView: View {
     // Auto-clean (Storage & data): erase recordings older than the user's retention window.
     // Runs off the same foreground hooks as consumePending() — opt-in, off by default.
     private func runAutoClean() {
-        guard settings.settings.autoDeleteEnabled else { return }
+        guard AutoDelete.runsHere, settings.settings.autoDeleteEnabled else { return }
         let days = max(1, settings.settings.autoDeleteAfterDays)
         let cutoff = Date().addingTimeInterval(-Double(days) * 24 * 3600)
         for r in recordings.items where r.timestamp < cutoff {
