@@ -163,6 +163,18 @@ export function allKeysReadable(): boolean {
   }
 }
 
+/** There is a stored key, or a file that may hold one, and it cannot be read now: unknown, not empty. */
+export function isKeyUnreadable(name: string): boolean {
+  if (!isEncryptionAvailable()) return false
+  try {
+    if (!existsSync(storePath())) return false
+    const store = JSON.parse(readFileSync(storePath(), 'utf-8')) as EncryptedStore
+    return !!store[name] && getKey(name) === null
+  } catch {
+    return true
+  }
+}
+
 /** Names of all keys currently stored (not their values). Empty array when
  * encryption is unavailable. */
 export function listKeys(): string[] {
@@ -210,7 +222,7 @@ export function readWeakBackendKeys(): Record<string, string> {
  * resurrected by the session rescue on the next launch. Atomic write.
  */
 export function dropWrappedEntry(name: string): void {
-  const store = readStore()
+  const store = readStore(true)
   if (!(name in store)) return
   delete store[name]
   writeStore(store)
@@ -249,11 +261,11 @@ export function rewrapWeakEntries(): { rewrapped: number; failed: number } {
       const value = safeStorage.decryptString(Buffer.from(oldBlob, 'base64'))
       const fresh = safeStorage.encryptString(value)
       if (safeStorage.decryptString(fresh) !== value) throw new Error('verify')
-      const store = readStore()
+      const store = readStore(true)
       store[name] = fresh.toString('base64')
       writeStore(store)
       if (getKey(name) !== value) {
-        const back = readStore()
+        const back = readStore(true)
         back[name] = oldBlob
         writeStore(back)
         result.failed++

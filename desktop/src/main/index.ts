@@ -20,6 +20,7 @@ import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
 import { applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
+  unreadableKeys,
   getEffectiveSettings,
   saveSettingsWithKeys,
   setSecureStorageWarningListener,
@@ -397,13 +398,14 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:load', guard(() => {
     const settings = getEffectiveSettings()
     rememberKnownKeys(settings)
-    return settings
+    return { ...settings, unreadableKeys: unreadableKeys() }
   }))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
     // encryptHistory is owned by history:encryption:set (which proves the key works and rewrites the
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.
     const newSettings = { ...(incoming as Parameters<typeof saveSettingsWithKeys>[0]) }
     delete newSettings.encryptHistory
+    delete (newSettings as { unreadableKeys?: unknown }).unreadableKeys
     // Who the user agreed to send a day to. Only the answer to that question may change it (daySummary.ts).
     delete newSettings.summaryRecipient
     delete newSettings.sortRecipient

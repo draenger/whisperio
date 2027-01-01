@@ -33,7 +33,7 @@ vi.mock('fs', () => ({
 }))
 
 import { app, safeStorage } from 'electron'
-import { allKeysReadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
+import { isKeyUnreadable, allKeysReadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
 
 const STORE_PATH = join('/mock/userData', 'provider-keys.enc.json')
 
@@ -123,6 +123,35 @@ describe('keyStore', () => {
       expect(allKeysReadable()).toBe(false)
       mockReadFileSync.mockReturnValue('{ damaged')
       expect(allKeysReadable()).toBe(false)
+    })
+  })
+
+  describe('a key that cannot be read now', () => {
+    const busy = (): void => { mockReadFileSync.mockImplementation(() => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }) }) }
+
+    it('does not cost the other keys when one is written or deleted', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      setKey('openaiApiKey', 'sk-1')
+      setKey('groqApiKey', 'gsk-1')
+      const before = disk[STORE_PATH]
+      busy()
+      expect(() => setKey('groqApiKey', 'gsk-2')).toThrow()
+      expect(() => deleteKey('groqApiKey')).toThrow()
+      expect(disk[STORE_PATH]).toBe(before)
+    })
+
+    it('is unknown, not empty', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(isKeyUnreadable('openaiApiKey')).toBe(false) // no file yet
+      setKey('openaiApiKey', 'sk-1')
+      expect(isKeyUnreadable('openaiApiKey')).toBe(false)
+      expect(isKeyUnreadable('groqApiKey')).toBe(false) // never stored
+      vi.mocked(safeStorage.decryptString).mockImplementationOnce(() => { throw new Error('DPAPI') })
+      expect(isKeyUnreadable('openaiApiKey')).toBe(true)
+      busy()
+      expect(isKeyUnreadable('openaiApiKey')).toBe(true)
+      mockReadFileSync.mockReturnValue('{ damaged')
+      expect(isKeyUnreadable('openaiApiKey')).toBe(true)
     })
   })
 

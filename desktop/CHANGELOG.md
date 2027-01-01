@@ -12,6 +12,8 @@
 - "Your text is in Recordings" is said only when it is there.
 - An API key that could not be stored or removed is no longer "Saved". While the file with the keys is held by another
   program, it is not written over, so the other keys stay.
+- A stored API key that could not be read when Settings opened was shown as an empty field, and the next change of any
+  setting deleted it. Settings now send only the keys that you changed, and say when a stored key cannot be read.
 - GitHub sync does not replace the copy there with empty keys when the keys on this computer cannot be read. "Pulled" says
   how many keys could not be stored.
 - "Erase all" and switching on encryption count safety copies that could not be deleted. Such a copy is deleted at the next
