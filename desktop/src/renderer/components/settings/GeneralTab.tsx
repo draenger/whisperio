@@ -1,6 +1,7 @@
 import { type ReactElement } from 'react'
 import { useTheme as useThemeHook } from '../../ThemeContext'
 import { type Theme, type ThemeChoice, tint, ACCENTS, ACCENT_ORDER, ACCENT_LABELS } from '../../theme'
+import { TEXT_SIZES } from '../../../shared/textSize'
 import { makeStyles } from './styles'
 import { Keycaps, Segmented, ToggleRow, SectionHeader } from './controls'
 
@@ -86,7 +87,7 @@ export function GeneralTab({
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }): ReactElement {
-  const { choice, setMode, accent, setAccent } = useThemeHook()
+  const { choice, setMode, accent, setAccent, textSize, setTextSize } = useThemeHook()
 
   return (
     <>
@@ -191,6 +192,13 @@ export function GeneralTab({
             </div>
           </div>
           <Segmented options={THEME_MODE_OPTIONS} value={choice} onChange={setMode} theme={theme} />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14, paddingTop: 16, marginTop: 14, borderTop: `1px solid ${theme.border}` }}>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <div style={{ fontSize: 14, fontWeight: 500, color: theme.text }}>Text size</div>
+            <div style={{ fontSize: 12.5, color: theme.textMuted, marginTop: 2 }}>In Settings and Recordings. Also with {/Mac/i.test(navigator.platform) ? 'Cmd' : 'Ctrl'} and +, - or 0.</div>
+          </div>
+          <Segmented options={TEXT_SIZES.map((n) => ({ value: String(n), label: `${n}%` }))} value={String(textSize)} onChange={(v) => setTextSize(Number(v))} theme={theme} />
         </div>
         <div
           style={{

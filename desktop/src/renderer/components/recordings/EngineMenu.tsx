@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
+import { pageZoom } from '../../ThemeContext'
 
 /** An engine that can transcribe this recording now. `on` = turned on in Providers, `goesTo` null = stays on this computer. */
 export interface EngineChoice { id: string; label: string; on: boolean; goesTo: string | null }
@@ -54,7 +55,7 @@ export function EngineMenu({ theme, style, disabled, load, onPick }: {
         disabled={disabled}
         onClick={(e) => {
           if (engines) return setEngines(null)
-          setToLeft(e.currentTarget.getBoundingClientRect().left + MENU_WIDTH > window.innerWidth - 16)
+          setToLeft(e.currentTarget.getBoundingClientRect().left / pageZoom() + MENU_WIDTH > window.innerWidth / pageZoom() - 16)
           void load().catch(() => []).then(setEngines)
         }}
         style={{ ...style, padding: '8px 9px', opacity: disabled ? 0.6 : 1, cursor: disabled ? 'default' : 'pointer' }}

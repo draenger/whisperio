@@ -636,7 +636,7 @@ export function SettingsForm(): ReactElement {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: theme.bg }}>
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: theme.bg }}>
         <TitleBar title="Whisperio Settings" />
         <div style={{ ...s.container, justifyContent: 'center', alignItems: 'center' }}>
           <p style={{ color: theme.textMuted }}>Loading...</p>
@@ -647,7 +647,7 @@ export function SettingsForm(): ReactElement {
 
   if (loadError) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: theme.bg }}>
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: theme.bg }}>
         <TitleBar title="Whisperio Settings" />
         <div style={{ ...s.container, justifyContent: 'center', alignItems: 'center', gap: '12px' }}>
           <p style={{ color: theme.textMuted }}>Failed to load settings.</p>
@@ -661,7 +661,7 @@ export function SettingsForm(): ReactElement {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: theme.bg }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: theme.bg }}>
       <TitleBar title={activeTab === 'recordings' ? 'Whisperio Recordings' : 'Whisperio Settings'} />
 
       <UpdateBanner state={updater} theme={theme} />

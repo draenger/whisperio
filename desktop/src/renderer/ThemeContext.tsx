@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode, type ReactElement } from 'react'
 import { type ThemeMode, type ThemeChoice, type Theme, type AccentColor, buildTheme, DEFAULT_ACCENT, ACCENT_ORDER } from './theme'
+import { stepTextSize, TEXT_SIZES } from '../shared/textSize'
 
 /* Known theme modes, in the order the settings Segmented control renders them.
    Anything else coming out of persisted settings (old build, corrupted JSON,
@@ -50,6 +51,9 @@ interface ThemeContextValue {
   toggleTheme: () => void
   setMode: (mode: ThemeChoice) => void
   setAccent: (accent: AccentColor) => void
+  /** In percent. Also Ctrl and +, - or 0. */
+  textSize: number
+  setTextSize: (percent: number) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -59,7 +63,9 @@ const ThemeContext = createContext<ThemeContextValue>({
   theme: buildTheme('dark', DEFAULT_ACCENT),
   toggleTheme: () => {},
   setMode: () => {},
-  setAccent: () => {}
+  setAccent: () => {},
+  textSize: 100,
+  setTextSize: () => {}
 })
 
 // A refused save (settings file locked) must not crash or leave an unhandled rejection;
@@ -83,6 +89,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
       if (settings.theme) {
         setModeState(coerceMode(settings.theme))
       }
+      if (TEXT_SIZES.includes(settings.textSize)) setTextSizeState(settings.textSize)
       if (settings.accentColor) {
         setAccentState(coerceAccent(settings.accentColor))
       }
@@ -104,6 +111,27 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
     setAccentState(next)
     persistQuietly({ accentColor: next })
   }, [])
+
+  const [textSize, setTextSizeState] = useState(100)
+  const setTextSize = useCallback((next: number) => {
+    setTextSizeState(next)
+    persistQuietly({ textSize: next })
+  }, [])
+  // The page itself, not the zoom of the window: that one is shared by all windows, and the recording bar must keep its size.
+  useEffect(() => {
+    document.body.style.setProperty('zoom', String(textSize / 100))
+  }, [textSize])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey)) return
+      const step = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' ? -1 : e.key === '0' ? 0 : null
+      if (step === null) return
+      e.preventDefault()
+      setTextSize(stepTextSize(textSize, step))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [textSize, setTextSize])
 
   const theme = buildTheme(mode, accent)
 
@@ -221,11 +249,14 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
   }, [theme, mode])
 
   return (
-    <ThemeContext.Provider value={{ mode, choice, accent, theme, toggleTheme, setMode, setAccent }}>
+    <ThemeContext.Provider value={{ mode, choice, accent, theme, toggleTheme, setMode, setAccent, textSize, setTextSize }}>
       {children}
     </ThemeContext.Provider>
   )
 }
+
+/** Positions on the screen are in real pixels, sizes in styles in those of the page. This many of the first make one of the second. */
+export const pageZoom = (): number => Number(document.body.style.getPropertyValue('zoom')) || 1
 
 export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext)

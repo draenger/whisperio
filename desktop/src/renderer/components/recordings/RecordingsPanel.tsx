@@ -1069,7 +1069,7 @@ function walkRows(e: KeyboardEvent<HTMLDivElement>): void {
 export function RecordingsPanel(): ReactElement {
   const { theme } = useTheme()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: theme.bg }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: theme.bg }}>
       <TitleBar title="Whisperio Recordings" />
       <main style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         <RecordingsView />

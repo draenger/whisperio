@@ -13,6 +13,7 @@ import { sanitizeSnippets, type Snippet } from './snippets'
 import { DEFAULT_CLEANUP_TEMPLATES, type CleanupTemplate } from '../shared/cleanupTemplates'
 import { currentTextModel } from '../shared/openaiModels'
 import { STOP_AFTER_SILENCE } from '../shared/stopAfterSilence'
+import { TEXT_SIZES } from '../shared/textSize'
 import { currentClaudeModel } from '../shared/claudeModels'
 export { DEFAULT_CLEANUP_TEMPLATES }
 
@@ -179,6 +180,8 @@ export interface AppSettings {
   // 'violet-legacy' (added in STEP0 theming wiring) was removed from the
   // product in VIOLET-OUT — see migrateLegacyTheme() below, which maps any
   // saved 'violet-legacy' value back to 'dark' on load.
+  /** Percent, for the Settings and Recordings windows. */
+  textSize: number
   /** 'system' = light or dark like the other programs. */
   theme: 'dark' | 'light' | 'system'
   accentColor: AccentColor
@@ -346,6 +349,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   // Empty on purpose: a global Ctrl+Shift+C took copying away from terminals. See LEGACY_COMMAND_HOTKEY.
   commandHotkey: '',
   hotkeyMode: 'toggle',
+  textSize: 100,
   theme: 'system',
   accentColor: 'blue',
   inputDeviceId: '',
@@ -699,6 +703,7 @@ export function loadSettings(): LoadedSettings {
   merged.snippets = sanitizeSnippets(merged.snippets)
   // Anything that is not one of the choices means never: a typing error in the file must not delete a history.
   if (!DELETE_AFTER_DAYS.includes(merged.deleteAfterDays)) merged.deleteAfterDays = 0
+  if (!TEXT_SIZES.includes(merged.textSize)) merged.textSize = 100
   if (typeof merged.summaryWish !== 'string') merged.summaryWish = ''
   if (!STOP_AFTER_SILENCE.includes(merged.stopAfterSilence)) merged.stopAfterSilence = 0
   if (merged.deleteAfterWhat !== 'all') merged.deleteAfterWhat = 'audio'

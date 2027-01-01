@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
+import { pageZoom } from '../../ThemeContext'
 import type { CleanupMode, CleanupTemplate, CleanupRequestOptions } from './recording'
 
 /** Space between the menu and the edge of the window. */
@@ -39,8 +40,8 @@ export function CleanupMenu({
   useLayoutEffect(() => {
     const menu = menuRef.current
     if (!open || !menu || !triggerRef.current) return
-    const at = triggerRef.current.getBoundingClientRect().left
-    const over = at + menu.offsetWidth + EDGE - window.innerWidth
+    const at = triggerRef.current.getBoundingClientRect().left / pageZoom()
+    const over = at + menu.offsetWidth + EDGE - window.innerWidth / pageZoom()
     setLeft(over > 0 ? -Math.min(over, at - EDGE) : 0)
     menu.scrollIntoView?.({ block: 'nearest' })
   }, [open, customOpen])

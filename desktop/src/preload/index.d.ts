@@ -170,6 +170,7 @@ export interface AppSettings {
   dictateAndSendHotkey: string
   commandHotkey: string
   hotkeyMode: 'toggle' | 'hold'
+  textSize: number
   theme: 'dark' | 'light' | 'system'
   /** Internal: app version the Linux basic_text warning was last shown for (no UI control). */
   linuxKeyringWarningShownFor: string
