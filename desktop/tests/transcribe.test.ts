@@ -1350,6 +1350,22 @@ describe('cleanupOnDemand', () => {
 // used to construct brand-new LLMProvider instances on every call, so the
 // AvailabilityCache each provider carries (llm/provider.ts) was always
 // empty — every dictation/cleanup paid a fresh live reachability check.
+describe('the OpenAI key and the address of a local model', () => {
+  it.each(['local', 'anthropic', 'replicate'])('%s: a model that does not answer is not asked again with the OpenAI key', async (aiProvider) => {
+    const sent: { url: string; key?: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
+      sent.push({ url, key: init?.headers?.Authorization })
+      throw new Error('refused')
+    }))
+    __resetCleanupCandidatesCacheForTests()
+    mockLoadSettings.mockReturnValue({ aiProvider, aiBaseUrl: 'http://127.0.0.1:11434', openaiApiKey: 'sk-openai', anthropicApiKey: 'a', replicateApiKey: 'r' })
+    await rewriteClipboardForCommand('words', 'shorter').catch(() => {})
+    expect(sent.filter((s) => s.key === 'Bearer sk-openai')).toEqual([])
+    vi.unstubAllGlobals()
+    __resetCleanupCandidatesCacheForTests()
+  })
+})
+
 describe('buildCleanupCandidates caching (availability-cache defeat fix)', () => {
   beforeEach(() => {
     __resetCleanupCandidatesCacheForTests()

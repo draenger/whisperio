@@ -538,7 +538,7 @@ export function RecordingsView(): ReactElement {
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           {!conversationAvailable && !isCapturing && (
             <span style={{ fontSize: 11, color: theme.textMuted, maxWidth: 220, lineHeight: 1.4 }}>
-              Add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key to transcribe conversations
+              To record a conversation, turn on ElevenLabs, OpenAI, Deepgram or AssemblyAI in Providers and add its key
             </span>
           )}
           <button
@@ -550,7 +550,7 @@ export function RecordingsView(): ReactElement {
                 ? isCapturing
                   ? 'Stop conversation recording'
                   : 'Start a new conversation recording'
-                : 'Add an ElevenLabs, OpenAI, Deepgram or AssemblyAI key to transcribe conversations'
+                : 'To record a conversation, turn on ElevenLabs, OpenAI, Deepgram or AssemblyAI in Providers and add its key'
             }
             style={{
               ...s.toolbarButton,

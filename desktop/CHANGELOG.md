@@ -2,11 +2,33 @@
 
 ## Unreleased
 
-## v1.6.1 — 2026-11-04
+## v1.6.2 — 2027-01-01
+
+Privacy fixes for conversation recordings and for the OpenAI key. Built on 1.6.0; it does not contain the 1.6.1
+changes, which were never published. Release notes: docs/release-notes-v1.6.2.md (EN), docs/release-notes-v1.6.2.pl.md (PL).
+Platforms: Windows + Linux (macOS separately).
+
+### Privacy
+- Conversations are sent only to a provider that is turned on in Providers. In 1.5.0, 1.5.1 and 1.6.0 a stored key was
+  enough: a new conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that
+  provider off. If no provider that can tell speakers apart is turned on, nothing is sent and the app says so.
+  Ordinary dictation was not affected.
+- AI cleanup and Command Mode: in 1.5.0, 1.5.1 and 1.6.0, when the AI provider was not OpenAI and did not answer, a
+  second try sent the text together with the saved OpenAI key to the address in "AI Base URL", if that address was on your
+  computer or local network. The app did not tell you. The key no longer goes there.
+- Because that second try is gone, a local model that needs more than 1.5 seconds to respond to the first check is treated
+  as not available: the text stays as it was. It already worked this way for people without an OpenAI key.
+
+### macOS
+- The app can be packaged for macOS again (`plist` gets the 0.8 line of `@xmldom/xmldom`).
+- A recordings folder behind a symlink (macOS: `/var`) no longer makes a valid path for a new file look invalid.
+
+## v1.6.1 — not released
+
+This version was never published. Its changes come with the next release from `main`.
 
 Teal app icon, clear network error messages, and a retry for undeletable plain recordings.
 Release notes: docs/release-notes-v1.6.1.md (EN), docs/release-notes-v1.6.1.pl.md (PL).
-Platforms: Windows now (macOS separately).
 
 ### App icon (PR #108)
 - App, installer, uninstaller, window and tray icons are now the teal ghost from the iOS
