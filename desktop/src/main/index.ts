@@ -12,7 +12,8 @@ import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
-import { reprocessRecording } from './reprocess'
+import { addSoundFile } from './addFile'
+import { cancelReprocess, reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
@@ -773,6 +774,8 @@ app.whenReady().then(() => {
     // The list that asked may be closed by now, and another one open.
     reprocessRecording(id, wav, only).finally(() => sendToAllWindows('recordings:changed'))
   ))
+  ipcMain.handle('recordings:addFile', guard((_e, bytes: unknown, seconds: unknown) => addSoundFile(bytes, seconds).finally(() => sendToAllWindows('recordings:changed'))))
+  ipcMain.handle('recordings:cancelReprocess', guard((_e, id: unknown) => cancelReprocess(id)))
   ipcMain.handle('recordings:categories', guard(() => customCategories()))
   ipcMain.handle('recordings:addCategory', guard((_e, label: unknown) => addCategory(label)))
   ipcMain.handle('recordings:removeCategory', guard((_e, id: unknown) => removeCategory(id).finally(() => sendToAllWindows('recordings:changed'))))

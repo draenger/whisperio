@@ -75,7 +75,7 @@ export function RecordingRow({
         </span>
         <span style={rec.status === 'failed' ? { ...s.recordingText, display: 'block' } : s.recordingText}>
           {working
-            ? 'Transcribing again…'
+            ? rec.status === 'pending' ? 'Transcribing…' : 'Transcribing again…'
             : rec.status === 'completed' && rec.transcription
             ? truncateText(rec.transcription)
             : (rec.status === 'failed' || (rec.status === 'completed' && !rec.transcription)) && rec.error

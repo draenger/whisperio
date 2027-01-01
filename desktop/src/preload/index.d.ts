@@ -404,6 +404,10 @@ export interface RecordingsAPI {
   getAudio: (id: string) => Promise<Buffer | null>
   /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
   reprocess: (id: string, wav?: ArrayBuffer | null, only?: string) => Promise<RecordingEntry | null>
+  /** Ends a transcription that reprocess started. */
+  cancelReprocess: (id: string) => Promise<void>
+  /** A sound file of the user, as a recording that waits for reprocess. */
+  addFile: (bytes: ArrayBuffer, seconds: number) => Promise<RecordingEntry>
   /** The engines this recording could be transcribed with now. `on` = turned on in Providers, `goesTo` null = stays here. */
   engines: (id: string) => Promise<{ id: string; label: string; on: boolean; goesTo: string | null }[]>
   // ROUGH-FIRST on-demand cleanup (v1.4 PR2). See transcribe.ts's

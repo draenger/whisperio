@@ -112,6 +112,14 @@ describe('transcribeAudio', () => {
     expect(bodyStr).toContain('My prompt')
   })
 
+  it('a file of the user goes out under an ending that fits it, because OpenAI goes by that', async () => {
+    mockLoadSettings.mockReturnValue({ openaiApiKey: 'sk-test', transcriptionPrompt: '' })
+    const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'hello' }))
+    mockNetRequest.mockReturnValue(mockReq)
+    await transcribeAudio(Buffer.from([0x49, 0x44, 0x33, 4, 0, 0]), 'recording-1.webm')
+    expect((mockReq.write.mock.calls[0][0] as Buffer).toString('latin1')).toContain('filename="recording-1.mp3"\r\nContent-Type: audio/mpeg')
+  })
+
   it('sets Authorization header with Bearer token', async () => {
     mockLoadSettings.mockReturnValue({ openaiApiKey: 'sk-mykey', transcriptionPrompt: '' })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'hi' }))

@@ -23,6 +23,7 @@ import { DeleteQuestion } from './DeleteQuestion'
 import { Notepad } from './Notepad'
 import { dropPages } from './pageSaver'
 import { WeekRecap } from './WeekRecap'
+import { addFile, takesFiles, TranscribeFile } from './TranscribeFile'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
@@ -484,6 +485,22 @@ export function RecordingsView(): ReactElement {
     }
   }, [loadRecordings])
 
+  /** The file that is being transcribed. Without an id it is still being read. */
+  const [fileAtWork, setFileAtWork] = useState<{ name: string; id?: string } | null>(null)
+  const handleFile = async (file: File): Promise<void> => {
+    setActionError(null)
+    setFileAtWork({ name: file.name })
+    try {
+      const id = await addFile(file)
+      setFileAtWork({ name: file.name, id })
+      await handleReprocess(id)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'The file was not transcribed.')
+    } finally {
+      setFileAtWork(null)
+    }
+  }
+
   const handleDeleteAudio = async (id: string): Promise<void> => {
     setActionError(null)
     const ok = await window.api.recordings.deleteAudio(id).catch(() => false)
@@ -724,6 +741,7 @@ export function RecordingsView(): ReactElement {
               {capturePausedAt === null ? 'Pause' : 'Resume'}
             </button>
           )}
+          {takesFiles() && <TranscribeFile busy={fileAtWork !== null} onFile={(file) => void handleFile(file)} onError={setActionError} style={{ ...s.toolbarButton, opacity: fileAtWork ? 0.5 : 1 }} theme={theme} />}
           <button
             onClick={() => setNotepad((on) => !on)}
             aria-expanded={notepad}
@@ -792,6 +810,13 @@ export function RecordingsView(): ReactElement {
           )}
         </div>
       </div>
+
+      {fileAtWork && (
+        <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 20px', fontSize: 12, color: theme.textSecondary }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Transcribing {fileAtWork.name}…</span>
+          {fileAtWork.id && <button onClick={() => void window.api.recordings.cancelReprocess(fileAtWork.id!)} style={s.toolbarButton}>Cancel</button>}
+        </div>
+      )}
 
       {asking === 'all' && (
         <div style={{ margin: '10px 20px 4px' }}>

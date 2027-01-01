@@ -98,6 +98,8 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category (shared/categories.ts). Absent = none. */
   category?: string
+  /** The copy of a file that the user gave. On the disk it ends in .webm like every other one: what sweeps and wipes goes by that. */
+  fromFile?: true
   /** Why there is no audio any more, when the program took it by itself. */
   audioRemoved?: 'space'
   /** What was transcribed, as long as the user's own version stands in `transcription`. */
@@ -668,6 +670,7 @@ export async function saveRecording(
     /** Set for a recording that already had a safety copy (recordingDrafts.ts). */
     id?: string
     timestamp?: number
+    fromFile?: true
     /** Empty for audio that nobody has got yet. Left out when that is not certain. */
     audioWentTo?: AudioTrail
   }
@@ -730,6 +733,7 @@ export async function saveRecording(
       recordedProcessName: metadata.recordedProcessName,
       recordedWindowTitle: metadata.recordedWindowTitle,
       segments: metadata.segments,
+      ...(metadata.fromFile ? { fromFile: true as const } : {}),
       ...(metadata.audioWentTo ? { audioWentTo: metadata.audioWentTo } : {}),
       transcription: metadata.transcription,
       error: metadata.error

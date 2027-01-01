@@ -1,0 +1,59 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({ saveRecording: vi.fn(async (_bytes: Buffer, metadata: object) => ({ id: 'rec-1', ...metadata })) }))
+vi.mock('../src/main/recordingStore', () => ({ saveRecording: h.saveRecording }))
+vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => ({}) }))
+vi.mock('../src/main/stt/chosen', () => ({ chosenProviders: () => ['groq'] }))
+import { addSoundFile } from '../src/main/addFile'
+import { MAX_SOUND_FILE, nameByContent, refusedByContent, refusedByName, soundKind, TOO_LARGE, WRONG_KIND } from '../src/shared/soundFile'
+
+const bytes = (...parts: (string | number)[]): Uint8Array => Uint8Array.from(parts.flatMap((p) => (typeof p === 'number' ? [p] : [...p].map((c) => c.charCodeAt(0)))))
+const WAV = bytes('RIFF', 1, 2, 3, 4, 'WAVEfmt ')
+const files = {
+  wav: WAV, ogg: bytes('OggS', 0, 2), flac: bytes('fLaC'), webm: bytes(0x1a, 0x45, 0xdf, 0xa3), m4a: bytes(0, 0, 0, 0x20, 'ftypM4A ')
+}
+beforeEach(() => { vi.clearAllMocks() })
+
+it('knows a file by its bytes', () => {
+  for (const [kind, file] of Object.entries(files)) expect(soundKind(file)).toBe(kind)
+  expect(soundKind(bytes('ID3', 4, 0))).toBe('mp3')
+  for (const second of [0xfb, 0xf3, 0xe3, 0xfa]) expect(soundKind(bytes(0xff, second, 0x90, 0))).toBe('mp3')
+  expect(soundKind(bytes(0xff, 0xf1, 0x50, 0x80))).toBeNull() // AAC without a container
+  for (const other of [bytes('%PDF-1.7'), bytes('PK', 3, 4), bytes('RIFF', 0, 0, 0, 0, 'AVI LIST'), bytes(0xff, 0xfe, 0x41, 0), new Uint8Array(0), null]) expect(soundKind(other)).toBeNull()
+})
+
+it('gives the provider a name that fits, and leaves our own recordings alone', () => {
+  expect(nameByContent('recording-1.webm', files.ogg)).toBe('recording-1.ogg')
+  expect(nameByContent('recording-1.webm', bytes('ID3', 4))).toBe('recording-1.mp3')
+  expect(nameByContent('recording-1.webm', files.webm)).toBe('recording-1.webm')
+  expect(nameByContent('audio.wav', WAV)).toBe('audio.wav')
+  expect(nameByContent('recording-1.webm', bytes('what'))).toBe('recording-1.webm')
+})
+
+it('refuses by name and size before it is read', () => {
+  for (const name of ['Rozmowa z Łucją – żółć.MP3', 'PTT-20270102-WA0001.opus', 'a.b.m4a', 'x.wav', 'x.ogg']) expect(refusedByName(name, MAX_SOUND_FILE)).toBeNull()
+  for (const name of ['x.pdf', 'mp3', 'x.mp3.exe', 'x']) expect(refusedByName(name, 1)).toBe(WRONG_KIND)
+  expect(refusedByName('x.mp3', MAX_SOUND_FILE + 1)).toBe(TOO_LARGE)
+  expect(refusedByName('x.mp3', 0)).toBe('This file is empty.')
+})
+
+it('refuses by content what only has the right name', () => {
+  for (const wrong of [bytes('%PDF-1.7 and so on'), files.webm, files.flac]) expect(refusedByContent(wrong)).toBe(WRONG_KIND)
+  expect(refusedByContent(WAV)).toBeNull()
+})
+
+it('a file waits in the history, and nobody has got it yet', async () => {
+  await addSoundFile(WAV, 12.345)
+  expect(h.saveRecording).toHaveBeenCalledWith(Buffer.from(WAV), { duration: 12.3, provider: 'groq', audioWentTo: [], fromFile: true })
+  await addSoundFile(WAV, 'long')
+  expect(h.saveRecording.mock.calls[1][1]).toMatchObject({ duration: 0 })
+})
+
+it('the main process checks again, whatever a window sends', async () => {
+  const large = new Uint8Array(MAX_SOUND_FILE + 1)
+  large.set(WAV)
+  await expect(addSoundFile(large, 1)).rejects.toThrow(TOO_LARGE)
+  await expect(addSoundFile(bytes('%PDF'), 1)).rejects.toThrow(WRONG_KIND)
+  for (const sent of ['C:/secret.mp3', null, [1], { length: 4 }]) await expect(addSoundFile(sent, 1)).rejects.toThrow(TypeError)
+  expect(h.saveRecording).not.toHaveBeenCalled()
+})

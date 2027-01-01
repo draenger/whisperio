@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Windows: "Transcribe a file" in the recordings window turns an mp3, m4a, wav or ogg file of up to 25 MB into text. You can
+  also drop the file on the window. The result is in the history, and the file goes to the provider that you dictate with.
+
 ## v1.9.0 (not released yet)
 
 - "Ready" with your own server means that it has answered. If it does not, Whisperio says what to do, and looks again when you

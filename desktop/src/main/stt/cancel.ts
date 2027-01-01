@@ -29,6 +29,9 @@ export async function withCancel<T>(session: number | undefined, work: () => Pro
   }
 }
 
+/** The same for work that is no dictation and has its own button. */
+export const withSignal = <T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> => current.run(signal, work)
+
 export function cancelDictationRequest(session: number): void {
   lastCancelled = session
   running.get(session)?.abort()

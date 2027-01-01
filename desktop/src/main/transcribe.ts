@@ -6,6 +6,7 @@ import { isLocalHost } from './llm/provider'
 import { expandSnippets } from './snippets'
 import { ensureManagedServerForUrl } from './localServer'
 import { recordSTT, estimateAudioSeconds } from './usageTracker'
+import { nameByContent } from '../shared/soundFile'
 import { resolveProviderAudio, LOCAL_MODEL_NEEDS_WAV_MESSAGE, type AudioPayload } from './audioFormat'
 import type { DictationContext } from './context'
 import { parakeetTranscribe, parakeetAllowed } from './stt/parakeet'
@@ -67,7 +68,7 @@ async function withSigns<T>(onActivity: (() => void) | undefined, work: () => Pr
 
 export async function transcribeAudio(
   audioBuffer: Buffer,
-  filename: string,
+  storedName: string,
   // Context-aware tone (v1.5 Work Item B): the caller (main/index.ts)
   // captures this — live, via context.ts's getActiveContext() — for the
   // normal dictation flow's `dictation:transcribe` handler, or reuses a
@@ -81,8 +82,9 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void; /** A failure is no news yet: the same audio is sent once more at the end. */ quiet?: boolean } = {}
+  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void; /** A failure is no news yet: the same audio is sent once more at the end. */ quiet?: boolean; /** How long it is, when that is known and the bytes do not say it. */ seconds?: number } = {}
 ): Promise<string> {
+  const filename = nameByContent(storedName, audioBuffer)
   let settings: AppSettings
   try {
     settings = getEffectiveSettings()
@@ -153,9 +155,9 @@ export async function transcribeAudio(
       // transcription.
       recordSTT({
         provider,
-        audioSeconds: wavAudio
+        audioSeconds: options.seconds || (wavAudio
           ? estimateAudioSeconds(wavAudio.buffer, wavAudio.filename)
-          : estimateAudioSeconds(audio.buffer, audio.filename),
+          : estimateAudioSeconds(audio.buffer, audio.filename)),
         ...(provider === 'openai' ? { model: lastOpenAiSttModel() } : {}),
         isLocal: provider === 'selfhosted' || provider === 'parakeet'
       })
