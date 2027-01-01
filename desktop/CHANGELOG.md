@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### OpenAI switches off the models this app used (also in 1.6.3)
+- AI cleanup and Command Mode with OpenAI use `gpt-6-luna`. `gpt-4o-mini`, `gpt-4o` and `gpt-4.1` stop working on
+  2027-01-14; if you had chosen one of them, the app now uses the new one. A server at your own address is not changed.
+- Dictation with OpenAI uses `gpt-transcribe`. The old model goes away on 2027-02-26; until then it is tried once when
+  OpenAI refuses the new one.
+- From 2027-02-26 OpenAI cannot tell speakers apart. Conversations then need ElevenLabs, Deepgram or AssemblyAI, and the
+  app says so. It does not send the recording to another provider by itself.
+
 ### Security
 - The OpenAI key goes to OpenAI only. Before, AI cleanup sent it to whatever stood in "Server address", even without a
   word when a local model did not answer. Another server has a key of its own now. **If you use OpenAI through another

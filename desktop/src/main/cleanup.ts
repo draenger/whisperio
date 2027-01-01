@@ -9,6 +9,7 @@ import { getServerStatus } from './localServer'
 import { getRecording, updateRecording } from './recordingStore'
 import { resolveToneProfile, type DictationContext } from './context'
 import { TONE_PROFILE_DESCRIPTIONS } from './llm/prompts'
+import { isOpenAiItself, OPENAI_TEXT_MODEL } from '../shared/openaiModels'
 
 /** AI cleanup of transcripts, after a dictation or on request, and the rewriting behind command mode. */
 
@@ -18,7 +19,8 @@ export const CLEANUP_TIMEOUT_MS = 20_000
 // Default models used when the user leaves `aiModel` blank — one sensible
 // choice per provider flavor rather than a single global default, since
 // OpenAI/Anthropic/local-server model namespaces don't overlap.
-const DEFAULT_CLEANUP_MODEL = 'gpt-4o-mini'
+/** For a server with OpenAI's interface at the user's own address. OpenAI itself gets OPENAI_TEXT_MODEL. */
+const DEFAULT_COMPATIBLE_CLEANUP_MODEL = 'gpt-4o-mini'
 
 // Same default as the model picker shows, so the UI never promises another model.
 const DEFAULT_ANTHROPIC_CLEANUP_MODEL = getDefaultModel('anthropic')?.id ?? 'claude-haiku-4-5'
@@ -108,7 +110,7 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
         id: 'openai',
         baseUrl: typed || 'https://api.openai.com',
         apiKey: (ownServer ? aiServerKeyFor(settings) : settings.openaiApiKey) || undefined,
-        model: model || DEFAULT_CLEANUP_MODEL
+        model: model || (isOpenAiItself(typed) ? OPENAI_TEXT_MODEL : DEFAULT_COMPATIBLE_CLEANUP_MODEL)
       })
     )
   }

@@ -160,6 +160,25 @@ describe('OpenAICompatibleProvider', () => {
     expect(body).toEqual({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] })
   })
 
+  it('tells GPT-6 not to think, without a temperature, and asks once more when it cannot be told', async () => {
+    const refused = { ...jsonResponse({}, false, 400), text: async () => '{"error":{"code":"unsupported_parameter","param":"reasoning_effort"}}' } as unknown as Response
+    fetchMock.mockResolvedValueOnce(refused).mockResolvedValueOnce(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
+    const provider = new OpenAICompatibleProvider({ baseUrl: 'https://api.openai.com', model: 'gpt-6-luna' })
+    const messages = [{ role: 'user' as const, content: 'hi' }]
+    expect(await provider.complete({ messages, temperature: 0 })).toBe('ok')
+    expect(fetchMock.mock.calls.map((c) => JSON.parse(c[1].body))).toEqual([{ model: 'gpt-6-luna', messages, reasoning_effort: 'none' }, { model: 'gpt-6-luna', messages }])
+  })
+
+  it('does not ask again after another refusal, and sends an own server what it always got', async () => {
+    fetchMock.mockResolvedValue({ ...jsonResponse({}, false, 400), text: async () => 'too long' } as unknown as Response)
+    const provider = new OpenAICompatibleProvider({ baseUrl: 'https://api.openai.com', model: 'gpt-6-luna' })
+    await expect(provider.complete({ messages: [] })).rejects.toThrow('HTTP 400')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const own = new OpenAICompatibleProvider({ baseUrl: 'http://localhost:11434', model: 'gpt-6-luna' })
+    await expect(own.complete({ messages: [], temperature: 0 })).rejects.toThrow('HTTP 400')
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ model: 'gpt-6-luna', messages: [], temperature: 0 })
+  })
+
   it('passes the AbortSignal through to fetch', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ choices: [{ message: { content: 'ok' } }] }))
     const provider = new OpenAICompatibleProvider({ baseUrl: 'https://api.openai.com', model: 'gpt-4o-mini' })

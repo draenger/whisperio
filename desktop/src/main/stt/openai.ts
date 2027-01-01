@@ -5,6 +5,7 @@ import { guardRedirects, GUARDED_REDIRECT } from '../llm/redirectGuard'
 import { audioMimeFromFilename } from '../llm/audioMime'
 import { openAISegments, type OpenAIDiarizedSegment } from '../dictation/conversation'
 import { isDev, sanitizeMultipartField, STT_TIMEOUT_MS, type TranscribeResult, type DiarizedResult } from './common'
+import { isModelMissing, OPENAI_SPEAKERS, OPENAI_STT_MODEL, OPENAI_STT_OLD } from '../../shared/openaiModels'
 
 /** OpenAI, and self-hosted servers that speak its language or whisper.cpp's. */
 
@@ -50,8 +51,10 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
   }
 
   if (language && language !== 'auto') {
+    // The new model takes a list, and not both fields at once.
+    const field = !directUrl && model === OPENAI_STT_MODEL ? 'languages[]' : 'language'
     parts.push(Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n${safeLanguage}\r\n`
+      `--${boundary}\r\nContent-Disposition: form-data; name="${field}"\r\n\r\n${safeLanguage}\r\n`
     ))
   }
 
@@ -107,7 +110,9 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
         if (response.statusCode !== 200) {
           // Keep the raw provider body out of the user-facing Error message.
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = apiError(errLabel, response.statusCode, responseBody, response.headers?.['retry-after'])
+          const err: Refusal = apiError(errLabel, response.statusCode, responseBody, response.headers?.['retry-after'])
+          const missing = isModelMissing(response.statusCode, responseBody)
+          if (!directUrl && (missing || response.statusCode === 400)) err.refused = { missing }
           recordTranscriptionError(err, errProvider)
           settle(reject)(err)
           return
@@ -156,6 +161,40 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
   })
 }
 
+/** Set on the error when OpenAI did not take the request as it was. `missing` = because of the model. */
+type Refusal = Error & { refused?: { missing: boolean } }
+
+/** What the last transcription by OpenAI was made with, for the cost. */
+let openAiSttUsed = OPENAI_STT_MODEL
+export const lastOpenAiSttModel = (): string => openAiSttUsed
+/** The key for which the new model does not exist, so that not every dictation is sent twice. Until the next start. */
+let keyWithoutNewModel: string | null = null
+
+/** With the new model; once more with the old one when OpenAI refuses, as long as the old one exists. */
+export async function openAiTranscribe(apiKey: string, audio: Buffer, filename: string, prompt: string, language: string, onActivity?: () => void): Promise<string> {
+  const models = [OPENAI_STT_MODEL]
+  if (Date.now() < OPENAI_STT_OLD.until) models.push(OPENAI_STT_OLD.model)
+  if (models.length > 1 && keyWithoutNewModel === apiKey) models.reverse()
+  let first: unknown
+  for (const model of models) {
+    try {
+      onActivity?.()
+      const text = await whisperTranscribe(apiKey, audio, filename, prompt, DEFAULT_OPENAI_BASE, model, false, language)
+      openAiSttUsed = model
+      if (model === OPENAI_STT_MODEL) keyWithoutNewModel = null
+      else if ((first as Refusal | undefined)?.refused?.missing) keyWithoutNewModel = apiKey
+      return text
+    } catch (err) {
+      first ??= err
+      if (!(err as Refusal).refused) break
+    }
+  }
+  throw first
+}
+
+const NO_SPEAKERS_MESSAGE =
+  'OpenAI has no model for this key that can tell speakers apart. Turn on ElevenLabs, Deepgram or AssemblyAI in Settings, Providers, and turn OpenAI off or move it below.'
+
 interface OpenAIDiarizedResponse {
   text?: string
   segments?: OpenAIDiarizedSegment[]
@@ -188,7 +227,7 @@ export function openAITranscribeDiarized(
   parts.push(Buffer.from('\r\n'))
 
   parts.push(Buffer.from(
-    `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\ngpt-4o-transcribe-diarize\r\n`
+    `--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n${OPENAI_SPEAKERS.model}\r\n`
   ))
   parts.push(Buffer.from(
     `--${boundary}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\ndiarized_json\r\n`
@@ -244,7 +283,8 @@ export function openAITranscribeDiarized(
         const responseBody = Buffer.concat(chunks).toString('utf-8')
         if (response.statusCode !== 200) {
           if (isDev()) console.error(`[Whisperio] OpenAI API error body: ${responseBody}`)
-          const err = apiError('OpenAI', response.statusCode, responseBody, response.headers?.['retry-after'])
+          const gone = isModelMissing(response.statusCode, responseBody) || (response.statusCode === 400 && Date.now() >= OPENAI_SPEAKERS.until)
+          const err = gone ? new Error(NO_SPEAKERS_MESSAGE) : apiError('OpenAI', response.statusCode, responseBody, response.headers?.['retry-after'])
           recordTranscriptionError(err, 'openai')
           settle(reject)(err)
           return

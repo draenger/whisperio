@@ -120,10 +120,10 @@ transcribes, and replies (`mobile/WhisperioApp/Sources/WhisperioApp/Engine/Phone
 
 | Integration | Purpose | Wired at |
 |---|---|---|
-| OpenAI `/audio/transcriptions` | STT (default model `gpt-4o-transcribe`) | `desktop/src/main/transcribe.ts:19` |
+| OpenAI `/audio/transcriptions` | STT (default model `gpt-transcribe`) | `desktop/src/main/transcribe.ts:19` |
 | ElevenLabs speech-to-text (Scribe) | premium STT | `desktop/src/main/transcribe.ts:17` |
 | Any OpenAI-compatible server | self-hosted/offline STT (whisper.cpp `/inference` auto-detected) | `desktop/src/main/transcribe.ts:116` |
-| OpenAI `chat/completions` (`gpt-4o-mini`) | optional AI post-processing of transcripts | `desktop/src/main/transcribe.ts:372` |
+| OpenAI `chat/completions` (`gpt-6-luna`) | optional AI post-processing of transcripts | `desktop/src/main/transcribe.ts:372` |
 | Hugging Face (ggerganov/whisper.cpp) | GGML model downloads | `desktop/src/main/modelManager.ts:39` |
 | GitHub Releases | installer distribution + auto-update feed | `.devops/electron-builder.yml:16` |
 | OS keystroke injection | auto-paste: koffi/user32 (Win), osascript (mac), xdotool (Linux) | `desktop/src/main/dictation/autoPaste.ts:28` |

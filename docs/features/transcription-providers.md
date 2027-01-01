@@ -2,7 +2,7 @@
 
 ## What it does
 
-Speech-to-text is user-configurable: OpenAI (`gpt-4o-transcribe` by default), ElevenLabs
+Speech-to-text is user-configurable: OpenAI (`gpt-transcribe` by default), ElevenLabs
 (Scribe), or any self-hosted OpenAI-compatible server (whisper.cpp, faster-whisper, LocalAI,
 Ollama). Providers form an ordered **chain**: if one fails, the next takes over. An optional
 **AI post-processing** pass (LLM) fixes technical terms using the user's custom vocabulary.
@@ -27,7 +27,7 @@ Ollama). Providers form an ordered **chain**: if one fails, the next takes over.
    - **OpenAI / self-hosted** — multipart upload to `/audio/transcriptions`; base URL defaults
      to `https://api.openai.com/v1` (`desktop/src/main/transcribe.ts:16`); a plain
      whisper.cpp server is auto-detected and hit at `/inference` instead
-     (`desktop/src/main/transcribe.ts:116`); default model `gpt-4o-transcribe`
+     (`desktop/src/main/transcribe.ts:116`); default model `gpt-transcribe`
      (`desktop/src/main/transcribe.ts:19`), self-hosted default `whisper-1`
      (`desktop/src/main/transcribe.ts:20`).
    - **ElevenLabs** — `https://api.elevenlabs.io/v1/speech-to-text`
@@ -36,7 +36,7 @@ Ollama). Providers form an ordered **chain**: if one fails, the next takes over.
      `desktop/src/main/transcribe.ts:112`).
 4. If `aiPostProcessing` is on and a vocabulary exists, the transcript goes through
    `postProcessWithLLM` (`desktop/src/main/transcribe.ts:140`) — an OpenAI
-   `chat/completions` call with `gpt-4o-mini` (`desktop/src/main/transcribe.ts:370`,
+   `chat/completions` call with `gpt-6-luna` (`desktop/src/main/transcribe.ts:370`,
    model at `desktop/src/main/transcribe.ts:372`).
 5. Errors are categorized (auth / rate-limit / network / server) and surfaced as OS
    notifications (`desktop/src/main/errorHandler.ts:22`,

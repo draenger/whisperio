@@ -107,7 +107,7 @@ describe('transcribeAudio', () => {
     expect(bodyStr).toContain('name="file"')
     expect(bodyStr).toContain('filename="recording.webm"')
     expect(bodyStr).toContain('name="model"')
-    expect(bodyStr).toContain('gpt-4o-transcribe')
+    expect(bodyStr).toContain('\r\ngpt-transcribe\r\n')
     expect(bodyStr).toContain('name="prompt"')
     expect(bodyStr).toContain('My prompt')
   })
@@ -119,6 +119,68 @@ describe('transcribeAudio', () => {
 
     await transcribeAudio(Buffer.from('audio'), 'test.webm')
     expect(mockReq.setHeader).toHaveBeenCalledWith('Authorization', 'Bearer sk-mykey')
+  })
+
+  describe('the OpenAI models', () => {
+    const openai = { providerChain: ['openai'], openaiApiKey: 'sk-test', transcriptionPrompt: '', transcriptionLanguage: 'pl' }
+    /** Answers in order; gives back what was sent. */
+    const answers = (...list: [number, string][]): string[] => {
+      const sent: string[] = []
+      mockNetRequest.mockImplementation(() => {
+        const [status, body] = list[sent.length] ?? [500, '']
+        const req = createMockNetRequest(status, body)
+        sent.push('')
+        const at = sent.length - 1
+        req.write.mockImplementation((b: Buffer) => { sent[at] = b.toString() })
+        return req
+      })
+      return sent
+    }
+    const ok: [number, string] = [200, '{"text":"hi","languages":[{"code":"pl"}]}']
+    const missing: [number, string] = [404, '{"error":{"code":"model_not_found"}}']
+    beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2027, 0, 2)) })
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('sends the language to the new model as a list, and never as the old field', async () => {
+      mockLoadSettings.mockReturnValue(openai)
+      const sent = answers(ok)
+      expect(await transcribeAudio(Buffer.from('a'), 'a.webm')).toBe('hi')
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toContain('name="languages[]"\r\n\r\npl\r\n')
+      expect(sent[0]).not.toContain('name="language"')
+    })
+
+    it('goes back to the old model once when the new one does not exist, and then starts with it', async () => {
+      mockLoadSettings.mockReturnValue({ ...openai, openaiApiKey: 'sk-old' })
+      let sent = answers(missing, ok)
+      expect(await transcribeAudio(Buffer.from('a'), 'a.webm')).toBe('hi')
+      expect(sent[1]).toContain('\r\ngpt-4o-transcribe\r\n')
+      expect(sent[1]).toContain('name="language"\r\n\r\npl\r\n')
+      expect(sent[1]).not.toContain('languages[]')
+      sent = answers(ok)
+      await transcribeAudio(Buffer.from('a'), 'a.webm')
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toContain('\r\ngpt-4o-transcribe\r\n')
+      // The old one is switched off while the app is running.
+      sent = answers(missing, ok)
+      expect(await transcribeAudio(Buffer.from('a'), 'a.webm')).toBe('hi')
+      expect(sent[1]).toContain('\r\ngpt-transcribe\r\n')
+    })
+
+    it.each([[401, 1], [429, 1], [500, 1], [400, 2]])('after HTTP %i it is asked %i time(s), and the first answer is the error', async (status, times) => {
+      mockLoadSettings.mockReturnValue(openai)
+      const sent = answers([status, ''], [500, ''])
+      await expect(transcribeAudio(Buffer.from('a'), 'a.webm')).rejects.toThrow(`OpenAI API error ${status}`)
+      expect(sent).toHaveLength(times)
+    })
+
+    it('does not try the old model after it was switched off', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2027, 1, 26))
+      mockLoadSettings.mockReturnValue(openai)
+      const sent = answers(missing)
+      await expect(transcribeAudio(Buffer.from('a'), 'a.webm')).rejects.toThrow('404')
+      expect(sent).toHaveLength(1)
+    })
   })
 
   it('throws on non-200 status code', async () => {

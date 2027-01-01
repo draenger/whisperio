@@ -20,7 +20,7 @@ import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/ch
 import { isDev, STT_TIMEOUT_MS } from './stt/common'
 import { withOneRetry } from './stt/retry'
 import { noteTranscriptionAnswer } from './keyStates'
-import { DEFAULT_OPENAI_BASE, whisperTranscribe } from './stt/openai'
+import { lastOpenAiSttModel, openAiTranscribe, whisperTranscribe } from './stt/openai'
 import { applyCleanup } from './cleanup'
 import { elevenLabsTranscribe } from './stt/elevenlabs'
 import { replicateTranscribe } from './stt/replicate'
@@ -31,8 +31,6 @@ export { getConfiguredDiarizingProvider, transcribeConversation } from './stt/co
 export type { DiarizedResult } from './stt/common'
 
 const DEFAULT_PROMPT = ''
-
-const DEFAULT_MODEL = 'gpt-4o-transcribe'
 
 const SELFHOSTED_MODEL = 'whisper-1'
 
@@ -120,6 +118,7 @@ export async function transcribeAudio(
         audioSeconds: wavAudio
           ? estimateAudioSeconds(wavAudio.buffer, wavAudio.filename)
           : estimateAudioSeconds(audio.buffer, audio.filename),
+        ...(provider === 'openai' ? { model: lastOpenAiSttModel() } : {}),
         isLocal: provider === 'selfhosted' || provider === 'parakeet'
       })
       if (firstError) {
@@ -332,14 +331,11 @@ async function transcribeWithProvider(
     throw err
   }
 
-  const baseUrl = DEFAULT_OPENAI_BASE
-  const model = DEFAULT_MODEL
-
   const prompt = buildVocabPrompt(settings)
 
   const lang = settings.transcriptionLanguage?.trim() || 'auto'
   // AI cleanup (settings.cleanupEnabled/cleanupMode) is applied uniformly to
   // whichever STT provider produced the transcript — see applyCleanup() in
   // transcribeAudio(), not per-provider here.
-  return whisperTranscribe(apiKey, audioBuffer, filename, prompt, baseUrl, model, false, lang)
+  return openAiTranscribe(apiKey, audioBuffer, filename, prompt, lang, onActivity)
 }

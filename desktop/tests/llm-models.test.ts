@@ -50,8 +50,8 @@ describe('listModelsForProvider', () => {
 })
 
 describe('getDefaultModel', () => {
-  it('returns the OpenAI default (gpt-4o-mini)', () => {
-    expect(getDefaultModel('openai')?.id).toBe('gpt-4o-mini')
+  it('returns the OpenAI default (gpt-6-luna)', () => {
+    expect(getDefaultModel('openai')?.id).toBe('gpt-6-luna')
   })
 
   it('returns the Anthropic default (claude-haiku-4-5)', () => {

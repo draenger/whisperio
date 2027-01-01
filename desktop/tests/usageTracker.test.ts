@@ -92,8 +92,8 @@ describe('usageTracker', () => {
     it('falls back to the provider default model when no model id is given', async () => {
       await recordLLM({ provider: 'openai', inputTokens: 1_000_000, outputTokens: 1_000_000 })
       const bucket = getUsage().openai[monthKey()]
-      // gpt-4o-mini (the catalog default for 'openai'): $0.15/$0.6 per M tokens
-      expect(bucket.estimatedCostUsd).toBeCloseTo(0.75)
+      // gpt-6-luna (the catalog default for 'openai'): $0.1/$0.5 per M tokens
+      expect(bucket.estimatedCostUsd).toBeCloseTo(0.6)
     })
 
     it('always prices a local provider (isLocal: true) at $0, even with huge token counts', async () => {
@@ -145,12 +145,12 @@ describe('usageTracker', () => {
   })
 
   describe('recordSTT', () => {
-    it('prices OpenAI STT at $0.006/min by default', async () => {
+    it('prices OpenAI STT at the rate of gpt-transcribe, $0.0045/min, by default', async () => {
       await recordSTT({ provider: 'openai', audioSeconds: 600 })
       const bucket = getUsage().openai[monthKey()]
       expect(bucket.requests).toBe(1)
       expect(bucket.audioSeconds).toBe(600)
-      expect(bucket.estimatedCostUsd).toBeCloseTo(0.06)
+      expect(bucket.estimatedCostUsd).toBeCloseTo(0.045, 4)
     })
 
     it('prices gpt-4o-mini-transcribe at the cheaper $0.003/min rate', async () => {

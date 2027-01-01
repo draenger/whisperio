@@ -114,6 +114,16 @@ describe('transcribeConversation', () => {
     expect(result.text).toBe('Hi there')
   })
 
+  it('says who can tell speakers apart when OpenAI no longer does, and sends the audio to nobody else', async () => {
+    mockLoadSettings.mockReturnValue({ providerChain: ['openai', 'deepgram'], openaiApiKey: 'oa-key', deepgramApiKey: 'd', transcriptionLanguage: 'auto' })
+    mockNetRequest.mockReturnValue(createMockNetRequest(404, '{"error":{"code":"model_not_found"}}'))
+    await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow(/Turn on ElevenLabs, Deepgram or AssemblyAI/)
+    expect(mockNetRequest).toHaveBeenCalledTimes(1)
+    expect(mockFetch).not.toHaveBeenCalled()
+    mockNetRequest.mockReturnValue(createMockNetRequest(401, ''))
+    await expect(transcribeConversation(Buffer.from('audio'), 'clip.webm')).rejects.toThrow('OpenAI API error 401')
+  })
+
   it('maps OpenAI segments into speaker segments when ElevenLabs is not configured', async () => {
     mockLoadSettings.mockReturnValue({ providerChain: ['openai'], openaiApiKey: 'oa-key', transcriptionLanguage: 'auto' })
     const body = JSON.stringify({

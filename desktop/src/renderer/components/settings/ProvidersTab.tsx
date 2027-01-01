@@ -9,10 +9,11 @@ import { makeStyles } from './styles'
 import { CogIcon, SectionHeader } from './controls'
 import { SelfhostedSettings } from './SelfhostedSettings'
 import { VocabularyEditor } from './VocabularyEditor'
+import { OPENAI_STT_MODEL } from '../../../shared/openaiModels'
 import { ExperimentalParakeetCard } from './ParakeetCard'
 
 const ALL_PROVIDERS: { id: string; label: string; desc: string }[] = [
-  { id: 'openai', label: 'OpenAI', desc: 'gpt-4o-transcribe' },
+  { id: 'openai', label: 'OpenAI', desc: OPENAI_STT_MODEL },
   { id: 'elevenlabs', label: 'ElevenLabs', desc: 'Scribe v2' },
   { id: 'selfhosted', label: 'Local Model', desc: 'Offline, private' },
   { id: 'replicate', label: 'Replicate', desc: 'Cloud Whisper' },
