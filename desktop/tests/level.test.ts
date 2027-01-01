@@ -40,6 +40,23 @@ describe('sound level', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
+  it('hands over everything since the last look, in pieces of 50 ms, and never more than it has', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('AudioContext', class {
+      sampleRate = 16_000
+      close = vi.fn(async () => {})
+      createAnalyser = (): object => ({ fftSize: 0, getFloatTimeDomainData: (a: Float32Array) => a.fill(0.1) })
+      createMediaStreamSource = (): object => ({ connect: vi.fn() })
+    })
+    const heard = vi.fn()
+    const stop = watchLevel({} as MediaStream, vi.fn(), heard)
+    vi.advanceTimersByTime(1000)
+    const frames = heard.mock.calls.flatMap(([f]) => f as number[])
+    expect(frames).toHaveLength(20)
+    expect(frames.every((db) => Math.abs(db + 20) < 0.01)).toBe(true)
+    stop()
+  })
+
   it('a failure does not touch the recording', () => {
     vi.stubGlobal('AudioContext', class { constructor() { throw new Error('no audio') } })
     vi.spyOn(console, 'warn').mockImplementation(() => {})

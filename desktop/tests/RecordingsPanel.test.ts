@@ -50,6 +50,7 @@ function mockApi(overrides: Partial<Record<string, unknown>> = {}): {
       deleteAll: vi.fn().mockResolvedValue(undefined),
       deleteByDate,
       reprocess: vi.fn().mockResolvedValue(null),
+      editText: vi.fn(async (_id: string, text: string, base: string) => ({ ...RECORDING, transcription: text, editedAt: 5, ...(text === RECORDING.transcription ? {} : { originalText: RECORDING.transcription }), base })),
       cleanup,
       onChanged: vi.fn(() => () => {}),
       ...((overrides.recordings as Record<string, unknown>) ?? {})
@@ -622,6 +623,69 @@ describe('RecordingsPanel — categories', () => {
   })
 })
 
+describe('RecordingsPanel: correcting a text', () => {
+  const box = (): HTMLTextAreaElement => screen.getByLabelText('Text of the recording') as HTMLTextAreaElement
+  const start = async (): Promise<void> => {
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Edit text'))
+  }
+
+  it('saves the new text, keeps the original, and Undo brings the old one back', async () => {
+    mockApi()
+    await start()
+    fireEvent.change(box(), { target: { value: 'We need to finish the report by Friday.' } })
+    fireEvent.click(screen.getByText('Save'))
+    expect(await screen.findByText('We need to finish the report by Friday.')).toBeTruthy()
+    expect(window.api.recordings.editText).toHaveBeenCalledWith('rec-1', 'We need to finish the report by Friday.', RECORDING.transcription)
+    fireEvent.click(screen.getByText('Show the original'))
+    expect(screen.getByTestId('original-text').textContent).toBe(RECORDING.transcription)
+    fireEvent.click(screen.getByText('Undo'))
+    expect(await screen.findByText(RECORDING.transcription)).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('You changed this text.')).toBeNull())
+  })
+
+  it('Cancel changes nothing, and an empty text cannot be saved', async () => {
+    mockApi()
+    await start()
+    fireEvent.change(box(), { target: { value: '  ' } })
+    expect((screen.getByText('Save') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(box(), { target: { value: 'other' } })
+    fireEvent.click(screen.getByText('Cancel'))
+    cleanup()
+    expect(window.api.recordings.editText).not.toHaveBeenCalled()
+  })
+
+  it('going back to the list in the middle of it does not lose what was typed', async () => {
+    mockApi()
+    await start()
+    fireEvent.change(box(), { target: { value: 'typed but not saved' } })
+    fireEvent.click(screen.getByText('Recordings'))
+    await waitFor(() => expect(window.api.recordings.editText).toHaveBeenCalledWith('rec-1', 'typed but not saved', RECORDING.transcription))
+  })
+
+  it('says so when it was not saved, and keeps what was typed', async () => {
+    mockApi({ recordings: { editText: vi.fn().mockResolvedValue(null) } })
+    await start()
+    fireEvent.change(box(), { target: { value: 'mine' } })
+    fireEvent.click(screen.getByText('Save'))
+    expect((await screen.findByRole('alert')).textContent).toContain('Not saved')
+    expect(box().value).toBe('mine')
+  })
+
+  it('asks before transcribing again replaces what the user wrote', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, originalText: 'as heard', editedAt: 5 }]) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Transcribe again'))
+    fireEvent.click(await screen.findByText('Keep it'))
+    expect(window.api.recordings.reprocess).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Transcribe again'))
+    fireEvent.click(await screen.findByText('Replace my version'))
+    await waitFor(() => expect(window.api.recordings.reprocess).toHaveBeenCalledTimes(1))
+  })
+})
+
 describe('RecordingsPanel — on-demand Clean up action', () => {
   it('renders a Clean up trigger for a completed recording with a transcript, opening a menu with mode/templates/custom', async () => {
     mockApi()
@@ -1183,6 +1247,20 @@ describe('RecordingsPanel — conversation recording', () => {
     expect(screen.queryByText('No recordings yet')).toBeNull()
     fireEvent.click(await screen.findByText(/^Stop · 1:05/))
     expect(window.api.dictation.requestStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('a pause stops the clock, and the button offers to go on', async () => {
+    const pause = vi.fn()
+    const now = Date.now()
+    mockApi({
+      recordings: { list: vi.fn().mockResolvedValue([]) },
+      conversation: { pause, state: vi.fn().mockResolvedValue({ active: true, startedAt: now - 65_000, pausedAt: now - 5_000 }) }
+    })
+    render(createElement(RecordingsView))
+    expect(await screen.findByText('The conversation is paused')).toBeTruthy()
+    expect(await screen.findByText(/^Stop · 1:00/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Resume'))
+    expect(pause).toHaveBeenCalledWith(false)
   })
 
   it('goes back to New Conversation when the recording ends elsewhere', async () => {

@@ -90,6 +90,25 @@ describe.each([['plain', false], ['encrypted', true]])('recording interrupted by
     expect(await drafts.recoverLeftoverDrafts()).toBe(0)
   })
 
+  it('does not count the pauses as its length, and the audio around them is whole', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 60_000 })
+    drafts.startDraft(1, 'conversation', 'deepgram')
+    drafts.appendDraft(1, piece(0))
+    vi.setSystemTime(Date.now() + 10_000)
+    drafts.appendDraft(1, piece(1))
+    vi.setSystemTime(Date.now() + 40_000)
+    drafts.notePaused(1, 40_000)
+    drafts.appendDraft(1, piece(2))
+    vi.useRealTimers()
+    await boot()
+    expect(await drafts.recoverLeftoverDrafts()).toBe(1)
+    const [entry] = store.getRecordings()
+    expect(store.getRecordingAudio(entry.id)).toEqual(Buffer.concat([0, 1, 2].map(piece)))
+    // The file was written a minute after the start; 40 seconds of that were a pause.
+    expect(entry.duration).toBeGreaterThanOrEqual(19)
+    expect(entry.duration).toBeLessThanOrEqual(22)
+  })
+
   it('keeps everything before a write that was cut off', async () => {
     drafts.startDraft(1, 'conversation', 'openai')
     drafts.appendDraft(1, piece(0))

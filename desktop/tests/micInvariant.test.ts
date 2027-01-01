@@ -69,7 +69,7 @@ vi.mock('../src/main/dictation/autoPaste', () => ({
 vi.mock('../src/main/settingsManager', () => ({
   loadSettings: () => ({ dictationHotkey: 'F1', dictateAndSendHotkey: 'F2', outputRecordingHotkey: 'F3', commandHotkey: 'F4', saveRecordings: true, recordingSounds: bus.sounds })
 }))
-const drafts = vi.hoisted(() => ({ startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => true) }))
+const drafts = vi.hoisted(() => ({ notePaused: vi.fn(), startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => true) }))
 vi.mock('../src/main/recordingDrafts', () => drafts)
 vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true, rewriteClipboardForCommand: async () => ({ ok: true, text: 'rewritten' }) }))
 vi.mock('../src/main/errorHandler', () => ({ notifyError: vi.fn(), notifyInfo: (title: string) => { bus.notified.push(title) }, handleCommandError: vi.fn() }))
@@ -81,7 +81,7 @@ let maxOpen = 0
 /** Asked for the microphone before the tray showed it. Checked after every test. */
 let openedWithoutSign = 0
 let micDelay = 0
-let tracks: { stop: () => void; end: () => void }[] = []
+let tracks: { enabled: boolean; stop: () => void; end: () => void }[] = []
 const named = vi.fn(() => 'Default - Yeti Nano')
 const mic = async (): Promise<unknown> => {
   if (!bus.tray || !bus.visible) openedWithoutSign++
@@ -92,6 +92,7 @@ const mic = async (): Promise<unknown> => {
   maxOpen = Math.max(maxOpen, open)
   const kill = (): void => { if (live) { live = false; open-- } }
   const track = {
+    enabled: true,
     get label() { return named() },
     getSettings: () => ({ deviceId: 'default' }),
     stop: kill,
@@ -109,7 +110,11 @@ class FakeRecorder {
   onstop: (() => void) | null = null
   start(): void { this.state = 'recording'; this.ondataavailable?.({ data: new Blob([new Uint8Array(2000)]) }) }
   stop(): void { this.state = 'inactive'; this.onstop?.() }
+  requestData(): void { recorderLog.push('data') }
+  pause(): void { this.state = 'paused'; recorderLog.push('pause') }
+  resume(): void { this.state = 'recording'; recorderLog.push(`resume ${tracks.at(-1)!.enabled}`) }
 }
+let recorderLog: string[] = []
 
 const conversationSave = vi.fn(async () => ({ saved: true, partKept: false }))
 const recordingsSave = vi.fn(async () => ({ id: 'r1' }))
@@ -182,7 +187,7 @@ beforeEach(async () => {
     dictation: {
       onActivate: on('dictation:activate'), onActivateOutput: on('dictation:activate-output'),
       onActivateConversation: on('dictation:activate-conversation'), onDeactivate: on('dictation:deactivate'),
-      onCancel: on('dictation:cancel'), onStateChanged: on('dictation:state-changed'),
+      onPause: on('dictation:pause'), onCancel: on('dictation:cancel'), onStateChanged: on('dictation:state-changed'),
       onOverlayInfo: on('dictation:overlay-info'), onMicLive: on('dictation:mic-live'), onPasted: on('dictation:pasted'),
       sendResult: invoke('dictation:result'), requestStop: send('dictation:stop'), reportMicLive: send('dictation:mic-live'),
       reportReady: send('dictation:overlay-ready'), reportBarReady: send('dictation:bar-ready'), reportBarShown: send('dictation:bar-shown'),
@@ -191,7 +196,7 @@ beforeEach(async () => {
     },
     settings: { load: async () => ({ saveRecordings: true, sttProvider: 'openai', providerChain: ['openai'], inputDeviceId: '' }) },
     recordings: { save: recordingsSave, update: async () => null },
-    conversation: { save: conversationSave }
+    conversation: { save: conversationSave, pause: async (paused: boolean) => pauseConversation(paused) }
   }
   vi.resetModules()
   const main = await import('../src/main/dictation/hotkeyManager')
@@ -202,11 +207,15 @@ beforeEach(async () => {
   mountBar = () => { view = render(createElement(DictationOverlay)) }
   mountBar()
   startConversation = main.startConversation
+  pauseConversation = main.pauseConversation
+  conversationState = main.getConversationState
   reRegister = main.reRegisterHotkeys
   recorderGone = main.recorderGone
 })
 let mountBar: () => void
 let startConversation: () => Promise<boolean>
+let pauseConversation: (on: boolean) => void
+let conversationState: () => { active: boolean; startedAt: number | null; pausedAt?: number }
 let reRegister: () => void
 let recorderGone: () => void
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -582,5 +591,64 @@ describe('one owner in the source', () => {
       .filter((f) => /\.(getUserMedia|getDisplayMedia)\(/.test(readFileSync(join(root, f), 'utf8')))
       .map((f) => f.replace(/\\/g, '/'))
     expect(users).toEqual(['hooks/useDictation.ts'])
+  })
+})
+
+describe('a pause in a conversation', () => {
+  const settle = async (): Promise<void> => { await act(async () => { await new Promise((r) => setTimeout(r, 60)) }) }
+  const button = (label: string): HTMLElement | undefined => [...document.querySelectorAll('button')].find((b) => b.textContent === label)
+
+  it('records nothing in between, hands over what came before, and the length is only what was recorded', async () => {
+    recorderLog = []
+    await act(async () => { await startConversation() })
+    await settle()
+    const started = conversationState().startedAt!
+    const from = Date.now()
+    await act(async () => { button('Pause')!.click() })
+    expect(recorderLog).toEqual(['data', 'pause'])
+    expect(tracks.at(-1)!.enabled).toBe(false)
+    expect(document.body.textContent).toContain('Paused')
+    expect(conversationState()).toMatchObject({ active: true, pausedAt: expect.any(Number) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)) })
+    await act(async () => { button('Resume')!.click() })
+    expect(recorderLog).toEqual(['data', 'pause', 'resume true'])
+    const paused = Date.now() - from
+    const moved = conversationState().startedAt! - started
+    expect(moved).toBeGreaterThanOrEqual(1150)
+    expect(moved).toBeLessThanOrEqual(paused)
+    expect(conversationState().pausedAt).toBeUndefined()
+    expect(drafts.notePaused).toHaveBeenCalledWith(expect.any(Number), moved)
+
+    conversationSave.mockClear()
+    await act(async () => { document.querySelector<HTMLElement>('[data-testid="overlay-stop"]')!.click() })
+    await settle()
+    expect((conversationSave.mock.calls[0] as unknown[])[1]).toMatchObject({ duration: expect.any(Number) })
+    expect(((conversationSave.mock.calls[0] as unknown[])[1] as { duration: number }).duration).toBeLessThan(1)
+    expect(open).toBe(0)
+  })
+
+  it('can be stopped while it is paused, and the next recording is not paused', async () => {
+    conversationSave.mockClear()
+    await act(async () => { await startConversation() })
+    await settle()
+    await act(async () => { pauseConversation(true) })
+    await act(async () => { document.querySelector<HTMLElement>('[data-testid="overlay-stop"]')!.click() })
+    await settle()
+    expect(conversationSave).toHaveBeenCalledTimes(1)
+    expect(open).toBe(0)
+    await act(async () => { await startConversation() })
+    await settle()
+    expect(conversationState().pausedAt).toBeUndefined()
+    expect(button('Pause')).toBeTruthy()
+    await act(async () => { document.querySelector<HTMLElement>('[data-testid="overlay-stop"]')!.click() })
+    await settle()
+  })
+
+  it('a dictation has no pause', async () => {
+    await act(async () => { await bus.shortcuts.get('F1')!() })
+    await settle()
+    expect(button('Pause')).toBeUndefined()
+    act(() => pauseConversation(true))
+    expect(tracks.at(-1)!.enabled).toBe(true)
   })
 })
