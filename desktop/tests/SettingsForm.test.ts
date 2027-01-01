@@ -258,6 +258,22 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(screen.queryByText(/switched off in Windows/)).toBeNull())
   })
 
+  it('a media key that only the main process hears becomes the hotkey', async () => {
+    mockCoreApi()
+    let heard!: (key: string) => void
+    Object.assign(window.api.settings, {
+      onMediaKey: vi.fn((cb: (key: string) => void) => { heard = cb; return () => {} }),
+      hotkeyStatus: vi.fn().mockResolvedValue({ dictation: { wanted: 'MediaPlayPause', active: 'MediaPlayPause', backup: 'Ctrl+Shift+Space' } })
+    })
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('Hotkeys'))
+    fireEvent.click(screen.getByRole('button', { name: /Dictation Hotkey/ }))
+    await waitFor(() => expect(heard).toBeTypeOf('function'))
+    act(() => heard('MediaPlayPause'))
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ dictationHotkey: 'MediaPlayPause' })))
+    expect(screen.getByText(/Ctrl\+Shift\+Space does the same/)).toBeTruthy()
+  })
+
   it.each([['Yes, start it', true], ['No', false]])('asks a new user once whether to start with the computer: %s', async (answer, launchAtStartup) => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: false, startupAsked: false }) })
     render(createElement(SettingsForm))

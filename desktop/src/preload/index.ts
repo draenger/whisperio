@@ -240,7 +240,8 @@ export interface CleanupTemplate {
 }
 
 /** Which hotkey the user wants and which one really works (null = none). */
-export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null }>
+/** `backup`: a hotkey from the keyboard that works beside a media key. */
+export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null; backup?: string }>
 
 export interface SettingsAPI {
   load: () => Promise<AppSettings>
@@ -256,6 +257,8 @@ export interface SettingsAPI {
   /** Opens the settings window on the tab that fixes a problem. */
   openTab: (tab: 'providers' | 'audio') => void
   onHotkeysChanged: (callback: (status: HotkeyStatus) => void) => () => void
+  /** A media key was pressed while a hotkey is being chosen. */
+  onMediaKey: (callback: (key: string) => void) => () => void
   /** "Hold to talk" was switched in the tray menu. */
   onHotkeyMode: (callback: (mode: 'toggle' | 'hold') => void) => () => void
   /** Sends the key to its own provider once, to see whether it is accepted. */
@@ -800,6 +803,7 @@ const settingsApi: SettingsAPI = {
   openTab: (tab) => ipcRenderer.send('settings:openTab', tab),
   hotkeyStatus: () => ipcRenderer.invoke('hotkeys:status'),
   onHotkeysChanged: (callback) => listen('hotkeys:changed', callback),
+  onMediaKey: (callback) => listen('hotkeys:media-key', callback),
   onHotkeyMode: (callback) => listen('settings:hotkey-mode', callback),
   checkKey: (provider, key) => ipcRenderer.invoke('providers:checkKey', provider, key),
   keyStates: (keys) => ipcRenderer.invoke('providers:keyStates', keys),

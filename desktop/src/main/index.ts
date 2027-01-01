@@ -2,7 +2,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen } from './dictation'
+import { listenForMediaKeys, initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen } from './dictation'
 import { shortReason } from '../shared/errorText'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
@@ -510,6 +510,8 @@ app.whenReady().then(() => {
     pausedBy = event.sender
     pausedBy.once('destroyed', resumePaused)
     pauseHotkeys()
+    const sender = event.sender
+    listenForMediaKeys((key) => { if (!sender.isDestroyed()) sender.send('hotkeys:media-key', key) })
   }))
   ipcMain.on('hotkeys:resume', guardOn(() => resumePaused()))
 

@@ -1,4 +1,4 @@
-import { blocksTyping } from '../../shared/hotkey'
+import { blocksTyping, isMediaKey } from '../../shared/hotkey'
 import { isHoldEffective } from './overlayHint'
 import { globalShortcut, ipcMain, clipboard } from 'electron'
 import {
@@ -47,6 +47,8 @@ const HOTKEY_CANDIDATES = [
 ]
 
 let activeHotkey: string | null = null
+/** Does the same as a media key that is the dictation hotkey, see registerBackup(). */
+let backupHotkey: string | null = null
 let activeSendHotkey: string | null = null
 let activeOutputHotkey: string | null = null
 let activeCommandHotkey: string | null = null
@@ -686,7 +688,7 @@ async function beginCapture(
     stopHotkey: stopHotkey ?? '',
     canCancel,
     sends: send || alwaysSend,
-    hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform),
+    hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform) && !isMediaKey(activeHotkey),
     recordingType: kind === 'output' ? 'output' : 'input',
     conversation: kind === 'conversation',
     command: kind === 'command',
@@ -737,7 +739,7 @@ function resetAfterError(where: string, err: unknown): void {
 export async function startConversation(): Promise<boolean> {
   if (state !== 'idle') return false
   try {
-    return await beginCapture('conversation', activeHotkey)
+    return await beginCapture('conversation', backupHotkey ?? activeHotkey)
   } catch (err) {
     resetAfterError('startConversation()', err)
     return false
@@ -866,10 +868,14 @@ function stillHeldAfterGivingUp(gap: number): boolean {
 async function activate(): Promise<void> {
   await activateWith(activeHotkey)
 }
+async function activateBackup(): Promise<void> {
+  await activateWith(backupHotkey)
+}
 
 /** Start the release watcher for hold mode; falls back to toggle if unavailable. */
 function startHoldWatch(accel: string | null, pressedAt: number): void {
-  if (!accel || loadSettings().hotkeyMode !== 'hold') return
+  // With a media key nobody can see that it is let go, and its backup works the same way.
+  if (!accel || isMediaKey(activeHotkey) || loadSettings().hotkeyMode !== 'hold') return
   const sessionId = currentSessionId
   holdDegraded = false
   const cancelFn = watchKeyRelease(
@@ -910,7 +916,7 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
     if (holdCancel && !holdDegraded && state === 'recording') return
     if (state === 'transcribing' && holdReleasedAt && pressedAt - holdReleasedAt < POST_RELEASE_IGNORE_MS) return
     if (state === 'idle') {
-      if (!(await beginCapture('dictation', activeHotkey, { byHotkey: accel !== null, send: sendEnter }))) return
+      if (!(await beginCapture('dictation', backupHotkey ?? activeHotkey, { byHotkey: accel !== null, send: sendEnter }))) return
       if (sendEnter) sendEnterForSession = currentSessionId
       startHoldWatch(accel, pressedAt)
     } else if (state === 'recording') {
@@ -1249,12 +1255,12 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
 }
 
 /** Which hotkey the user wants and which one really works (null = none). */
-export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null }>
+export type HotkeyStatus = Record<'dictation' | 'send' | 'command' | 'output', { wanted: string; active: string | null; backup?: string }>
 
 export function getHotkeyStatus(): HotkeyStatus {
   const st = loadSettings()
   return {
-    dictation: { wanted: st.dictationHotkey || HOTKEY_CANDIDATES[0], active: activeHotkey },
+    dictation: { wanted: st.dictationHotkey || HOTKEY_CANDIDATES[0], active: activeHotkey, ...(backupHotkey ? { backup: backupHotkey } : {}) },
     send: { wanted: st.dictateAndSendHotkey, active: activeSendHotkey },
     command: { wanted: st.commandHotkey, active: activeCommandHotkey },
     output: { wanted: st.outputRecordingHotkey, active: activeOutputHotkey }
@@ -1268,6 +1274,7 @@ export function setHotkeyListener(listener: (s: HotkeyStatus) => void): void {
 
 // A held key must not start and stop again and again.
 const onDictate = withoutKeyRepeat(activate)
+const onBackup = withoutKeyRepeat(activateBackup)
 const onSend = withoutKeyRepeat(activateAndSend)
 const onOutput = withoutKeyRepeat(activateOutput)
 const onCommand = withoutKeyRepeat(activateCommand)
@@ -1362,6 +1369,8 @@ export function registerHotkey(): void {
     }
   }
 
+  registerBackup() // after the person's own hotkeys, which come first
+
   // Saving the settings registers everything again; a dictation in progress still needs its Escape,
   // and so does a command until its answer is there.
   if ((isCapturing(state) && !isConversation()) || (state === 'transcribing' && (activeSessionIsCommand || rewriting))) globalShortcut.register('Escape', cancel)
@@ -1381,6 +1390,16 @@ export function registerHotkey(): void {
   ipcMain.handle('dictation:result', guard(handleResult))
   updateBarKey() // after the person's own hotkeys, which come first
   onHotkeysChanged?.(getHotkeyStatus())
+}
+
+/**
+ * Some Bluetooth headsets stop sending their button as soon as their microphone is open, and then a recording could not
+ * be ended with it. So a media key as the dictation hotkey always has one from the keyboard beside it.
+ */
+function registerBackup(): void {
+  if (!isMediaKey(activeHotkey)) return
+  backupHotkey = HOTKEY_CANDIDATES.find((key) => !globalShortcut.isRegistered(key) && globalShortcut.register(key, onBackup)) ?? null
+  if (!backupHotkey) console.warn('[Whisperio] No keyboard hotkey is free beside the media key')
 }
 
 function registerFromCandidates(): void {
@@ -1410,6 +1429,10 @@ export function unregisterHotkey(): void {
   if (activeHotkey) {
     globalShortcut.unregister(activeHotkey)
     activeHotkey = null
+  }
+  if (backupHotkey) {
+    globalShortcut.unregister(backupHotkey)
+    backupHotkey = null
   }
   if (activeSendHotkey) {
     globalShortcut.unregister(activeSendHotkey)
@@ -1446,6 +1469,7 @@ export function reRegisterHotkeys(): void {
 
 export function pauseHotkeys(): void {
   if (activeHotkey) globalShortcut.unregister(activeHotkey)
+  if (backupHotkey) globalShortcut.unregister(backupHotkey)
   if (activeSendHotkey) globalShortcut.unregister(activeSendHotkey)
   if (activeOutputHotkey) globalShortcut.unregister(activeOutputHotkey)
   if (activeCommandHotkey) globalShortcut.unregister(activeCommandHotkey)
@@ -1453,8 +1477,19 @@ export function pauseHotkeys(): void {
   console.log('[Whisperio] Hotkeys paused for recording')
 }
 
+const MEDIA_KEYS = ['MediaPlayPause', 'MediaNextTrack', 'MediaPreviousTrack', 'MediaStop']
+/**
+ * While a hotkey is being chosen: a media key often goes to the player and not to the window, so it is listened for like a
+ * hotkey and reported. Ends with resumeHotkeys().
+ */
+export function listenForMediaKeys(pressed: (key: string) => void): void {
+  for (const key of MEDIA_KEYS) globalShortcut.register(key, () => pressed(key))
+}
+
 export function resumeHotkeys(): void {
+  for (const key of MEDIA_KEYS) globalShortcut.unregister(key)
   if (activeHotkey) globalShortcut.register(activeHotkey, onDictate)
+  if (backupHotkey) globalShortcut.register(backupHotkey, onBackup)
   if (activeSendHotkey) globalShortcut.register(activeSendHotkey, onSend)
   if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, onOutput)
   if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, onCommand)
