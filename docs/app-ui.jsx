@@ -158,7 +158,7 @@ function GeneralTab({ t, state, set }) {
 }
 
 const PROVIDERS = [
-  { id: 'openai', label: 'OpenAI', desc: 'gpt-4o-transcribe' },
+  { id: 'openai', label: 'OpenAI', desc: 'Cloud · your own key' },
   { id: 'elevenlabs', label: 'ElevenLabs', desc: 'Scribe v2' },
   { id: 'selfhosted', label: 'Local Model', desc: 'Offline · private', local: true },
 ];
