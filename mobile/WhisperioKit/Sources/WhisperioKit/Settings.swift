@@ -531,21 +531,59 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         }
     }
 
+    /// What the settings say about sending a conversation.
+    public enum ConversationRoute: Sendable, Equatable {
+        /// The user's own choice: the first engine in the order, or a later one with fallback on.
+        case send(ProviderID)
+        /// Fallback is off and the first engine cannot take a conversation. The next one that can
+        /// gets it only after the user agrees to that engine by name.
+        case ask(ProviderID)
+        /// No engine in the order can take it.
+        case none
+    }
+
+    public var conversationRoute: ConversationRoute {
+        guard let id = conversationProviders.first(where: hasConversationKey) else { return .none }
+        return fallbackEnabled || id == primaryProvider ? .send(id) : .ask(id)
+    }
+
+    /// The only engine that may get the audio of a conversation. `agreed` is the engine the user
+    /// said yes to for this conversation; it never stands for another one.
+    public func conversationRecipient(agreedTo agreed: ProviderID?) -> ProviderID? {
+        switch conversationRoute {
+        case .send(let id): return id
+        case .ask(let id): return id == agreed ? id : nil
+        case .none: return nil
+        }
+    }
+
+    /// The question behind `.ask`, naming the engine. Nil when there is nothing to ask.
+    public var conversationQuestion: String? {
+        guard case .ask(let id) = conversationRoute else { return nil }
+        let reason = Self.diarizingProviders.contains(primaryProvider)
+            ? "\(primaryProvider.displayName), the first engine in your model order, has no API key"
+            : "The first engine in your model order can’t tell speakers apart"
+        return "\(reason), and fallback engines are off. Send this conversation to \(id.displayName) " +
+               "instead? Nothing is recorded or sent until you agree."
+    }
+
     /// The engine to name when asking for cloud consent before a conversation. It is the one that will
     /// get the audio: the first of `conversationProviders` with a key. Without any key it is the first
     /// one the user could set up, or ElevenLabs when the order has none.
     public var conversationConsentProvider: ProviderID {
-        conversationProviders.first { id in
-            let key: String
-            switch id {
-            case .elevenLabs: key = elevenLabsKey
-            case .openAI: key = openAIKey
-            case .deepgram: key = deepgramKey
-            case .assemblyAI: key = assemblyAIKey
-            default: key = ""
-            }
-            return !key.trimmingCharacters(in: .whitespaces).isEmpty
-        } ?? conversationProviders.first ?? .elevenLabs
+        conversationProviders.first(where: hasConversationKey) ?? conversationProviders.first ?? .elevenLabs
+    }
+
+    private func hasConversationKey(_ id: ProviderID) -> Bool {
+        let key: String
+        switch id {
+        case .elevenLabs: key = elevenLabsKey
+        case .openAI: key = openAIKey
+        case .deepgram: key = deepgramKey
+        case .assemblyAI: key = assemblyAIKey
+        default: key = ""
+        }
+        return !key.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// Make `id` the primary engine (slot 0). Reuses the first existing slot for that

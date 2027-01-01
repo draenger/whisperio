@@ -165,18 +165,13 @@ final class SettingsStore: ObservableObject {
 
     /// Build the diarizing transcriber for Conversation mode: the first engine in the user's model
     /// order that can tell speakers apart (ElevenLabs Scribe, OpenAI gpt-4o-transcribe-diarize,
-    /// Deepgram Nova or AssemblyAI Universal) and is configured. An engine that is not in the order
-    /// never gets the audio, even if its key is saved. Nil until cloud consent is granted, and when
-    /// there is no such engine, so callers show the setup state instead of sending anything.
-    func makeConversationTranscriber() -> (any DiarizingProvider)? {
-        let s = settings
-        guard s.cloudConsentGranted else { return nil }
-        for id in s.conversationProviders {
-            if let candidate = provider(for: id, s) as? any DiarizingProvider, candidate.isConfigured {
-                return candidate
-            }
-        }
-        return nil
+    /// Deepgram Nova or AssemblyAI Universal) and has a key. An engine that is not in the order never
+    /// gets the audio, even if its key is saved. With fallback off, an engine other than the first one
+    /// gets it only when `agreed` names it (see `WhisperioSettings.conversationRoute`). Nil until
+    /// cloud consent is granted, and when there is no such engine, so callers show why instead of
+    /// sending anything.
+    func makeConversationTranscriber(agreedTo agreed: ProviderID? = nil) -> (any DiarizingProvider)? {
+        settings.conversationRecipient(agreedTo: agreed).flatMap(makeDiarizingProvider)
     }
 
     /// One-off diarizing transcriber for a specific engine the user explicitly picked (e.g. a

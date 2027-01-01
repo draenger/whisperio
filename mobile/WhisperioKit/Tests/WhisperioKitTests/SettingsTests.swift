@@ -475,4 +475,31 @@ import Foundation
         #expect(s.conversationConsentProvider == .openAI)
         #expect(allKeys([.onDevice]).conversationConsentProvider == .elevenLabs)
     }
+
+    // Fallback off means "only my first engine": a later one needs a yes, and only to its own name.
+    @Test func conversationAsksBeforeALaterEngineWhenFallbackIsOff() throws {
+        var s = allKeys([.onDevice, .deepgram, .openAI])
+        #expect(s.conversationRoute == .ask(.deepgram))
+        #expect(s.conversationRecipient(agreedTo: nil) == nil)
+        #expect(s.conversationRecipient(agreedTo: .openAI) == nil)
+        #expect(s.conversationRecipient(agreedTo: .deepgram) == .deepgram)
+        #expect(s.conversationConsentProvider == .deepgram)
+        let question = try #require(s.conversationQuestion)
+        #expect(question.contains("to Deepgram instead?") && !question.contains("OpenAI"))
+
+        s.fallbackEnabled = true
+        #expect(s.conversationRoute == .send(.deepgram))
+        #expect(s.conversationQuestion == nil)
+    }
+
+    @Test func conversationAsksWhenTheFirstEngineHasNoKey() {
+        var s = allKeys([.openAI, .assemblyAI])
+        #expect(s.conversationRoute == .send(.openAI))
+        s.openAIKey = ""
+        #expect(s.conversationRoute == .ask(.assemblyAI))
+        #expect(s.conversationQuestion?.hasPrefix("OpenAI, the first engine in your model order, has no API key") == true)
+        s.assemblyAIKey = ""
+        #expect(s.conversationRoute == .none)
+        #expect(s.conversationRecipient(agreedTo: .assemblyAI) == nil)
+    }
 }

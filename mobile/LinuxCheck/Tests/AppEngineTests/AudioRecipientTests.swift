@@ -83,6 +83,22 @@ import WhisperioKit
     @Test func conversationNeverGoesToAnEngineOutsideTheOrder() {
         #expect(store([.onDevice, .groq], fallback: true).makeConversationTranscriber() == nil)
     }
+
+    @Test func conversationWithoutFallbackDoesNotSkipTheFirstEngineSilently() {
+        #expect(store([.onDevice, .deepgram], fallback: false).makeConversationTranscriber() == nil)
+        #expect(store([.groq, .openAI], fallback: false).makeConversationTranscriber() == nil)
+        #expect(store([.onDevice, .deepgram], fallback: true).makeConversationTranscriber()?.id == .deepgram)
+    }
+
+    @Test func conversationGoesOnlyToTheEngineTheUserAgreedTo() async throws {
+        let s = store([.onDevice, .deepgram, .openAI], fallback: false)
+        #expect(s.makeConversationTranscriber(agreedTo: .openAI) == nil)
+        let engine = try #require(s.makeConversationTranscriber(agreedTo: .deepgram))
+        _ = try? await engine.transcribeDiarized(clip)
+        #expect(Set(RecordingHosts.seen) == Set(Self.hosts([.deepgram])))
+        s.settings.cloudConsentGranted = false
+        #expect(s.makeConversationTranscriber(agreedTo: .deepgram) == nil)
+    }
 }
 
 /// Answers every request with HTTP 500 and keeps the hosts. Set before the app's

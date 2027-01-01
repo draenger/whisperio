@@ -30,8 +30,10 @@ struct ConversationView: View {
     @State private var errorMsg = ""
     @State private var done = false
     @State private var showConsent = false
+    // The engine the user said yes to for this conversation, in the question or the consent sheet.
+    @State private var agreedEngine: ProviderID?
 
-    private enum Phase { case starting, setup, listening, paused, processing, error }
+    private enum Phase { case starting, setup, ask, listening, paused, processing, error }
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var clock: String { String(format: "%d:%02d", secs / 60, secs % 60) }
@@ -40,6 +42,7 @@ struct ConversationView: View {
         switch phase {
         case .starting: return "Starting…"
         case .setup: return "Setup needed"
+        case .ask: return "Use another engine?"
         case .listening: return "Recording conversation…"
         case .paused: return "Paused"
         case .processing: return "Transcribing speakers…"
@@ -54,6 +57,8 @@ struct ConversationView: View {
                    "(ElevenLabs Scribe, OpenAI gpt-4o-transcribe-diarize, Deepgram Nova, or " +
                    "AssemblyAI Universal) — this mode doesn’t work with the on-device models. " +
                    "Grant cloud consent, keep one of them in the model order and add its API key in Settings."
+        case .ask:
+            return settings.settings.conversationQuestion ?? ""
         case .listening:
             return "Recording everyone near the microphone. Pause anytime — tap stop when " +
                    "the conversation is over."
@@ -72,7 +77,7 @@ struct ConversationView: View {
             VStack(spacing: 0) {
                 HStack {
                     EngineChip(label: phase == .processing ? "Transcribing…" :
-                                        "\(settings.makeConversationTranscriber()?.id.displayName ?? "Cloud") · speakers",
+                                        "\(transcriber?.id.displayName ?? "Cloud") · speakers",
                                icon: phase == .processing ? "spark" : "people")
                     Spacer()
                     Text(clock).font(WZFont.mono(15)).foregroundStyle(t.text).monospacedDigit()
@@ -104,6 +109,12 @@ struct ConversationView: View {
                     if phase == .setup {
                         GradButton(title: "Open Settings", icon: "settings", action: resolveSetup)
                             .fixedSize()
+                    }
+                    if phase == .ask, case .ask(let engine) = settings.settings.conversationRoute {
+                        HStack(spacing: 10) {
+                            GradButton(title: "Send to \(engine.displayName)", icon: "cloud") { agree(to: engine) }
+                            GhostButton(title: "Open Settings", action: openSettings)
+                        }
                     }
                 }
                 // .topLeading, not .leading — same vertical-center trap as RecordingView.
@@ -199,11 +210,23 @@ struct ConversationView: View {
         .buttonStyle(.plain)
     }
 
+    private var transcriber: (any DiarizingProvider)? {
+        settings.makeConversationTranscriber(agreedTo: agreedEngine)
+    }
+
+    private func agree(to engine: ProviderID) {
+        agreedEngine = engine
+        phase = .starting
+        Task { await begin() }
+    }
+
     private func begin() async {
         // Conversation needs the diarizing cloud engine — surface setup instead of recording
         // audio that could never be transcribed with speakers.
-        guard settings.makeConversationTranscriber() != nil else {
-            phase = .setup
+        guard transcriber != nil else {
+            // With fallback off, never pass over the first engine without asking.
+            let canAsk = settings.settings.cloudConsentGranted && settings.settings.conversationQuestion != nil
+            phase = canAsk ? .ask : .setup
             return
         }
         let ok = await recorder.requestPermissions()
@@ -233,11 +256,12 @@ struct ConversationView: View {
     }
 
     private func grantConsent() {
+        agreedEngine = settings.conversationEngineHint   // the engine the sheet has just named
         var s = settings.settings
         s.cloudConsentGranted = true
         settings.settings = s
         showConsent = false
-        if settings.makeConversationTranscriber() != nil {
+        if transcriber != nil {
             Task { await begin() }
         } else {
             openSettings()   // consented, but no diarizing engine key yet
@@ -266,7 +290,7 @@ struct ConversationView: View {
         guard let clip else {
             phase = .error; errorMsg = "Nothing was recorded."; return
         }
-        guard let transcriber = settings.makeConversationTranscriber() else {
+        guard let transcriber else {
             phase = .error
             errorMsg = "No engine in your model order can tell speakers apart, so nothing was sent. Add ElevenLabs, OpenAI, Deepgram or AssemblyAI with its key in Settings."
             return
