@@ -4,42 +4,12 @@ import { type Theme, type ThemeMode, tint, ACCENTS, ACCENT_ORDER, ACCENT_LABELS 
 import { makeStyles } from './styles'
 import { Keycaps, Segmented, ToggleRow, SectionHeader } from './controls'
 
-/** The way from a fresh install to the first dictation. Gone once a provider is usable. */
-export function GetStartedCard({ hotkey, hold, onOpenProviders, s, theme }: {
-  /** Null when no hotkey works. */
-  hotkey: string | null
-  hold: boolean
-  onOpenProviders: () => void
-  s: ReturnType<typeof makeStyles>
-  theme: Theme
-}): ReactElement {
-  const step = { fontSize: '13px', lineHeight: 1.6, color: theme.textSecondary } as const
-  return (
-    <div style={{ ...s.card, borderColor: tint(theme.accent, 33) }}>
-      <SectionHeader title="Get started" s={s} theme={theme} />
-      <ol style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingLeft: '20px', margin: 0 }}>
-        <li style={step}>Choose what turns your speech into text: a cloud provider with your own API key, or a model on your computer.</li>
-        <li style={step}>Put the cursor where the text should go.</li>
-        <li style={step}>
-          {hotkey ? (
-            <>
-              {hold ? 'Hold' : 'Press'}{' '}
-              <span style={{ display: 'inline-flex', gap: '4px', verticalAlign: 'middle' }}><Keycaps combo={hotkey} theme={theme} /></span>
-              {hold ? ', speak, and let go.' : ', speak, and press it again.'}
-            </>
-          ) : 'Choose a hotkey in Hotkeys: none works at the moment.'}
-        </li>
-      </ol>
-      <button onClick={onOpenProviders} style={{ ...s.button, alignSelf: 'flex-start' }}>Choose a provider</button>
-    </div>
-  )
-}
-
 /** Right after the first provider was set up: a field to try the hotkey in. */
-export function TryItCard({ hotkey, hold, onDone, s, theme }: {
+export function TryItCard({ hotkey, hold, noMicrophone, onDone, s, theme }: {
   /** Null when no hotkey works. */
   hotkey: string | null
   hold: boolean
+  noMicrophone: boolean
   onDone: () => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
@@ -56,6 +26,7 @@ export function TryItCard({ hotkey, hold, onDone, s, theme }: {
           </>
         ) : 'Choose a hotkey in Hotkeys first: none works at the moment.'}
       </div>
+      {noMicrophone && <span style={{ ...s.hint, color: theme.danger }}>No microphone found. Connect one first.</span>}
       <textarea aria-label="Your first dictation" rows={2} style={s.textarea} />
       <button onClick={onDone} style={{ ...s.button, alignSelf: 'flex-start' }}>Done</button>
     </div>

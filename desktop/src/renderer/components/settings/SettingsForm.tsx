@@ -14,7 +14,8 @@ import { makeStyles } from './styles'
 import { StatusHeader } from './StatusHeader'
 import { useUpdater, UpdateBanner, UpdatesTab } from './UpdatesTab'
 import { RecentErrorsPanel } from './RecentErrorsPanel'
-import { GetStartedCard, TryItCard, GeneralTab } from './GeneralTab'
+import { TryItCard, GeneralTab } from './GeneralTab'
+import { GetStartedCard } from './GetStartedCard'
 import { ProvidersTab } from './ProvidersTab'
 import { type MediaDeviceOption, AudioTab } from './AudioTab'
 import { HotkeysTab, hotkeyTrouble, HOLD_WORKS } from './HotkeysTab'
@@ -447,6 +448,11 @@ export function SettingsForm(): ReactElement {
   const [states, setStates] = useState<Awaited<ReturnType<Window['api']['settings']['keyStates']>> | null>(null)
   /** Provider id -> a key that was checked without a clear answer, for example offline. */
   const [unclear, setUnclear] = useState<Record<string, string>>({})
+  const noteUnclear = (id: string, key: string, ok: boolean | null): void => setUnclear((u) => ({ ...u, [id]: ok === null ? key : '' }))
+  const keySetters: Record<string, (key: string) => void> = {
+    openai: setApiKey, elevenlabs: setElevenlabsApiKey, replicate: setReplicateApiKey, groq: setGroqApiKey,
+    deepgram: setDeepgramApiKey, assemblyai: setAssemblyaiApiKey, mistral: setMistralApiKey
+  }
   const credentialsText = JSON.stringify(credentials)
   useEffect(() => {
     if (loading) return undefined
@@ -504,7 +510,7 @@ export function SettingsForm(): ReactElement {
   const keysNotStored = !canStoreKeys && Object.entries(credentials).some(([id, key]) => id !== 'selfhosted' && !!key?.trim())
 
   const hold = hotkeyMode === 'hold' && HOLD_WORKS
-  const tryCard = tryIt && canTry ? <TryItCard hotkey={workingHotkey} hold={hold} onDone={() => setTryIt(false)} s={s} theme={theme} /> : null
+  const tryCard = tryIt && canTry ? <TryItCard hotkey={workingHotkey} hold={hold} noMicrophone={noMicrophone} onDone={() => setTryIt(false)} s={s} theme={theme} /> : null
 
   if (loading) {
     return (
@@ -642,9 +648,18 @@ export function SettingsForm(): ReactElement {
 
                   {activeTab === 'general' && !ready && (
                     <GetStartedCard
+                      providerChain={providerChain}
+                      credentials={credentials}
+                      // A backup that has a key stays one. Providers without a key were never in use.
+                      onPick={(id) => setProviderChain([id, ...providerChain.filter((p) => p !== id && (p === 'parakeet' || !!keyOf(p).trim()))])}
+                      onKey={(id, key) => keySetters[id]?.(key)}
+                      onKeyChecked={noteUnclear}
                       hotkey={workingHotkey}
                       hold={hold}
+                      microphone={noMicrophone ? false : inputDevices.length > 0 || null}
+                      onAllowMicrophone={deviceNamesHidden ? showDeviceNames : undefined}
                       onOpenProviders={() => setActiveTab('providers')}
+                      onOpenHotkeys={() => setActiveTab('hotkeys')}
                       s={s}
                       theme={theme}
                     />
@@ -676,7 +691,7 @@ export function SettingsForm(): ReactElement {
                   {activeTab === 'providers' && (
                     <ProvidersTab
                       credentials={credentials}
-                      onKeyChecked={(id, key, ok) => setUnclear((u) => ({ ...u, [id]: ok === null ? key : '' }))}
+                      onKeyChecked={noteUnclear}
                       tryIt={tryCard}
                       providerChain={providerChain}
                       setProviderChain={setProviderChain}

@@ -238,7 +238,8 @@ describe('SettingsForm — settings.load() failure handling', () => {
     const api = window.api as unknown as Record<string, unknown>
     api.parakeet = { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) }
     const view = render(createElement(SettingsForm))
-    fireEvent.click(await screen.findByText('Choose a provider'))
+    await screen.findByText('Get started')
+    fireEvent.click(screen.getByText('Providers'))
     expect(screen.getByText('Provider Chain')).toBeTruthy()
     expect(screen.getByText('Needs setup')).toBeTruthy()
     // The key field is open, not hidden behind the cog.
@@ -472,13 +473,49 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.getAllByText('Alt').length).toBeGreaterThan(0)
   })
 
+  it('the first steps lead to a working provider on one page', async () => {
+    mockCoreApi()
+    window.api.settings.checkKey = vi.fn().mockResolvedValue({ ok: true, message: 'The key works.' })
+    render(createElement(SettingsForm))
+    await screen.findByText('Get started')
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.some((r) => r.checked)).toBe(false) // nothing is chosen for the user
+    expect(screen.queryByLabelText('OpenAI API Key')).toBeNull()
+    fireEvent.click(screen.getByLabelText(/A cloud provider/))
+    fireEvent.change(screen.getByLabelText('Cloud provider'), { target: { value: 'groq' } })
+    expect(screen.getByText('Your audio goes to Groq, and to nobody you did not turn on.')).toBeTruthy()
+    keyAnswers = { 'gsk-new': 'accepted' }
+    fireEvent.change(screen.getByLabelText('Groq API Key'), { target: { value: 'gsk-new' } })
+    expect(await screen.findByText('Try it now')).toBeTruthy()
+    expect(screen.queryByText('Get started')).toBeNull()
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ providerChain: ['groq'], groqApiKey: 'gsk-new' })))
+  })
+
+  it('the first steps with a local model lead to its settings and turn the cloud off', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await screen.findByText('Get started')
+    fireEvent.click(screen.getByLabelText(/A model on this computer/))
+    expect(screen.getByText('Set up the local model')).toBeTruthy()
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ providerChain: ['selfhosted'] })))
+  })
+
+  it('a backup provider with a key stays when another one is picked first', async () => {
+    knownKeys.delete('xi-bad')
+    keyAnswers = { 'xi-bad': 'refused' }
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai', 'elevenlabs'], elevenlabsApiKey: 'xi-bad' }) })
+    render(createElement(SettingsForm))
+    fireEvent.change(await screen.findByLabelText('Cloud provider'), { target: { value: 'mistral' } })
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ providerChain: ['mistral', 'elevenlabs'] })))
+  })
+
   it('the first steps show the hotkey that really works', async () => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({}) })
     const none = { wanted: '', active: null }
     window.api.settings.hotkeyStatus = vi.fn().mockResolvedValue({ dictation: { wanted: 'Ctrl+Shift+Space', active: 'Ctrl+Alt+D' }, send: none, command: none, output: none })
     render(createElement(SettingsForm))
-    const card = (await screen.findByText('Get started')).closest('div')!.parentElement!
-    await waitFor(() => expect(card.textContent).toContain('CtrlAltD'))
+    await screen.findByText('Get started')
+    await waitFor(() => expect(screen.getByText(/Put the cursor where/).textContent).toContain('CtrlAltD'))
   })
 
   it.each<[string, Record<string, unknown>, number]>([

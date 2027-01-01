@@ -26,6 +26,7 @@
 - Updated build tools with known vulnerabilities.
 
 ### New
+- First start: choose a provider, paste the key, and see whether the microphone and the hotkey work, all on one page.
 - Categories for recordings: Work, Personal, Ideas, Messages, Code, To-do and your own. Choose one in the recording, and show
   only one category above the list.
 - Summary of a day by your AI provider, when you press "Summarize day" and never by itself. Before the first one the app
