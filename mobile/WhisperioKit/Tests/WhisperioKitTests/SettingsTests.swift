@@ -440,4 +440,39 @@ import Foundation
         let decoded = try JSONDecoder().decode(WhisperioSettings.self, from: legacy)
         #expect(decoded.oldDeviceNoticeShown == false)
     }
+
+    // MARK: - Who gets a conversation
+
+    private func allKeys(_ order: [ProviderID]) -> WhisperioSettings {
+        WhisperioSettings(modelOrder: order.map { ProviderSlot(provider: $0) },
+                          openAIKey: "k", elevenLabsKey: "k", groqKey: "k", deepgramKey: "k", assemblyAIKey: "k")
+    }
+
+    // A saved key alone is not a choice: an engine removed from the model order never gets the audio.
+    @Test func conversationGoesOnlyToEnginesInTheModelOrder() {
+        for id in WhisperioSettings.diarizingProviders {
+            #expect(allKeys([.onDevice, id]).conversationProviders == [id])
+        }
+        #expect(allKeys([.onDevice, .groq]).conversationProviders.isEmpty)
+    }
+
+    @Test func conversationFollowsTheModelOrderWithoutRepeats() {
+        #expect(allKeys([.groq, .deepgram, .openAI, .deepgram]).conversationProviders == [.deepgram, .openAI])
+    }
+
+    // The default order has every engine, so a key is enough until the user removes one.
+    @Test func conversationWithTheDefaultOrderStillWorks() {
+        #expect(Set(WhisperioSettings().conversationProviders) == Set(WhisperioSettings.diarizingProviders))
+    }
+
+    // Consent has to name the engine that will get the audio.
+    @Test func conversationConsentNamesTheEngineThatGetsTheAudio() {
+        #expect(allKeys([.openAI, .elevenLabs]).conversationConsentProvider == .openAI)
+        var s = allKeys([.openAI, .deepgram])
+        s.openAIKey = " "
+        #expect(s.conversationConsentProvider == .deepgram)
+        s.deepgramKey = ""
+        #expect(s.conversationConsentProvider == .openAI)
+        #expect(allKeys([.onDevice]).conversationConsentProvider == .elevenLabs)
+    }
 }

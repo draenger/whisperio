@@ -519,6 +519,35 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     /// Compatibility view of the ordered fallbacks — every slot's provider after slot 0.
     public var fallbackChain: [ProviderID] { Array(modelOrder.dropFirst().map(\.provider)) }
 
+    /// Engines that can tell speakers apart, independent of keys and consent.
+    public static let diarizingProviders: [ProviderID] = [.elevenLabs, .openAI, .deepgram, .assemblyAI]
+
+    /// Who may get the audio of a conversation: the engines in the user's model order that can tell
+    /// speakers apart, in that order. An engine the user removed from the order is not in here, even
+    /// if its key is still saved: a saved key alone is not a choice.
+    public var conversationProviders: [ProviderID] {
+        modelOrder.map(\.provider).reduce(into: []) { found, id in
+            if Self.diarizingProviders.contains(id), !found.contains(id) { found.append(id) }
+        }
+    }
+
+    /// The engine to name when asking for cloud consent before a conversation. It is the one that will
+    /// get the audio: the first of `conversationProviders` with a key. Without any key it is the first
+    /// one the user could set up, or ElevenLabs when the order has none.
+    public var conversationConsentProvider: ProviderID {
+        conversationProviders.first { id in
+            let key: String
+            switch id {
+            case .elevenLabs: key = elevenLabsKey
+            case .openAI: key = openAIKey
+            case .deepgram: key = deepgramKey
+            case .assemblyAI: key = assemblyAIKey
+            default: key = ""
+            }
+            return !key.trimmingCharacters(in: .whitespaces).isEmpty
+        } ?? conversationProviders.first ?? .elevenLabs
+    }
+
     /// Make `id` the primary engine (slot 0). Reuses the first existing slot for that
     /// provider — moving it to the front keeps its pinned model — or inserts a fresh slot
     /// that follows the engine's selected model. Never drops the rest of the order.

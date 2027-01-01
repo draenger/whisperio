@@ -157,26 +157,21 @@ final class SettingsStore: ObservableObject {
     // Engines that can diarize at all (architectural capability, independent of whether they're
     // currently configured) — the set Conversation mode's gating and the retranscribe menu's
     // "keeps speakers" labeling both key off of.
-    private static let diarizingProviderIDs: [ProviderID] = [.elevenLabs, .openAI, .deepgram, .assemblyAI]
+    private static let diarizingProviderIDs = WhisperioSettings.diarizingProviders
 
     /// Whether `id` names an engine capable of diarization at all (key/consent-independent) —
     /// drives which retranscribe options warn about losing speaker labels vs. which keep them.
     func isDiarizingEngine(_ id: ProviderID) -> Bool { Self.diarizingProviderIDs.contains(id) }
 
-    /// Build the diarizing transcriber for Conversation mode: the first diarization-capable engine
-    /// (ElevenLabs Scribe up to 32 speakers, OpenAI gpt-4o-transcribe-diarize up to 4, Deepgram
-    /// Nova, or AssemblyAI Universal) that's actually configured, preferring the user's own
-    /// model-order ranking among diarizing engines (so a chosen primary sticks), then falling
-    /// back through the rest — so a user who's only set up Deepgram or AssemblyAI still gets real
-    /// diarization instead of a dead end. Gated the same way makeChain()
-    /// gates cloud STT: nil until cloud consent is granted, so callers surface the setup state
-    /// instead of failing silently.
+    /// Build the diarizing transcriber for Conversation mode: the first engine in the user's model
+    /// order that can tell speakers apart (ElevenLabs Scribe, OpenAI gpt-4o-transcribe-diarize,
+    /// Deepgram Nova or AssemblyAI Universal) and is configured. An engine that is not in the order
+    /// never gets the audio, even if its key is saved. Nil until cloud consent is granted, and when
+    /// there is no such engine, so callers show the setup state instead of sending anything.
     func makeConversationTranscriber() -> (any DiarizingProvider)? {
         let s = settings
         guard s.cloudConsentGranted else { return nil }
-        var order = s.modelOrder.map(\.provider).filter { Self.diarizingProviderIDs.contains($0) }
-        for id in Self.diarizingProviderIDs where !order.contains(id) { order.append(id) }
-        for id in order {
+        for id in s.conversationProviders {
             if let candidate = provider(for: id, s) as? any DiarizingProvider, candidate.isConfigured {
                 return candidate
             }
@@ -195,18 +190,8 @@ final class SettingsStore: ObservableObject {
         return candidate
     }
 
-    /// Best-guess diarizing engine for Conversation-mode setup/consent copy, before consent is
-    /// granted (so `makeConversationTranscriber()` can't run yet to tell us): whichever diarizing
-    /// engine already has a key saved wins; ElevenLabs is the default when none do, preserving the
-    /// original copy for a fresh install.
-    var conversationEngineHint: ProviderID {
-        let s = settings
-        if !s.elevenLabsKey.trimmingCharacters(in: .whitespaces).isEmpty { return .elevenLabs }
-        if !s.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty { return .openAI }
-        if !s.deepgramKey.trimmingCharacters(in: .whitespaces).isEmpty { return .deepgram }
-        if !s.assemblyAIKey.trimmingCharacters(in: .whitespaces).isEmpty { return .assemblyAI }
-        return .elevenLabs
-    }
+    /// The engine named in the consent sheet of Conversation mode: the one that will get the audio.
+    var conversationEngineHint: ProviderID { settings.conversationConsentProvider }
 
     // Build the text-LLM client for rewrite (render presets) + journaling, honoring the
     // user's explicit Intelligence provider pick. `.auto` keeps the shipped resolution, now

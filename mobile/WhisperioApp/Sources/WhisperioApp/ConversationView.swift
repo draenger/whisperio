@@ -53,7 +53,7 @@ struct ConversationView: View {
             return "Conversations are transcribed in the cloud with speaker detection " +
                    "(ElevenLabs Scribe, OpenAI gpt-4o-transcribe-diarize, Deepgram Nova, or " +
                    "AssemblyAI Universal) — this mode doesn’t work with the on-device models. " +
-                   "Grant cloud consent and add an API key for one of them in Settings to use it."
+                   "Grant cloud consent, keep one of them in the model order and add its API key in Settings."
         case .listening:
             return "Recording everyone near the microphone. Pause anytime — tap stop when " +
                    "the conversation is over."
@@ -268,7 +268,7 @@ struct ConversationView: View {
         }
         guard let transcriber = settings.makeConversationTranscriber() else {
             phase = .error
-            errorMsg = "No diarizing engine is configured. Add an ElevenLabs, Deepgram, or AssemblyAI key in Settings."
+            errorMsg = "No engine in your model order can tell speakers apart, so nothing was sent. Add ElevenLabs, OpenAI, Deepgram or AssemblyAI with its key in Settings."
             return
         }
         do {
