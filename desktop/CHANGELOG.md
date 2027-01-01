@@ -9,6 +9,11 @@
   (macOS and Linux), the text goes to the clipboard.
 - The bar has a "Cancel" button while a dictation is transcribed.
 
+### Going back to 1.6
+- 1.6 takes a provider it does not know for OpenAI. Whoever used only the experimental on-device model, or had damaged
+  settings, and went back to 1.6 with a stored OpenAI key would have sent audio there. Now 1.6 sends nothing and asks for
+  the settings. The key and your choices stay for this version.
+
 ### Long recordings
 - A long dictation gets more time before the app gives up: one second more for every second of it, up to five minutes.
 - OpenAI takes at most 25 MB: about 27 minutes of dictation. A longer one is not sent, and the app says so. The recording is kept.

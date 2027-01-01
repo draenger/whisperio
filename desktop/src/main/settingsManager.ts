@@ -463,6 +463,32 @@ export interface LoadedSettings extends AppSettings {
   settingsUnknown?: 'unreadable' | 'damaged' | null
 }
 
+type SpeechChoice = Pick<AppSettings, 'providerChain' | 'openaiBaseUrl'>
+/** settings.json. `thisVersion` is there only when 1.6 would misread the choice: `written` stands in the usual place then. */
+type FileSettings = Partial<LoadedSettings> & { thisVersion?: { choice: SpeechChoice; written: SpeechChoice } }
+
+/**
+ * 1.6 reads the same file, and takes a provider it does not know for OpenAI. It does not know 'parakeet', nor that damaged
+ * settings are nobody's choice, so it would send audio there with a stored key. It gets the other chosen providers, or
+ * else a server without an address, with which it sends nothing and asks for the settings.
+ */
+function forFile(settings: LoadedSettings): FileSettings {
+  const chain: string[] = settings.providerChain?.length ? settings.providerChain : [settings.sttProvider]
+  if (!settings.settingsUnknown && !chain.includes('parakeet')) return settings
+  const rest = settings.settingsUnknown ? [] : (settings.providerChain ?? []).filter((p) => p !== 'parakeet')
+  const choice = { providerChain: settings.providerChain, openaiBaseUrl: settings.openaiBaseUrl }
+  const written: SpeechChoice = rest.length > 0 ? { ...choice, providerChain: rest } : { providerChain: ['selfhosted'], openaiBaseUrl: '' }
+  return { ...settings, ...written, thisVersion: { choice, written } }
+}
+
+/** The other way. Whoever chose something else in 1.6 meanwhile keeps that. */
+function fromFile({ thisVersion, ...settings }: FileSettings): Partial<LoadedSettings> {
+  if (!thisVersion?.choice || !thisVersion.written) return settings
+  const { choice, written } = thisVersion
+  const same = written.openaiBaseUrl === settings.openaiBaseUrl && JSON.stringify(written.providerChain) === JSON.stringify(settings.providerChain)
+  return same ? { ...settings, ...choice } : settings
+}
+
 // A transient lock (antivirus, backup agent, indexer) on settings.json must
 // never be mistaken for corruption: retry, then fall back to what was read
 // last WITHOUT ever overwriting the file.
@@ -650,7 +676,7 @@ export function loadSettings(): LoadedSettings {
     return settingsUnavailable ? withoutFile(filePath, 'damaged') : writeAgain(filePath)
   }
   settingsUnavailable = false
-  const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
+  const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(fromFile(parsed as FileSettings)))))
   // Who already uses the app keeps what it did before: an update must not change where the text goes.
   const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, ...migrated }
   const aiModel = typeof merged.aiModel === 'string' ? merged.aiModel : ''
@@ -698,12 +724,12 @@ export function removeUnfinishedSettings(now = Date.now()): void {
   } catch { /* no folder yet */ }
 }
 
-function writeSettingsFile(filePath: string, settings: AppSettings): void {
+function writeSettingsFile(filePath: string, settings: LoadedSettings): void {
   // Durable atomic write: temp file -> fsync -> rename over settings.json.
   // A crash/power loss leaves the previous, valid file or the complete new one.
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
   try {
-    writeFileSync(tmpPath, JSON.stringify(settings, null, 2), 'utf-8')
+    writeFileSync(tmpPath, JSON.stringify(forFile(settings), null, 2), 'utf-8')
     const fd = openSync(tmpPath, 'r+')
     try {
       fsyncSync(fd)
