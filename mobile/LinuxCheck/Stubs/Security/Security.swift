@@ -22,6 +22,9 @@ public let errSecDuplicateItem: OSStatus = -25299
 /// Lets a test see what the app had saved when a secret is written, or make that write fail.
 public enum KeychainStub {
     nonisolated(unsafe) public static var refuseWrites = false
+    /// As on a locked phone.
+    nonisolated(unsafe) public static var refuseReads = false
+    nonisolated(unsafe) public static var writes = 0
     nonisolated(unsafe) public static var onAdd: (() -> Void)?
 }
 
@@ -40,6 +43,7 @@ private func name(_ q: CFDictionary) -> String {
 
 public func SecItemAdd(_ q: CFDictionary, _ out: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus {
     KeychainStub.onAdd?()
+    KeychainStub.writes += 1
     return items.with {
         if KeychainStub.refuseWrites { return errSecDuplicateItem }
         guard $0[name(q)] == nil else { return errSecDuplicateItem }
@@ -48,8 +52,20 @@ public func SecItemAdd(_ q: CFDictionary, _ out: UnsafeMutablePointer<CFTypeRef?
     }
 }
 
+public func SecItemUpdate(_ q: CFDictionary, _ new: CFDictionary) -> OSStatus {
+    KeychainStub.onAdd?()
+    KeychainStub.writes += 1
+    return items.with {
+        if KeychainStub.refuseWrites { return errSecDuplicateItem }
+        guard $0[name(q)] != nil else { return errSecItemNotFound }
+        $0[name(q)] = new[kSecValueData] as? Data
+        return errSecSuccess
+    }
+}
+
 public func SecItemCopyMatching(_ q: CFDictionary, _ out: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus {
     items.with {
+        if KeychainStub.refuseReads { return -25308 }   // errSecInteractionNotAllowed
         guard let found = $0[name(q)] else { return errSecItemNotFound }
         out?.pointee = found
         return errSecSuccess
@@ -58,5 +74,6 @@ public func SecItemCopyMatching(_ q: CFDictionary, _ out: UnsafeMutablePointer<C
 
 @discardableResult
 public func SecItemDelete(_ q: CFDictionary) -> OSStatus {
-    items.with { KeychainStub.refuseWrites ? errSecDuplicateItem : $0.removeValue(forKey: name(q)) == nil ? errSecItemNotFound : errSecSuccess }
+    KeychainStub.writes += 1
+    return items.with { KeychainStub.refuseWrites ? errSecDuplicateItem : $0.removeValue(forKey: name(q)) == nil ? errSecItemNotFound : errSecSuccess }
 }

@@ -478,6 +478,11 @@ struct MacProvidersTab: View {
 
     @ViewBuilder
     private func providerConfig(_ id: ProviderID) -> some View {
+        if !settings.unreadableSecrets.isEmpty {
+            Text("Saved keys cannot be read right now, so some look empty. Nothing was deleted. To replace one, enter it again.")
+                .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         switch id {
         case .openAI:
             secureField("API Key", binding(\.openAIKeyForServer), placeholder: "sk-…")

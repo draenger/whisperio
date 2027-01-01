@@ -470,6 +470,11 @@ struct SettingsView: View {
                     .font(WZFont.ui(12.5)).foregroundStyle(t.muted).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 4)
             }
+            if !settings.unreadableSecrets.isEmpty {
+                Text("Saved keys cannot be read right now, so some look empty. Nothing was deleted. To replace one, enter it again.")
+                    .font(WZFont.ui(12.5)).foregroundStyle(t.muted).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 4)
+            }
             AnyView(VStack(spacing: 10) {
                 connectorSection(.openAI, "OpenAI", "Cloud · Whisper API", "globe")
                 connectorSection(.elevenLabs, "ElevenLabs", "Cloud · Scribe", "globe")

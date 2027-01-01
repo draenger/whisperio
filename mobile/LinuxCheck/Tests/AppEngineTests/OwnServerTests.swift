@@ -147,6 +147,78 @@ extension AudioRecipientTests {
         #expect(SettingsStore().settings.selfHostedKeyForServer.isEmpty)
     }
 
+    // MARK: - A phone that is locked while the app starts
+
+    @Test func aKeyThatCouldNotBeReadIsNotDeletedByAnotherSetting() throws {
+        let first = try launch([:])
+        first.settings = WhisperioSettings(openAIKey: "sk", groqKey: "gsk")
+        KeychainStub.refuseReads = true
+        defer { KeychainStub.refuseReads = false }
+        let s = SettingsStore()
+        #expect(s.settings.groqKey.isEmpty)
+        #expect(s.unreadableSecrets.contains(.groqKey))
+        KeychainStub.refuseReads = false
+        KeychainStub.writes = 0
+        s.settings.language = "pl"
+        #expect(KeychainStub.writes == 0)
+        #expect(SettingsStore().settings.groqKey == "gsk")
+
+        s.readMissedSecrets()
+        #expect(s.settings.groqKey == "gsk")
+        #expect(s.settings.openAIKey == "sk")
+        #expect(s.settings.language == "pl")
+        #expect(s.unreadableSecrets.isEmpty)
+        s.settings.groqKey = ""   // now it is the user who removes it
+        #expect(SettingsStore().settings.groqKey.isEmpty)
+    }
+
+    @Test func aKeyTypedInTheMeantimeStays() throws {
+        try launch([:]).settings = WhisperioSettings(groqKey: "old")
+        KeychainStub.refuseReads = true
+        defer { KeychainStub.refuseReads = false }
+        let s = SettingsStore()
+        s.settings.groqKey = "new"
+        KeychainStub.refuseReads = false
+        s.readMissedSecrets()
+        #expect(s.settings.groqKey == "new")
+        #expect(SettingsStore().settings.groqKey == "new")
+    }
+
+    @Test func aKeyThatWasNotReadDoesNotGoToAServerEnteredInTheMeantime() throws {
+        try launch([:]).settings = WhisperioSettings(selfHostedURL: "http://a.local/v1", selfHostedKey: Self.secret)
+        KeychainStub.refuseReads = true
+        defer { KeychainStub.refuseReads = false }
+        let s = SettingsStore()
+        s.settings.selfHostedURL = "http://b.local/v1"
+        s.settings.selfHostedKeyForServer = ""
+        KeychainStub.refuseReads = false
+        #expect(SettingsStore().settings.selfHostedKeyForServer.isEmpty)
+        s.readMissedSecrets()
+        #expect(s.settings.selfHostedKeyForServer.isEmpty)
+    }
+
+    @Test func anOldPlaintextKeyStaysUntilTheKeychainHasIt() throws {
+        try launch([:]).settings = WhisperioSettings()
+        KeychainStub.refuseWrites = true
+        let s = try launch(["groqKey": "legacy"])
+        KeychainStub.refuseWrites = false
+        #expect(s.settings.groqKey == "legacy")
+        #expect(SettingsStore().settings.groqKey == "legacy")
+        let blob = String(decoding: UserDefaults.standard.data(forKey: Self.saved) ?? Data(), as: UTF8.self)
+        #expect(!blob.contains("legacy"))
+    }
+
+    @Test func aKeyThatCannotBeReplacedIsNotLost() throws {
+        let s = try launch([:])
+        s.settings = WhisperioSettings(groqKey: "old")
+        KeychainStub.refuseWrites = true
+        s.settings.groqKey = "new"
+        KeychainStub.refuseWrites = false
+        #expect(SettingsStore().settings.groqKey == "old")
+        s.settings.language = "pl"   // the next save tries again
+        #expect(SettingsStore().settings.groqKey == "new")
+    }
+
     @Test func theOpenAIKeyIsNotSentToANewAddress() async throws {
         let s = try launch([:])
         s.settings = WhisperioSettings(modelOrder: [ProviderSlot(provider: .openAI)], openAIKey: Self.secret, cloudConsentGranted: true)

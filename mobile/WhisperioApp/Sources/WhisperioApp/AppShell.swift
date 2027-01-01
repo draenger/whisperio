@@ -168,6 +168,7 @@ struct WZPhoneView: View {
             // awaiting swipe-back is kept).
             SharedStore.purgeStalePendingTranscript()
             if phase == .active {
+                settings.readMissedSecrets()
                 consumePending()
                 runAutoJournaling()
                 runAutoClean()

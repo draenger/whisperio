@@ -35,24 +35,32 @@ public enum Keychain {
     /// means "no secret", so there's nothing to protect.
     @discardableResult
     public static func set(_ value: String, for item: Item) -> Bool {
-        SecItemDelete(base(item) as CFDictionary)   // simplest upsert: delete then add
-        guard !value.isEmpty, let data = value.data(using: .utf8) else { return true }
+        guard !value.isEmpty, let data = value.data(using: .utf8) else { return remove(item) }
+        // Not "delete, then add": when the second step fails, the old secret would be gone too.
+        let updated = SecItemUpdate(base(item) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard updated == errSecItemNotFound else { return updated == errSecSuccess }
         var add = base(item)
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
-    /// Read a secret. Returns nil when no item is stored.
-    public static func get(_ item: Item) -> String? {
+    public enum Stored: Equatable, Sendable {
+        case value(String)
+        case absent
+        /// There may be one, but the Keychain does not give it now, for example while the phone is locked.
+        case unreadable
+    }
+
+    public static func read(_ item: Item) -> Stored {
         var q = base(item)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data,
-              let s = String(data: data, encoding: .utf8) else { return nil }
-        return s
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return .absent }
+        guard status == errSecSuccess, let data = out as? Data, let s = String(data: data, encoding: .utf8) else { return .unreadable }
+        return .value(s)
     }
 
     @discardableResult

@@ -36,7 +36,22 @@ final class SettingsStore: ObservableObject {
         // is the single list of secrets (openAI, elevenLabs, groq, deepgram, assemblyAI, mistral,
         // replicate, selfHosted, githubToken) — adding a key there is enough.
         let legacyPlaintext = loaded.plaintextSecretLabels
-        loaded.hydrateSecrets(read: Keychain.get)
+        var unreadable: Set<Keychain.Item> = [], stored: [Keychain.Item: String] = [:], old: [Keychain.Item: String] = [:]
+        for field in WhisperioSettings.secretFields {
+            let plain = loaded[keyPath: field.path]
+            if !plain.isEmpty { old[field.item] = plain }
+            switch Keychain.read(field.item) {
+            case .value(let secret):
+                loaded[keyPath: field.path] = secret
+                stored[field.item] = secret
+                old[field.item] = nil
+            case .absent: break
+            case .unreadable: unreadable.insert(field.item)
+            }
+        }
+        unreadableSecrets = unreadable
+        savedSecrets = stored
+        plaintext = old
         settings = loaded
         savedServerKeys = Self.serverKeys(of: loaded)
         // The keyboard shows it before anything is saved, for example right after an update.
@@ -48,6 +63,44 @@ final class SettingsStore: ObservableObject {
         if !legacyPlaintext.isEmpty {
             save()
         }
+        #if canImport(UIKit) && os(iOS)
+        // Started while the phone was locked, for example by the watch.
+        if !unreadable.isEmpty {
+            NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.readMissedSecrets() }
+            }
+        }
+        #endif
+    }
+
+    /// Secrets the Keychain did not give. The settings show them as empty, which does not mean "removed".
+    @Published private(set) var unreadableSecrets: Set<Keychain.Item>
+    /// As the Keychain has them, as far as it is known. Only what differs is written.
+    private var savedSecrets: [Keychain.Item: String]
+    /// Left by an old version in the saved settings. Each stays there until the Keychain has it.
+    private var plaintext: [Keychain.Item: String]
+
+    /// Tries again to read what could not be read at the start.
+    func readMissedSecrets() {
+        guard !unreadableSecrets.isEmpty else { return }
+        var next = settings
+        var read: [Keychain.Item] = []
+        for field in WhisperioSettings.secretFields where unreadableSecrets.contains(field.item) {
+            let item = field.item, stored = Keychain.read(item)
+            if stored == .unreadable { continue }
+            unreadableSecrets.remove(item)
+            guard case .value(let secret) = stored else { continue }
+            savedSecrets[item] = secret
+            // A key typed in the meantime is newer.
+            guard next[keyPath: field.path].isEmpty || next[keyPath: field.path] == plaintext[item] else { continue }
+            plaintext[item] = nil
+            // The address was changed in the meantime: the key does not belong to the new one.
+            if Self.serverKeys(of: next)[item]?.server != savedServerKeys[item]?.server { next.forgetKeyServer(of: item) }
+            next[keyPath: field.path] = secret
+            read.append(item)
+        }
+        for item in read { savedServerKeys[item] = Self.serverKeys(of: next)[item] }
+        settings = next
     }
 
     // R1: build 62 shipped an onboarding language step that seeded its chips (and, on
@@ -126,7 +179,17 @@ final class SettingsStore: ObservableObject {
         // Secrets go to the Keychain only; everything else is persisted to UserDefaults with
         // the key fields blanked so no API secret is ever written in plaintext.
         settings.persistSecrets { value, item in
-            if Keychain.set(value, for: item), notStored.remove(item) != nil { savedServerKeys[item] = keys[item] }
+            if unreadableSecrets.contains(item) {
+                // Nobody typed a new one, so the stored one stays, for the server it was for.
+                if value.isEmpty || value == plaintext[item] { return }
+            }
+            if value != savedSecrets[item] ?? "" {
+                guard Keychain.set(value, for: item) else { return }
+                savedSecrets[item] = value
+                unreadableSecrets.remove(item)
+            }
+            plaintext[item] = nil
+            if notStored.remove(item) != nil { savedServerKeys[item] = keys[item] }
         }
         persistBlob(notStored: notStored)
     }
@@ -134,6 +197,9 @@ final class SettingsStore: ObservableObject {
     private func persistBlob(notStored: Set<Keychain.Item>) {
         var sanitized = settings.scrubbedOfSecrets()
         for item in notStored { sanitized.forgetKeyServer(of: item) }
+        for field in WhisperioSettings.secretFields where plaintext[field.item] == settings[keyPath: field.path] {
+            sanitized[keyPath: field.path] = settings[keyPath: field.path]
+        }
         if let data = try? JSONEncoder().encode(sanitized) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
