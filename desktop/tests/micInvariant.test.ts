@@ -612,7 +612,7 @@ describe('one owner in the source', () => {
 })
 
 describe('a pause in a conversation', () => {
-  const settle = async (): Promise<void> => { await act(async () => { await new Promise((r) => setTimeout(r, 60)) }) }
+  const settle = (): Promise<void> => flush(60)
   const button = (label: string): HTMLElement | undefined => [...document.querySelectorAll('button')].find((b) => b.textContent === label)
 
   it('records nothing in between, hands over what came before, and the length is only what was recorded', async () => {
@@ -626,7 +626,7 @@ describe('a pause in a conversation', () => {
     expect(tracks.at(-1)!.enabled).toBe(false)
     expect(document.body.textContent).toContain('Paused, nothing is recorded')
     expect(conversationState()).toMatchObject({ active: true, pausedAt: expect.any(Number) })
-    await act(async () => { await new Promise((r) => setTimeout(r, 1200)) })
+    await flush(1200)
     await act(async () => { button('Resume')!.click() })
     expect(recorderLog).toEqual(['data', 'pause', 'resume true'])
     const paused = Date.now() - from

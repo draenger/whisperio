@@ -34,6 +34,10 @@ interface OverlayInfo {
   rewriting?: boolean
   /** A conversation that is not being recorded for a moment. */
   paused?: boolean
+  /** Seconds until the silence ends the recording. */
+  endsIn?: number | null
+  /** The silence ended it, nobody pressed anything. */
+  bySilence?: boolean
 }
 
 const OVL_ICONS = {
@@ -344,7 +348,7 @@ export function DictationOverlay(): JSX.Element {
           <>
             {/* The question needs the room. */}
             {!overlayInfo?.notice && <Ghost mode="thinking" size={28} bodyColor={accentColor} />}
-            <span style={styles.text} role="status">{overlayInfo?.notice ?? (overlayInfo?.rewriting ? 'Rewriting...' : overlayInfo?.conversation ? 'Saving...' : 'Transcribing...')}</span>
+            <span style={styles.text} role="status">{overlayInfo?.notice ?? (overlayInfo?.rewriting ? 'Rewriting...' : overlayInfo?.conversation ? 'Saving...' : overlayInfo?.bySilence ? 'Silence. Transcribing...' : 'Transcribing...')}</span>
             {!overlayInfo?.notice && (
               <span style={styles.progressTrack}>
                 <span style={styles.progressSweep} />

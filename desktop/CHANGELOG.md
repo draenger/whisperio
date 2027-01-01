@@ -17,13 +17,15 @@
 
 ### Since 1.7.0
 - Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes
-  back the last change, and transcribing again asks before it replaces your version. A conversation is corrected turn by turn.
+  back the last change, and transcribing again asks before it replaces your version, also one you are still typing. A conversation is corrected turn by turn.
 - "End a dictation after silence" (Settings, Audio), after 3, 5, 10 or 30 seconds. It is off until you choose it. What
-  counts as silence depends on your voice and on the noise around you; in doubt the recording goes on.
+  counts as silence depends on your voice and on the noise around you; in doubt the recording goes on. A door or a short cough
+  before your first word does not count as speaking. The bar says it two seconds before the end, and a word is enough to go on.
 - A conversation can be paused and continued, on the bar and in Recordings. Nothing is recorded in between.
 - Say what the summary of a day or a week should contain (Settings, Providers, Summaries).
 - When recordings take more than 2 GB, only the oldest audio is deleted to make room. Until now the whole recording went, with
-  its text. Audio that has no text yet is never deleted for this. Settings, Audio shows how much space is used.
+  its text. Audio that has no text yet is never deleted for this. Settings, Audio shows how much space is used. At
+  least a week before the first audio goes, the app says so, with the date.
 
 ### A dictation that failed
 - With "Save recordings" off, a dictation that gave no text was lost. Now it waits on the bar: "Try again", "Save" or

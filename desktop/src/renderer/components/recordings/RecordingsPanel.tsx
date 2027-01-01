@@ -14,6 +14,7 @@ import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type Clean
 import { RecordingDetail } from './RecordingDetail'
 import { RecordingRow } from './RecordingRow'
 import { CategoryFilter } from './Categories'
+import { MAX_AUDIO_BYTES } from '../../../shared/retention'
 import { allCategories, type CustomCategory } from '../../../shared/categories'
 import { changedSince, DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
@@ -235,7 +236,10 @@ export function RecordingsView(): ReactElement {
     await loadDigests()
   }, [loadDigests, setActionError])
 
+  /** When the oldest audio starts to be deleted to make room. Null = not soon. */
+  const [roomFrom, setRoomFrom] = useState<number | null>(null)
   const loadRecordings = useCallback(async () => {
+    window.api.recordings.roomMadeFrom?.().then(setRoomFrom, () => setRoomFrom(null))
     void loadDigests()
     void loadCategories()
     try {
@@ -877,6 +881,13 @@ export function RecordingsView(): ReactElement {
             />
           )}
           {!searchActive && <CategoryFilter theme={theme} categories={categories} counts={categoryCounts} value={shownCategory} onChange={setCategory} />}
+          {roomFrom !== null && (
+            <div role="status" data-testid="space-notice" style={{ margin: '14px 14px 0', padding: '8px 12px', borderRadius: 8, fontSize: 12, lineHeight: 1.5, color: theme.text, border: '1px solid var(--wsp-warning)' }}>
+              The audio of your recordings takes {formatSize(recordings.reduce((sum, r) => sum + (r.size || 0), 0))}. Above {MAX_AUDIO_BYTES / 1024 ** 3} GB Whisperio deletes the oldest
+              audio to make room, but not before {new Date(roomFrom).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. The
+              texts stay. If you delete recordings you do not need, the old audio can stay too.
+            </div>
+          )}
           {historyUnreadable && (
             <div
               data-testid="recordings-history-unreadable"

@@ -7,7 +7,7 @@ import type { Theme } from '../../theme'
  * "Show the original" and "Back to the original" lead to the transcribed text as long as it is a different one.
  * Leaving with an unsaved change saves it, because Undo and the original are still there, and typed text is not.
  */
-export function NoteText({ theme, button, text, originalText, turnOf, canEdit = true, onSave }: {
+export function NoteText({ theme, button, text, originalText, turnOf, canEdit = true, onTyping, onSave }: {
   theme: Theme
   button: CSSProperties
   text: string
@@ -17,6 +17,8 @@ export function NoteText({ theme, button, text, originalText, turnOf, canEdit = 
   turnOf?: string
   /** Off: the text is only shown, but one that was changed still says so. */
   canEdit?: boolean
+  /** 1 when there is something typed that is not saved yet, -1 when that is over. */
+  onTyping?: (by: 1 | -1) => void
   /** False when it was not saved. */
   onSave: (text: string, base: string) => Promise<boolean>
 }): ReactElement {
@@ -40,6 +42,13 @@ export function NoteText({ theme, button, text, originalText, turnOf, canEdit = 
       keep()
     }
   }, [])
+
+  useEffect(() => {
+    if (!changed) return undefined
+    onTyping?.(1)
+    return () => onTyping?.(-1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the change itself counts
+  }, [changed])
 
   const close = (): void => {
     setDraft(null)

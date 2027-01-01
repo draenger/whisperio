@@ -781,11 +781,14 @@ function cancel(): void {
 
 // Kept in a variable because removeListener() needs the same function again.
 const guardedCancel = guardOn(cancel)
+/** While the key is held, the person decides when it ends. */
+const silenceMayEnd = (): boolean => isCapturing(state) && !isConversation() && !(holdCancel && !holdDegraded)
 const guardedStop = guardOn((_event, why?: unknown) => {
   if (why !== 'silence') return stopRecording()
-  // While the key is held, the person decides when it ends.
-  if (isConversation() || (holdCancel && !holdDegraded)) return
+  if (!silenceMayEnd()) return
   if (capture) capture.alwaysSend = false // maybe only a pause to think: the text comes, but Enter does not
+  overlayInfo = { ...overlayInfo, bySilence: true }
+  broadcastToOverlays('dictation:overlay-info', overlayInfo)
   stopRecording()
 })
 /** The overlay reports when its stream opens and closes. Every display shows it. */
@@ -836,6 +839,11 @@ const guardedBarVisible = guardOn((event, visible: unknown) => {
 /** The recording window measures, every bar shows it. */
 const guardedLevel = guardOn((event, level: unknown) => {
   if (isCapturing(state) && isRecorder(event.sender) && typeof level === 'number' && level >= 0 && level <= 1) broadcastToOverlays('dictation:level', level)
+})
+
+/** The bar says it before a silence ends the recording, so that a word is enough to go on. */
+const guardedSilence = guardOn((event, left: unknown) => {
+  if (silenceMayEnd() && isRecorder(event.sender)) broadcastToOverlays('dictation:overlay-info', { endsIn: left === 1 || left === 2 ? left : null })
 })
 
 // --- CLI control entry points (Whisperio --toggle/--start/--stop/--cancel/--send) ---
@@ -1134,6 +1142,7 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:bar-ready', guardedBarReady)
   ipcMain.on('dictation:bar-visible', guardedBarVisible)
   ipcMain.on('dictation:level', guardedLevel)
+  ipcMain.on('dictation:silence', guardedSilence)
   ipcMain.on('dictation:unsaved-action', guardedUnsaved)
   ipcMain.on('dictation:undo-cancel', guardedUndo)
   ipcMain.handle('dictation:result', guard(handleResult))
@@ -1188,6 +1197,7 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:bar-ready', guardedBarReady)
   ipcMain.removeListener('dictation:bar-visible', guardedBarVisible)
   ipcMain.removeListener('dictation:level', guardedLevel)
+  ipcMain.removeListener('dictation:silence', guardedSilence)
   ipcMain.removeListener('dictation:unsaved-action', guardedUnsaved)
   ipcMain.removeListener('dictation:undo-cancel', guardedUndo)
   ipcMain.removeHandler('dictation:result')

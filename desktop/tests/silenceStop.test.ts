@@ -51,6 +51,27 @@ describe('ending a dictation after silence', () => {
     expect(stopsAfter(3, sound(0.2, -5), sound(30, -60))).toBeNull()
   })
 
+  it.each([['a door', [-4, -6, -12, -20, -30]], ['a cough', [-8, -6, -8, -10, -14, -18, -24, -30]], ['two knocks', [-5, -15, -60, -60, -60, -60, -5, -15]]])('%s before the first word is not a voice', (_n, noise) => {
+    expect(stopsAfter(3, sound(1.2, -60), noise, sound(30, -60))).toBeNull()
+    const end = stopsAfter(3, sound(1.2, -60), noise, sound(8, -60), speech(6, -28, -60), sound(10, -60))
+    expect(end).toBeGreaterThanOrEqual(17.5)
+  })
+
+  it('a loud bang does not turn a quiet voice into silence', () => {
+    expect(stopsAfter(3, speech(5, -46, -64), [-2, -2, -4, -8, -14, -20], speech(20, -46, -64))).toBeNull()
+  })
+
+  it('says how many seconds are left, and takes it back when somebody speaks', () => {
+    const left: (number | null)[] = []
+    const watch = watchForSilence(5, () => {}, (n) => left.push(n))
+    watch([...speech(5, -28, -60), ...sound(3.5, -60)])
+    expect(left).toEqual([2])
+    watch(speech(3, -28, -60))
+    expect(left).toEqual([2, null])
+    watch(sound(6, -60))
+    expect(left).toEqual([2, null, 2, 1])
+  })
+
   it('works with the longest choice too, and tells only once', () => {
     const end = stopsAfter(30, speech(4, -28, -60), sound(60, -60))
     expect(end).toBeGreaterThanOrEqual(33)

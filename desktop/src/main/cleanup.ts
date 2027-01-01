@@ -450,6 +450,7 @@ export async function handleRecordingsCleanup(
   runningCleanups.get(id)?.abort()
   const controller = new AbortController()
   runningCleanups.set(id, controller)
+  const cleanedAt = Date.now() // the text it is made from: a change while the AI works is newer
   const result = await cleanupOnDemand(rec.transcription, options, context, controller.signal).finally(() => {
     if (runningCleanups.get(id) === controller) runningCleanups.delete(id)
   })
@@ -457,7 +458,7 @@ export async function handleRecordingsCleanup(
   await updateRecording(id, {
     cleanedText: result.ok ? result.text : undefined,
     cleanedWith: result.cleanedWith,
-    cleanedAt: Date.now()
+    cleanedAt
   })
   return result
 }

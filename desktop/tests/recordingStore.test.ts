@@ -56,6 +56,9 @@ import { audioStillThere,
   IndexUnavailableError,
   setSleepSyncForTests,
   setMaxDiskBytes,
+  setSpaceNoticeListener,
+  tellAboutSpace,
+  roomMadeFrom,
   getMaxDiskBytes
 } from '../src/main/recordingStore'
 
@@ -251,8 +254,12 @@ describe('recordingStore', () => {
       const text = await saveTextOnly({ text: 'hello', duration: 3, provider: 'groq', audioWentTo: ['groq'] })
       const before = getMaxDiskBytes()
       setMaxDiskBytes(10)
+      const longAgo = vi.spyOn(Date, 'now').mockReturnValue(1)
+      for (let i = 0; i < 2; i++) await saveRecording(Buffer.alloc(8), { duration: 1, provider: 'openai', status: 'completed', transcription: 'x' })
+      longAgo.mockRestore()
       try {
         for (let i = 0; i < 3; i++) await saveRecording(Buffer.alloc(8), { duration: 1, provider: 'openai' })
+        expect(getRecordings().filter((r) => r.audioRemoved)).toHaveLength(2)
       } finally {
         setMaxDiskBytes(before)
       }
@@ -734,12 +741,16 @@ describe('recordingStore', () => {
     })
 
     const text = { provider: 'openai', transcription: 'hello', status: 'completed' as const }
+    const WEEK = 7 * 86_400_000
+    /** The user knows about the limit for more than a week. */
+    const toldLongAgo = (): void => writeFileSync(join(getRecordingsDir(), 'index.json'), JSON.stringify({ recordings: [], spaceNoticeAt: 1 }))
 
     it('takes the oldest audio when there is too much of it, and keeps every text', async () => {
       setMaxDiskBytes(30) // room is made down to 90 % of it
+      toldLongAgo()
       const nowSpy = vi.spyOn(Date, 'now')
       const made: { id: string; filepath: string }[] = []
-      for (const time of [1_000, 2_000, 3_000]) {
+      for (const time of [1, 2, 3].map((n) => WEEK + n * 1_000)) {
         nowSpy.mockReturnValue(time)
         made.push(await saveRecording(Buffer.alloc(20), { duration: 1, ...text }))
       }
@@ -754,8 +765,67 @@ describe('recordingStore', () => {
       expect(existsSync(made[2].filepath)).toBe(true)
     })
 
+    it('the first time it only says so: nothing is deleted for a week, and then it is', async () => {
+      const told = vi.fn()
+      setSpaceNoticeListener(told)
+      setMaxDiskBytes(30)
+      vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
+      try {
+        const old = await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+        await tellAboutSpace()
+        expect(told).not.toHaveBeenCalled()
+        expect(roomMadeFrom()).toBeNull()
+        vi.setSystemTime(Date.now() + 1_000)
+        const from = Date.now() + WEEK
+        await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+        await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+        await tellAboutSpace()
+        expect(told.mock.calls).toEqual([[from]])
+        expect(roomMadeFrom()).toBe(from)
+        vi.setSystemTime(from - 1)
+        await saveRecording(Buffer.alloc(1), { duration: 1, ...text })
+        expect(existsSync(old.filepath)).toBe(true)
+        vi.setSystemTime(from)
+        await saveRecording(Buffer.alloc(1), { duration: 1, ...text })
+        expect(existsSync(old.filepath)).toBe(false)
+        expect(roomMadeFrom()).toBeNull()
+        expect(told).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+        setSpaceNoticeListener(() => {})
+      }
+    })
+
+    it('says it before the limit is reached, and deletes nothing below the limit', async () => {
+      const told = vi.fn()
+      setSpaceNoticeListener(told)
+      setMaxDiskBytes(100)
+      await saveRecording(Buffer.alloc(85), { duration: 1, ...text })
+      expect(told).not.toHaveBeenCalled()
+      await saveRecording(Buffer.alloc(1), { duration: 1, ...text })
+      expect(told).toHaveBeenCalledTimes(1)
+      toldLongAgo()
+      await saveRecording(Buffer.alloc(95), { duration: 1, ...text })
+      await saveRecording(Buffer.alloc(1), { duration: 1, ...text })
+      expect(getRecordings().some((r) => r.audioRemoved)).toBe(false)
+      setSpaceNoticeListener(() => {})
+    })
+
+    it('whoever has too much audio after an update is told at the start', async () => {
+      const told = vi.fn()
+      const old = await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
+      setSpaceNoticeListener(told)
+      setMaxDiskBytes(10)
+      await tellAboutSpace()
+      await tellAboutSpace()
+      expect(told).toHaveBeenCalledTimes(1)
+      expect(existsSync(old.filepath)).toBe(true)
+      setSpaceNoticeListener(() => {})
+    })
+
     it('never takes audio that has no text yet, also when that is more than the limit', async () => {
       setMaxDiskBytes(30)
+      toldLongAgo()
       const waiting = [
         await saveRecording(Buffer.alloc(20), { duration: 1, provider: 'openai', status: 'failed', error: 'x' }),
         await saveRecording(Buffer.alloc(20), { duration: 1, provider: 'openai' }),
@@ -773,6 +843,7 @@ describe('recordingStore', () => {
 
     it('audio that is in use now stays, with its entry', async () => {
       setMaxDiskBytes(30)
+      toldLongAgo()
       const old = await saveRecording(Buffer.alloc(20), { duration: 1, ...text })
       vi.mocked(unlinkSync).mockImplementation(() => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }) })
       try {

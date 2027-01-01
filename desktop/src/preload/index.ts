@@ -40,6 +40,8 @@ export interface DictationAPI {
   /** How loud the open microphone is, 0 to 1, for the bars on every display. */
   reportLevel: (level: number) => void
   onLevel: (callback: (level: number) => void) => () => void
+  /** Seconds until the silence ends the dictation, null = somebody speaks again. */
+  reportSilence: (left: number | null) => void
   /** ... and it has been painted: the microphone opens at once. */
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
@@ -372,6 +374,8 @@ export interface RecordingsAPI {
   update: (id: string, updates: Partial<RecordingEntry>) => Promise<RecordingEntry | null>
   /** The user's own version of the text, or of one turn of a conversation. Null, and nothing changed, when `base` is not the text that stands there. */
   editText: (id: string, text: string, base: string, turn?: number) => Promise<RecordingEntry | null>
+  /** When the oldest audio starts to be deleted to make room, or null. */
+  roomMadeFrom: () => Promise<number | null>
   delete: (id: string) => Promise<boolean>
   /** Resolves with the count of files that could not be deleted (retried at startup). */
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
@@ -677,6 +681,7 @@ const dictationApi: DictationAPI = {
   onCue: (callback) => listen('dictation:cue', callback),
   reportLevel: (level) => ipcRenderer.send('dictation:level', level),
   onLevel: (callback) => listen('dictation:level', callback),
+  reportSilence: (left) => ipcRenderer.send('dictation:silence', left),
   reportBarShown: (sessionId) => ipcRenderer.send('dictation:bar-shown', sessionId),
   requestStop: (why) => ipcRenderer.send('dictation:stop', why),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
@@ -799,6 +804,7 @@ const recordingsApi: RecordingsAPI = {
   onChanged: (callback) => listen<void>('recordings:changed', callback),
   editText: (id, text, base, turn) => ipcRenderer.invoke('recordings:editText', id, text, base, turn),
   update: (id, updates) => ipcRenderer.invoke('recordings:update', id, updates),
+  roomMadeFrom: () => ipcRenderer.invoke('recordings:roomMadeFrom'),
   delete: (id) => ipcRenderer.invoke('recordings:delete', id),
   deleteAll: (notepadToo) => ipcRenderer.invoke('recordings:deleteAll', notepadToo),
   deleteByDate: (date, pageToo) => ipcRenderer.invoke('recordings:deleteByDate', date, pageToo),

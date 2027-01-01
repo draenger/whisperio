@@ -117,6 +117,20 @@ describe('the recording bar', () => {
     expect(screen.queryByText('Try again')).toBeNull()
   })
 
+  it('says that the silence is about to end it, and afterwards that the silence did', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onStateChanged', 'recording')
+    tell('onOverlayInfo', info)
+    tell('onOverlayInfo', { endsIn: 2 })
+    expect(screen.getByTestId('overlay-hint').textContent).toContain('Silence: ends in 2 s')
+    tell('onOverlayInfo', { endsIn: null })
+    expect(screen.getByTestId('overlay-hint').textContent).not.toContain('Silence')
+    tell('onOverlayInfo', { bySilence: true })
+    tell('onStateChanged', 'transcribing')
+    expect(screen.getByText('Silence. Transcribing...')).toBeTruthy()
+  })
+
   it('shows the notice while it is transcribing, and goes back to the usual text', () => {
     load.mockResolvedValue({})
     render(createElement(DictationOverlay))

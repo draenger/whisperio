@@ -103,7 +103,8 @@ describe('recordings:cleanup IPC handler (handleRecordingsCleanup)', () => {
 
     expect(mockUpdateRecording).toHaveBeenCalledWith('rec-2', {
       cleanedText: 'Cleaned text.',
-      cleanedWith: 'full'
+      cleanedWith: 'full',
+      cleanedAt: expect.any(Number)
     })
     expect(result).toEqual<OnDemandCleanupResult>({ text: 'Cleaned text.', ok: true, cleanedWith: 'full' })
 
@@ -123,7 +124,8 @@ describe('recordings:cleanup IPC handler (handleRecordingsCleanup)', () => {
 
     expect(mockUpdateRecording).toHaveBeenCalledWith('rec-3', {
       cleanedText: undefined,
-      cleanedWith: 'unknown template'
+      cleanedWith: 'unknown template',
+      cleanedAt: expect.any(Number)
     })
     expect(result).toEqual({ text: 'raw transcript text', ok: false, cleanedWith: 'unknown template' })
   })
@@ -145,7 +147,8 @@ describe('recordings:cleanup IPC handler (handleRecordingsCleanup)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(mockUpdateRecording).toHaveBeenCalledWith('rec-4', {
       cleanedText: undefined,
-      cleanedWith: 'cleanup disabled'
+      cleanedWith: 'cleanup disabled',
+      cleanedAt: expect.any(Number)
     })
 
     vi.unstubAllGlobals()

@@ -260,7 +260,13 @@ export function useDictation(): UseDictationReturn {
       if (source === 'input') {
         void readSettings().then((settings) => {
           const seconds = settings?.stopAfterSilence ?? 0
-          if (seconds > 0) silence = watchForSilence(seconds, () => { if (captureRef.current === capture) window.api.dictation.requestStop?.('silence') })
+          if (seconds > 0) {
+            silence = watchForSilence(
+              seconds,
+              () => { if (captureRef.current === capture) window.api.dictation.requestStop?.('silence') },
+              (left) => { if (captureRef.current === capture) window.api.dictation.reportSilence?.(left) }
+            )
+          }
         })
       }
       capture.stopLevel = watchLevel(recorder.stream, (level) => window.api.dictation.reportLevel?.(level), source === 'input' ? (frames) => silence?.(frames) : undefined)

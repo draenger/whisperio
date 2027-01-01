@@ -207,6 +207,19 @@ describe('RecordingsPanel — re-transcribe with another engine', () => {
   })
 })
 
+describe('RecordingsPanel — room for audio', () => {
+  it('says from which day the oldest audio is deleted, and nothing when there is room', async () => {
+    mockApi({ recordings: { roomMadeFrom: vi.fn().mockResolvedValue(new Date(2030, 2, 9, 12).getTime()) } })
+    render(createElement(RecordingsView))
+    expect((await screen.findByTestId('space-notice')).textContent).toMatch(/Above 2 GB Whisperio deletes the oldest\s+audio to make room, but not before 9 March\. The\s+texts stay/)
+    cleanup()
+    mockApi({ recordings: { roomMadeFrom: vi.fn().mockResolvedValue(null) } })
+    render(createElement(RecordingsView))
+    await screen.findByText(/^Latest first/)
+    expect(screen.queryByTestId('space-notice')).toBeNull()
+  })
+})
+
 describe('RecordingsPanel — summary of a day', () => {
   const digest = { text: 'You planned the report.', at: 1, by: 'OpenAI', from: ['rec-1'] }
 
@@ -699,6 +712,20 @@ describe('RecordingsPanel: correcting a text', () => {
     expect(await screen.findByText('audio removed to save space')).toBeTruthy()
     await openDetail()
     expect(screen.getByText(/The audio was removed to save space/)).toBeTruthy()
+  })
+
+  it('asks also when the new text is typed but not saved yet', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Edit text'))
+    fireEvent.change(screen.getByLabelText('Text of the recording'), { target: { value: 'half typed' } })
+    fireEvent.click(screen.getByText('Transcribe again'))
+    fireEvent.click(await screen.findByText('Keep it'))
+    expect(window.api.recordings.reprocess).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Cancel'))
+    fireEvent.click(screen.getByText('Transcribe again'))
+    await waitFor(() => expect(window.api.recordings.reprocess).toHaveBeenCalledTimes(1))
   })
 
   it('asks before transcribing again replaces what the user wrote', async () => {

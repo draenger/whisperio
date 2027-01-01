@@ -1,4 +1,4 @@
-import { hasText, MAX_AUDIO_BYTES } from '../shared/retention'
+import { hasText, MAX_AUDIO_BYTES, roomIsMadeFrom, SPACE_NOTICE_SHARE } from '../shared/retention'
 import { app } from 'electron'
 import {
   existsSync,
@@ -125,6 +125,8 @@ interface RecordingIndex {
   recordings: RecordingEntry[]
   /** By day, YYYY-MM-DD in local time. */
   digests?: Record<string, DayDigest>
+  /** When the user was told that the oldest audio will be deleted. Nothing is deleted before roomIsMadeFrom(). */
+  spaceNoticeAt?: number
 }
 
 /** The summaries whose recordings are all still there. A summary repeats what was said in them. */
@@ -188,12 +190,50 @@ export function getMaxDiskBytes(): number {
   return maxDiskBytes
 }
 
+let onSpaceNotice: ((from: number) => void) | null = null
+/** Runs once, when there is nearly too much audio for the first time. `from` = the oldest does not go before that. */
+export function setSpaceNoticeListener(listener: (from: number) => void): void {
+  onSpaceNotice = listener
+}
+
+const nearlyFull = (index: RecordingIndex): boolean => audioBytes(index) > maxDiskBytes * SPACE_NOTICE_SHARE
+const audioBytes = (index: RecordingIndex): number => index.recordings.reduce((sum, r) => sum + (r.size || 0), 0)
+
+/** Whether the user has known long enough. The first time it is noted that they have to be told. */
+function mayMakeRoom(index: RecordingIndex): boolean {
+  const now = Date.now()
+  const at = index.spaceNoticeAt
+  // A date in the future comes from a wrong clock.
+  if (typeof at === 'number' && at <= now) return now >= roomIsMadeFrom(at)
+  index.spaceNoticeAt = now
+  return false
+}
+
+/** At the start: whoever has that much audio already is told at once. */
+export function tellAboutSpace(): Promise<void> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    if (!nearlyFull(index) || index.spaceNoticeAt !== undefined) return
+    mayMakeRoom(index)
+    saveIndex(index)
+    onSpaceNotice?.(roomIsMadeFrom(index.spaceNoticeAt!))
+  })
+}
+
+/** Before when no audio goes, or null when there is room, or when the week is over. */
+export function roomMadeFrom(): number | null {
+  const index = loadIndex()
+  if (!nearlyFull(index) || index.spaceNoticeAt === undefined) return null
+  const from = roomIsMadeFrom(index.spaceNoticeAt)
+  return from > Date.now() ? from : null
+}
+
 // Evict oldest-first (by timestamp) until the tracked total is at or below 90%
 // of the cap. `protectId` is never evicted (the recording just saved this pass).
 // Mutates `index.recordings` in place; the caller persists it.
 function evictToQuota(index: RecordingIndex, protectId?: string): void {
-  let total = index.recordings.reduce((sum, r) => sum + (r.size || 0), 0)
-  if (total <= maxDiskBytes) return
+  let total = audioBytes(index)
+  if (!nearlyFull(index) || !mayMakeRoom(index) || total <= maxDiskBytes) return
 
   const target = Math.floor(maxDiskBytes * 0.9)
   const oldestFirst = [...index.recordings].sort((a, b) => a.timestamp - b.timestamp)
@@ -696,9 +736,11 @@ export async function saveRecording(
     }
     try {
       const index = loadIndexForWrite()
+      const known = index.spaceNoticeAt
       index.recordings.push(entry)
       evictToQuota(index, entry.id)
       saveIndex(index)
+      if (index.spaceNoticeAt !== undefined && index.spaceNoticeAt !== known) onSpaceNotice?.(roomIsMadeFrom(index.spaceNoticeAt))
       return entry
     } catch (err) {
       try { unlinkSync(filepath) } catch { /* best-effort: drop the just-written audio */ }

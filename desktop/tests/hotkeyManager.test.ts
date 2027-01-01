@@ -255,6 +255,25 @@ describe('hotkeyManager', () => {
       mockCaptureTargetWindow.mockReset()
     })
 
+    it('tells the bar before it ends and why it ended, but not while the key is held', async () => {
+      const soon = (left: unknown): void => (mockIpcOn.mock.calls.findLast((c) => c[0] === 'dictation:silence') as unknown[] as [string, (e: unknown, left: unknown) => void])[1](OWN_FRAME, left)
+      const told = (): unknown[] => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:overlay-info').map((c) => c[1])
+      await begin()
+      soon(2)
+      expect(told().at(-1)).toEqual({ endsIn: 2 })
+      soon('x')
+      expect(told().at(-1)).toEqual({ endsIn: null })
+      stop('silence')
+      expect(told().at(-1)).toMatchObject({ bySilence: true })
+      mod.cliCancel()
+      mockSettings.hotkeyMode = 'hold'
+      mockWatchKeyRelease.mockReturnValue(() => {})
+      await begin()
+      const before = told().length
+      soon(2)
+      expect(told()).toHaveLength(before)
+    })
+
     it('does nothing while the key is held, and in a conversation; the Stop button still works', async () => {
       mockSettings.hotkeyMode = 'hold'
       mockWatchKeyRelease.mockReturnValue(() => {})

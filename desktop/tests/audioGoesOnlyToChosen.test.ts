@@ -164,7 +164,8 @@ describe('audio goes only to a chosen provider', () => {
     const readers = walk(join(__dirname, '../src/main'))
       .filter((f) => /settings\.(providerChain|fallbackEnabled)/.test(readFileSync(f, 'utf8')))
       .map((f) => f.replace(/\\/g, '/').split('/src/main/')[1])
-    // hotkeyManager only labels the unfinished recording with the first name.
-    expect(readers.sort()).toEqual(['dictation/hotkeyManager.ts', 'stt/chosen.ts'])
+    // hotkeyManager only labels the unfinished recording with the first name. settingsManager only writes the list
+    // in a way that 1.6 understands; neither sends anything.
+    expect(readers.sort()).toEqual(['dictation/hotkeyManager.ts', 'settingsManager.ts', 'stt/chosen.ts'])
   })
 })
