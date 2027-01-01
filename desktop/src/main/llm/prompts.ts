@@ -188,3 +188,18 @@ export function buildDaySummaryMessages({ notes, day }: { notes: string; day: st
     { role: 'user', content: wrapData('transcript', notes) }
   ]
 }
+
+/** Which category each note belongs to. `notes` are numbered; the answer is JSON, number -> name of the category. */
+export function buildSortMessages({ notes, categories }: { notes: string; categories: string[] }): LLMMessage[] {
+  return [
+    {
+      role: 'system',
+      content:
+        "You sort a person's voice notes into categories. Each note starts with its number in brackets.\n" +
+        `The categories, as JSON: ${JSON.stringify(categories)}\n` +
+        'Return ONLY a JSON object with the number of a note as the key and the exact name of one category as the value, ' +
+        `for example {"1":"Work"}. Leave out a note that fits none of them.\n${DATA_RULE}`
+    },
+    { role: 'user', content: wrapData('transcript', notes) }
+  ]
+}

@@ -29,6 +29,8 @@
 - First start: choose a provider, paste the key, and see whether the microphone and the hotkey work, all on one page.
 - Categories for recordings: Work, Personal, Ideas, Messages, Code, To-do and your own. Choose one in the recording, and show
   only one category above the list.
+- "Sort with AI" gives a category to the recordings of a day that have none, when you press it. Same question before the
+  text leaves as for a summary; a category you chose is never changed.
 - Summary of a day by your AI provider, when you press "Summarize day" and never by itself. Before the first one the app
   says who gets the text and waits for your yes; after a change of provider it asks again. The summary is encrypted like
   the history and is deleted together with any recording it was made from.

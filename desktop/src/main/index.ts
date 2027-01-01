@@ -10,7 +10,7 @@ import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
-import { summarizeDay } from './daySummary'
+import { sortDay, summarizeDay } from './daySummary'
 import { enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
@@ -578,6 +578,11 @@ app.whenReady().then(() => {
   ipcMain.handle('recordings:digests', guard(() => getDigests()))
   ipcMain.handle('recordings:summarizeDay', guard(async (_e, day: unknown, agreed?: unknown) => {
     const result = await summarizeDay(day, agreed)
+    if (result.status === 'done') sendToAllWindows('recordings:changed')
+    return result
+  }))
+  ipcMain.handle('recordings:sortDay', guard(async (_e, day: unknown, agreed?: unknown) => {
+    const result = await sortDay(day, agreed)
     if (result.status === 'done') sendToAllWindows('recordings:changed')
     return result
   }))

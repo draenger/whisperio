@@ -179,10 +179,10 @@ export function RecordingsView(): ReactElement {
     }
   }, [])
   const handleSummarize = useCallback(async (day: string, agreed?: string) => {
-    setSummary(day, { kind: 'busy' })
+    setSummary(day, { kind: 'busy', job: 'summary' })
     try {
       const result = await window.api.recordings.summarizeDay(day, agreed)
-      if (result.status === 'confirm') setSummary(day, { kind: 'ask', recipient: result.recipient, count: result.count })
+      if (result.status === 'confirm') setSummary(day, { kind: 'ask', job: 'summary', recipient: result.recipient, count: result.count })
       else if (result.status === 'error') setSummary(day, { kind: 'error', message: result.message })
       else {
         setDigests((prev) => ({ ...prev, [day]: result.digest }))
@@ -190,6 +190,18 @@ export function RecordingsView(): ReactElement {
       }
     } catch {
       setSummary(day, { kind: 'error', message: 'The summary was not made. Please try again.' })
+    }
+  }, [setSummary])
+  const handleSort = useCallback(async (day: string, agreed?: string) => {
+    setSummary(day, { kind: 'busy', job: 'sort' })
+    try {
+      // The list itself comes again with "changed".
+      const result = await window.api.recordings.sortDay(day, agreed)
+      if (result.status === 'confirm') setSummary(day, { kind: 'ask', job: 'sort', recipient: result.recipient, count: result.count })
+      else if (result.status === 'error') setSummary(day, { kind: 'error', message: result.message })
+      else setSummary(day, { kind: 'note', message: result.sorted === 0 ? 'No recording fits a category.' : `The AI gave a category to ${result.sorted} recording${result.sorted !== 1 ? 's' : ''}. You can change it in the recording.` })
+    } catch {
+      setSummary(day, { kind: 'error', message: 'The recordings were not sorted. Please try again.' })
     }
   }, [setSummary])
   const handleRemoveSummary = useCallback(async (day: string) => {
@@ -751,7 +763,17 @@ export function RecordingsView(): ReactElement {
                           <span style={s.recordingMeta}>{dayCounts[dayKey]} recording{dayCounts[dayKey] !== 1 ? 's' : ''}</span>
                         </div>
                         {/* They are about the whole day, and with a category chosen only a part of it is on the screen. */}
-                        {shownCategory === null && <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {shownCategory === null && <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                          {cleanupDefaults.cleanupEnabled && recordings.some((r) => r.status === 'completed' && r.transcription && !r.category && dayKeyOf(r.timestamp) === dayKey) && (
+                            <button
+                              onClick={() => handleSort(dayKey)}
+                              disabled={summaries[dayKey]?.kind === 'busy'}
+                              style={{ ...s.toolbarButton, padding: '4px 10px', fontSize: '11px' }}
+                              title="Your AI provider gives a category to the recordings of this day that have none"
+                            >
+                              Sort with AI
+                            </button>
+                          )}
                           {cleanupDefaults.cleanupEnabled && dayWithText.has(dayKey) && !digests[dayKey] && (
                             <button
                               onClick={() => handleSummarize(dayKey)}
@@ -807,7 +829,7 @@ export function RecordingsView(): ReactElement {
                         digest={digests[dayKey]}
                         newer={digests[dayKey] ? recordings.filter((r) => r.status === 'completed' && r.transcription && dayKeyOf(r.timestamp) === dayKey && !digests[dayKey].from.includes(r.id)).length : 0}
                         state={summaries[dayKey]}
-                        onRun={(agreed) => handleSummarize(dayKey, agreed)}
+                        onRun={(job, agreed) => (job === 'sort' ? handleSort : handleSummarize)(dayKey, agreed)}
                         onClose={() => setSummary(dayKey)}
                         onRemove={() => handleRemoveSummary(dayKey)}
                       />

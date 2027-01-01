@@ -5,7 +5,13 @@ import type { Theme } from '../../theme'
 export interface DayDigest { text: string; at: number; by: string; from: string[] }
 
 /** What is going on with the summary of a day, when it is not just there. */
-export type SummaryState = { kind: 'busy' } | { kind: 'ask'; recipient: string; count: number } | { kind: 'error'; message: string }
+export type DayJob = 'summary' | 'sort'
+export type SummaryState =
+  | { kind: 'busy'; job: DayJob }
+  | { kind: 'ask'; job: DayJob; recipient: string; count: number }
+  | { kind: 'error'; message: string }
+  /** The sorting is done. */
+  | { kind: 'note'; message: string }
 
 /** The summary under the header of a day: the question before the first one, and the text. */
 export function DaySummary({ theme, button, digest, newer, state, onRun, onClose, onRemove }: {
@@ -15,7 +21,7 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
   /** Recordings of that day with a text that the summary does not know. */
   newer: number
   state: SummaryState | undefined
-  onRun: (agreed?: string) => void
+  onRun: (job: DayJob, agreed?: string) => void
   onClose: () => void
   onRemove: () => void
 }): ReactElement | null {
@@ -46,13 +52,19 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
             provider from your settings. The audio is not sent. Next time it goes there without asking.
           </span>
           <div style={row}>
-            <button style={small} onClick={() => onRun(state.recipient)}>Send to {state.recipient}</button>
+            <button style={small} onClick={() => onRun(state.job, state.recipient)}>Send to {state.recipient}</button>
             {/* Not on "Send": Enter pressed twice must not count as a yes. */}
             <button autoFocus style={small} onClick={onClose}>Cancel</button>
           </div>
         </div>
       )}
-      {state?.kind === 'busy' && <span role="status" style={{ fontSize: 13, color: theme.textMuted }}>Summarizing…</span>}
+      {state?.kind === 'busy' && <span role="status" style={{ fontSize: 13, color: theme.textMuted }}>{state.job === 'sort' ? 'Sorting…' : 'Summarizing…'}</span>}
+      {state?.kind === 'note' && (
+        <div role="status" style={{ ...row, justifyContent: 'space-between' }}>
+          <span style={{ fontSize: 13, color: theme.textSecondary }}>{state.message}</span>
+          <button style={small} onClick={onClose}>Close</button>
+        </div>
+      )}
       {state?.kind === 'error' && (
         <div role="alert" style={{ ...row, justifyContent: 'space-between' }}>
           <span style={{ fontSize: 13, lineHeight: 1.5, color: theme.danger }}>{state.message}</span>
@@ -69,7 +81,7 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
             </span>
             <div style={row}>
               <button style={small} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
-              <button style={small} disabled={state?.kind === 'busy'} onClick={() => onRun()}>Summarize again</button>
+              <button style={small} disabled={state?.kind === 'busy'} onClick={() => onRun('summary')}>Summarize again</button>
               <button style={small} onClick={onRemove}>Remove</button>
             </div>
           </div>

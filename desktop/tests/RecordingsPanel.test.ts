@@ -179,6 +179,20 @@ describe('RecordingsPanel — summary of a day', () => {
     expect(deleteDigest).toHaveBeenCalledWith(key)
   })
 
+  it('sorts a day with the same question first, and runs the sorting, not a summary, after a yes', async () => {
+    const sortDay = vi.fn().mockResolvedValue({ status: 'confirm', recipient: 'OpenAI', count: 1 })
+    const summarizeDay = vi.fn()
+    mockApi({ recordings: { sortDay, summarizeDay, digests: vi.fn().mockResolvedValue({}) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Sort with AI'))
+    await screen.findByRole('alertdialog')
+    sortDay.mockResolvedValue({ status: 'done', sorted: 1 })
+    fireEvent.click(screen.getByText('Send to OpenAI'))
+    expect(await screen.findByText(/The AI gave a category to 1 recording\./)).toBeTruthy()
+    expect(sortDay.mock.calls.at(-1)![1]).toBe('OpenAI')
+    expect(summarizeDay).not.toHaveBeenCalled()
+  })
+
   it('says what went wrong, and is not offered when AI cleanup is off', async () => {
     mockApi({ recordings: { digests: vi.fn().mockResolvedValue({}), summarizeDay: vi.fn().mockResolvedValue({ status: 'error', message: 'OpenAI did not give a summary.' }) } })
     const { unmount } = render(createElement(RecordingsView))

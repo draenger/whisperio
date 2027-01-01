@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 /** The text of a day goes to one recipient, after the user has read its name and said yes. */
 const h = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>, notes: [] as Record<string, unknown>[], saved: [] as unknown[], keep: true,
-  sent: [] as { host: string; body: string }[], answer: 'You planned the report.'
+  filled: null as Map<string, string> | null, sent: [] as { host: string; body: string }[], answer: 'You planned the report.'
 }))
 vi.mock('../src/main/settingsManager', () => ({
   loadSettings: () => h.settings,
@@ -15,6 +15,7 @@ vi.mock('../src/main/recordingStore', () => ({
   getRecording: () => null,
   getDigests: () => ({}),
   updateRecording: async () => null,
+  fillCategories: async (found: Map<string, string>) => { h.filled = found; return found.size },
   saveDigest: async (day: string, d: object) => { if (h.keep) h.saved.push({ day, ...d }); return h.keep }
 }))
 vi.mock('../src/main/localServer', () => ({ getServerStatus: () => ({ port: 8178 }) }))
@@ -33,7 +34,7 @@ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   return new Response(JSON.stringify({ data: [], choices: [{ message: { content: h.answer } }] }))
 })
 
-import { aiRecipient, summarizeDay } from '../src/main/daySummary'
+import { aiRecipient, readSorting, sortDay, summarizeDay } from '../src/main/daySummary'
 import { __resetCleanupCandidatesCacheForTests } from '../src/main/cleanup'
 
 const DAY = '2027-01-02'
@@ -44,8 +45,8 @@ const note = (id: string, timestamp: number, transcription: string, over = {}): 
 beforeEach(() => {
   __resetCleanupCandidatesCacheForTests()
   vi.spyOn(console, 'info').mockImplementation(() => {})
-  Object.assign(h, { sent: [], saved: [], keep: true, answer: 'You planned the report.' })
-  h.settings = { cleanupEnabled: true, aiProvider: 'openai', openaiApiKey: 'sk', summaryRecipient: '' }
+  Object.assign(h, { sent: [], saved: [], filled: null, keep: true, answer: 'You planned the report.' })
+  h.settings = { cleanupEnabled: true, aiProvider: 'openai', openaiApiKey: 'sk', summaryRecipient: '', customCategories: [{ id: 'mine', label: 'Shopping' }] }
   // Newest first, as the store gives them.
   h.notes = [note('c', at(3, 9), 'another day'), note('b', at(2, 14), 'second note'), note('x', at(2, 12), '', { status: 'failed' }), note('a', at(2, 9), 'first note')]
 })
@@ -96,7 +97,7 @@ describe('summarizeDay', () => {
   it('says so when there is no answer, too much text, or a recording was deleted meanwhile', async () => {
     h.settings.summaryRecipient = 'OpenAI'
     h.answer = ''
-    expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('OpenAI did not give a summary') })
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('OpenAI did not answer') })
     h.answer = 'Short.'
     h.keep = false
     expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('deleted meanwhile') })
@@ -110,5 +111,40 @@ describe('summarizeDay', () => {
     expect(aiRecipient({ aiProvider: 'local', aiBaseUrl: '' } as never)).toEqual({ name: 'this computer', onDevice: true })
     expect(aiRecipient({ aiProvider: 'openai', aiBaseUrl: 'https://proxy.example.com/v1' } as never)).toEqual({ name: 'proxy.example.com', onDevice: false })
     expect(aiRecipient({ aiProvider: 'replicate' } as never)).toEqual({ name: 'Replicate', onDevice: false })
+  })
+})
+
+describe('sortDay', () => {
+  it('asks like the summary does, and sends nothing before', async () => {
+    expect(await sortDay(DAY)).toEqual({ status: 'confirm', recipient: 'OpenAI', count: 2 })
+    expect(h.sent).toEqual([])
+    expect(h.filled).toBeNull()
+  })
+
+  it('sends only recordings without a category, and takes over what it knows', async () => {
+    h.notes[1].category = 'work'
+    h.notes.push(note('z', at(2, 8), 'buy milk'))
+    h.answer = '```json\n{"1":"shopping","2":"Nonsense","9":"Work"}\n```'
+    expect(await sortDay(DAY, 'OpenAI')).toEqual({ status: 'done', sorted: 1 })
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent[0].body).not.toContain('second note')
+    expect([...h.filled!]).toEqual([['z', 'mine']])
+  })
+
+  it('changes nothing when the answer cannot be read, or when there is nothing to sort', async () => {
+    h.settings.summaryRecipient = 'OpenAI'
+    h.answer = 'Sure, here you go!'
+    expect(await sortDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('Nothing was changed') })
+    for (const n of h.notes) n.category = 'work'
+    h.sent = []
+    expect(await sortDay(DAY)).toMatchObject({ status: 'error' })
+    expect(h.sent).toEqual([])
+    expect(h.filled).toBeNull()
+  })
+
+  it('reads only notes and categories that exist', () => {
+    expect([...readSorting('{"1":"Work","0":"Work","-1":"Work","x":"Work","2":5}', ['a', 'b'], [])!]).toEqual([['a', 'work']])
+    expect(readSorting('["Work"]', ['a'], [])).toBeNull()
+    expect(readSorting('', ['a'], [])).toBeNull()
   })
 })

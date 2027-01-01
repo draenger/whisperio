@@ -715,6 +715,17 @@ export function deleteDigest(day: string): Promise<void> {
   })
 }
 
+/** Recording id -> category. Only for recordings that have none by now: what the user chose stays. Returns how many. */
+export function fillCategories(found: Map<string, string>): Promise<number> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const free = index.recordings.filter((r) => !r.deletedAt && !r.category && found.has(r.id))
+    for (const r of free) Object.assign(r, { category: found.get(r.id), updatedAt: Date.now() })
+    if (free.length > 0) saveIndex(index)
+    return free.length
+  })
+}
+
 /** Takes a category away from every recording that has it. */
 export function clearCategory(category: string): Promise<void> {
   return enqueue(() => {

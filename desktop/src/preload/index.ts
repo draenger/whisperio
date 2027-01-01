@@ -301,6 +301,11 @@ export interface DayDigest {
   from: string[]
 }
 
+export type DaySortResult =
+  | { status: 'done'; sorted: number }
+  | { status: 'confirm'; recipient: string; count: number }
+  | { status: 'error'; message: string }
+
 export type DaySummaryResult =
   | { status: 'done'; digest: DayDigest }
   | { status: 'confirm'; recipient: string; count: number }
@@ -340,6 +345,8 @@ export interface RecordingsAPI {
   /** Summarizes a day with the AI provider for cleanup. Asks first ('confirm') until `agreed` names the recipient. */
   summarizeDay: (day: string, agreed?: string) => Promise<DaySummaryResult>
   deleteDigest: (day: string) => Promise<void>
+  /** Lets the AI give a category to the recordings of a day that have none. Asks first, like summarizeDay. */
+  sortDay: (day: string, agreed?: string) => Promise<DaySortResult>
   /** Asks where to save the text of one recording, or of a day (YYYY-MM-DD), and writes the file. */
   saveToFile: (scope: { id: string } | { day: string }) => Promise<'saved' | 'cancelled' | 'empty' | 'failed'>
   // Group-conversation mode: rename a raw speaker id ("speaker_0", …) to a
@@ -712,6 +719,7 @@ const recordingsApi: RecordingsAPI = {
   removeCategory: (id) => ipcRenderer.invoke('recordings:removeCategory', id),
   digests: () => ipcRenderer.invoke('recordings:digests'),
   summarizeDay: (day, agreed) => ipcRenderer.invoke('recordings:summarizeDay', day, agreed),
+  sortDay: (day, agreed) => ipcRenderer.invoke('recordings:sortDay', day, agreed),
   deleteDigest: (day) => ipcRenderer.invoke('recordings:deleteDigest', day),
   saveToFile: (scope) => ipcRenderer.invoke('recordings:saveToFile', scope),
   renameSpeaker: (id, speakerId, name) => ipcRenderer.invoke('recordings:renameSpeaker', id, speakerId, name),

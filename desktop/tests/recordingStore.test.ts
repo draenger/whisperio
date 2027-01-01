@@ -37,6 +37,8 @@ import {
   getRecording,
   deleteRecording,
   forgetDeletedTexts,
+  fillCategories,
+  clearCategory,
   deleteAllRecordings,
   deleteRecordingsByDate,
   getRecordingAudio,
@@ -105,6 +107,18 @@ describe('recordingStore', () => {
       expect(await saveDigest('2027-01-03', digest([b]))).toBe(false)
       expect(Object.keys(getDigests())).toEqual(['2027-01-02'])
     })
+  })
+
+  it('fills in categories only where there is none, and takes one away everywhere', async () => {
+    const ids: string[] = []
+    for (const x of ['a', 'b', 'c']) ids.push((await saveRecording(Buffer.from(x), { duration: 1, provider: 'openai' })).id)
+    await updateRecording(ids[0], { category: 'work' })
+    await deleteRecording(ids[2])
+    expect(await fillCategories(new Map(ids.map((id) => [id, 'ideas'])))).toBe(1)
+    expect([getRecording(ids[0])!.category, getRecording(ids[1])!.category]).toEqual(['work', 'ideas'])
+    await clearCategory('ideas')
+    expect('category' in getRecording(ids[1])!).toBe(false)
+    expect(getRecording(ids[0])!.category).toBe('work')
   })
 
   describe('the text of a deleted recording', () => {
