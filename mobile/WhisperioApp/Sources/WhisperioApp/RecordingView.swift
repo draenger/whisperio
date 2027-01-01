@@ -301,7 +301,8 @@ struct RecordingView: View {
         }
         let rec = Recording(filename: keptFilename(clip?.filename), duration: clip?.duration ?? 0,
                             status: .completed, provider: .onDevice, transcription: text,
-                            source: fromKeyboard ? "keyboard" : "app")
+                            source: fromKeyboard ? "keyboard" : "app",
+                            audioWentTo: settings.settings.audioTrail(asking: [.onDevice]).raw)
         // Save even when the clip is missing — the live transcript is the result, and losing
         // it from history just because the audio file failed to persist would be worse.
         if settings.settings.saveRecordings { recordings.add(rec) }
@@ -339,7 +340,8 @@ struct RecordingView: View {
             let text = settings.cleanup(tr.text)
             let rec = Recording(filename: keptFilename(clip.filename), duration: clip.duration,
                                 status: .completed, provider: tr.provider, transcription: text,
-                                source: fromKeyboard ? "keyboard" : "app")
+                                source: fromKeyboard ? "keyboard" : "app",
+                                audioWentTo: settings.settings.audioTrail(asking: tr.asked).raw)
             if settings.settings.saveRecordings { recordings.add(rec) }
 #if canImport(UIKit)
             UIPasteboard.general.string = text   // ready to paste anywhere immediately

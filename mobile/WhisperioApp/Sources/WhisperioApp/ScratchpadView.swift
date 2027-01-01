@@ -332,7 +332,7 @@ struct ScratchpadView: View {
                         cloudFallback = (from: pair.0, to: pair.1)
                         cloudFallbackExpiresAt = Date().addingTimeInterval(6)
                     }
-                    finishTake(raw: tr.text, clip: clip, provider: tr.provider)
+                    finishTake(raw: tr.text, clip: clip, provider: tr.provider, asked: tr.asked)
                 case .failure:
                     SharedStore.setRecordingActive(false)
                     stage = .idle
@@ -343,7 +343,8 @@ struct ScratchpadView: View {
         }
     }
 
-    private func finishTake(raw: String, clip: AudioClip?, provider: ProviderID = .onDevice) {
+    private func finishTake(raw: String, clip: AudioClip?, provider: ProviderID = .onDevice,
+                            asked: [ProviderID] = [.onDevice]) {
         SharedStore.setRecordingActive(false)
         let text = settings.cleanup(raw).trimmingCharacters(in: .whitespacesAndNewlines)
         stage = .idle
@@ -362,7 +363,8 @@ struct ScratchpadView: View {
         }
         let rec = Recording(filename: filename, duration: clip?.duration ?? 0,
                             status: .completed, provider: provider, transcription: text,
-                            source: "app")
+                            source: "app",
+                            audioWentTo: settings.settings.audioTrail(asking: asked).raw)
         if settings.settings.saveRecordings { recordings.add(rec) }
         react(.note, for: 3.2)
     }

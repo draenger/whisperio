@@ -85,6 +85,7 @@ struct RecordingEntityTests {
         rec.category = "ideas"
         rec.render = "Hello!"
         rec.renderPresetID = "email"
+        rec.audioWentTo = "groq,openai"
 
         let entity = RecordingEntity(rec)
         let back = entity.recording

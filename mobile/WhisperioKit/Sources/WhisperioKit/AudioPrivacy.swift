@@ -124,13 +124,21 @@ extension WhisperioSettings {
         case .onDevice: return "Apple"
         case .selfHosted: return "your server"
         case .openAI:
-            guard !openAIBaseURL.trimmingCharacters(in: .whitespaces).isEmpty,
-                  case .success(let url) = BaseURLPolicy.validate(openAIBaseURL, assumeHTTPForBareHost: false),
-                  !BaseURLPolicy.isOfficialHost(provider: .openAI, url: url), let host = url.host else { break }
+            guard let host = otherOpenAIHost else { break }
             return host
         default: break
         }
         return id.displayName
+    }
+
+    var sendsOpenAIToOpenAI: Bool { otherOpenAIHost == nil }
+
+    /// The host in the OpenAI address when it is somebody else's.
+    private var otherOpenAIHost: String? {
+        guard !openAIBaseURL.trimmingCharacters(in: .whitespaces).isEmpty,
+              case .success(let url) = BaseURLPolicy.validate(openAIBaseURL, assumeHTTPForBareHost: false),
+              !BaseURLPolicy.isOfficialHost(provider: .openAI, url: url) else { return nil }
+        return url.host
     }
 
     private func unique(_ names: [String]) -> [String] {

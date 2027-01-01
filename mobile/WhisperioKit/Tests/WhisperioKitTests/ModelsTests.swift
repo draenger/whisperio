@@ -63,6 +63,7 @@ struct ModelsTests {
         let r = try JSONDecoder().decode(Recording.self, from: legacy)
         #expect(r.render == nil)
         #expect(r.renderPresetID == nil)
+        #expect(r.audioTrail.privacy == nil && r.audioTrail.title == "Not known")
         #expect(r.transcription == "hello world")
     }
 }

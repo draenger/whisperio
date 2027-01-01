@@ -35,7 +35,8 @@ public struct ProviderChain: Sendable {
         for (index, provider) in effective.enumerated() {
             do {
                 let text = try await provider.transcribe(clip)
-                return .success(Transcript(text: text, provider: provider.id))
+                return .success(Transcript(text: text, provider: provider.id,
+                                           asked: effective[...index].map { $0.id }))
             } catch {
                 if firstError == nil { firstError = error.localizedDescription }
                 if index < effective.count - 1 {

@@ -117,6 +117,7 @@ public enum WhisperioCloudKit {
             attribute("segmentsData", .binaryDataAttributeType),
             attribute("speakerNamesData", .binaryDataAttributeType),
             attribute("source", .stringAttributeType),
+            attribute("audioWentTo", .stringAttributeType),
             attribute("modifiedAt", .dateAttributeType)
         ]
         return entity

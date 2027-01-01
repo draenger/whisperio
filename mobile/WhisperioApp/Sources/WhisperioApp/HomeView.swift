@@ -498,8 +498,7 @@ struct RecRow: View {
                 Text("\(r.app) · \(r.when) · \(r.dur)")
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 6)
-                WIcon(r.engine == "cloud" ? "cloud" : "lock", size: 11, weight: .regular)
-                    .foregroundStyle(r.engine == "cloud" ? t.amber : t.green)
+                AudioTrailIcon(trail: r.audio, size: 11)
             }
             .font(WZFont.mono(10)).foregroundStyle(t.faint)
         }

@@ -35,7 +35,7 @@ private let clip = AudioClip(data: Data(), filename: "a.wav", duration: 1)
             MockProvider(id: .openAI, isConfigured: true, outcome: .success("cloud"))
         ])
         let result = await chain.transcribe(clip)
-        #expect(result == .success(Transcript(text: "cloud", provider: .openAI)))
+        #expect(result == .success(Transcript(text: "cloud", provider: .openAI, asked: [.onDevice, .openAI])))
     }
 
     @Test func skipsUnconfiguredProviders() async {

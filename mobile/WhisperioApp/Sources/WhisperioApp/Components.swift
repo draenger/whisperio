@@ -20,7 +20,7 @@ enum WZIcon {
         "clock": "clock", "trim": "scissors", "edit": "square.and.pencil",
         "list": "list.bullet", "message": "message.fill", "book": "book.closed",
         "pause": "pause.fill", "play": "play.fill", "people": "person.2.fill",
-        "server": "server.rack"
+        "server": "server.rack", "unknown": "questionmark.circle"
     ]
     static func symbol(_ k: String) -> String { map[k] ?? "questionmark" }
 }
@@ -44,12 +44,13 @@ struct PrivacyBadge: View {
     var mode: EngineMode = .device
     var small = false
     var title: String? = nil
+    var icon: String? = nil
 
     var body: some View {
         let device = mode == .device
         let c = device ? t.green : t.amber
         HStack(spacing: 5) {
-            WIcon(device ? "lock" : "cloud", size: small ? 11 : 12)
+            WIcon(icon ?? (device ? "lock" : "cloud"), size: small ? 11 : 12)
             Text(title ?? (device ? "On-device" : "Cloud"))
         }
         .font(WZFont.mono(small ? 10.5 : 11.5, .semibold))
@@ -63,9 +64,39 @@ struct PrivacyBadge: View {
 enum EngineMode { case device, cloud }
 
 extension PrivacyBadge {
-    /// What the settings say about the audio, in words.
+    /// What the settings say about the audio of the next dictation, in words.
     static func of(_ privacy: AudioPrivacy, small: Bool = false) -> PrivacyBadge {
         PrivacyBadge(mode: privacy == .onDevice ? .device : .cloud, small: small, title: privacy.title)
+    }
+
+    /// Where the audio of a saved note went.
+    static func of(_ trail: AudioTrail, small: Bool = false) -> PrivacyBadge {
+        PrivacyBadge(mode: trail.privacy == .onDevice ? .device : .cloud, small: small, title: trail.title,
+                     icon: trail.icon)
+    }
+}
+
+extension AudioTrail {
+    var icon: String {
+        switch privacy {
+        case .onDevice: return "lock"
+        case .ownServer: return "server"
+        case .mayLeave, .cloud: return "cloud"
+        case nil: return "unknown"
+        }
+    }
+}
+
+/// The small sign in the lists of notes.
+struct AudioTrailIcon: View {
+    @Environment(\.wz) private var t
+    let trail: AudioTrail
+    let size: CGFloat
+
+    var body: some View {
+        WIcon(trail.icon, size: size, weight: .regular)
+            .foregroundStyle(trail.privacy == .onDevice ? t.green : trail.privacy == nil ? t.faint : t.amber)
+            .accessibilityLabel(trail.note)
     }
 }
 

@@ -58,7 +58,8 @@ enum DesignHarness {
             let ts = now.addingTimeInterval(-minutesAgo * 60)
             return Recording(filename: "demo-\(Int(minutesAgo)).m4a", timestamp: ts, duration: dur, status: .completed,
                              provider: provider, transcription: text, category: category, render: render,
-                             renderPresetID: presetID, updatedAt: ts, source: source)
+                             renderPresetID: presetID, updatedAt: ts, source: source,
+                             audioWentTo: AudioTrail.device)
         }
         let seeded: [Recording] = [
             rec(2, "Refactor the auth module to use JWT tokens and add refresh-token rotation before the Thursday release.",

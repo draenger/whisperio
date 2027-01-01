@@ -45,7 +45,8 @@ final class PhoneConnectivity: NSObject, ObservableObject, WCSessionDelegate {
                 }
                 let rec = Recording(filename: keepAudio ? clip.filename : "", duration: clip.duration,
                                     status: .completed, provider: tr.provider, transcription: text,
-                                    source: "watch")
+                                    source: "watch",
+                                    audioWentTo: store.settings.audioTrail(asking: tr.asked).raw)
                 // Unlike RecordingView's transcribe()/finalizeLive(), the saveRecordings gate
                 // does NOT apply here: this transcript's only copy is the in-memory reply we're
                 // about to send over WCSession. The watch app doesn't keep its own history — if

@@ -61,10 +61,13 @@ public struct AudioClip: Sendable, Equatable {
 public struct Transcript: Sendable, Equatable {
     public let text: String
     public let provider: ProviderID
+    /// Every engine that was given the audio, in order, also those that failed before `provider`.
+    public let asked: [ProviderID]
 
-    public init(text: String, provider: ProviderID) {
+    public init(text: String, provider: ProviderID, asked: [ProviderID]? = nil) {
         self.text = text
         self.provider = provider
+        self.asked = asked ?? [provider]
     }
 }
 
@@ -117,6 +120,9 @@ public struct Recording: Identifiable, Codable, Sendable, Equatable {
     /// Button/Back Tap/Siri triggers, which can't be told apart) can honestly stay nil rather
     /// than guess. Never fabricate a value here — see the round-2 parity ruling (G3).
     public var source: String?
+    /// Where the audio went (`AudioTrail.raw`). Optional: nil for notes from before this field, and
+    /// it means "not known", never "on-device". Read it through `audioTrail`.
+    public var audioWentTo: String?
 
     /// True when this recording is a diarized conversation (has at least one speaker segment).
     public var isConversation: Bool { !(segments ?? []).isEmpty }
@@ -140,7 +146,8 @@ public struct Recording: Identifiable, Codable, Sendable, Equatable {
         updatedAt: Date? = nil,
         segments: [SpeakerSegment]? = nil,
         speakerNames: [String: String]? = nil,
-        source: String? = nil
+        source: String? = nil,
+        audioWentTo: String? = nil
     ) {
         self.id = id
         self.filename = filename
@@ -157,5 +164,6 @@ public struct Recording: Identifiable, Codable, Sendable, Equatable {
         self.segments = segments
         self.speakerNames = speakerNames
         self.source = source
+        self.audioWentTo = audioWentTo
     }
 }

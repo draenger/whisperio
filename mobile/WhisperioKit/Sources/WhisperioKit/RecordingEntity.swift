@@ -37,6 +37,8 @@ public final class RecordingEntity {
     /// nil when the origin can't be honestly attributed. Mirrors `Recording.source` — see its
     /// doc comment. Set once at creation and never rewritten by later mutators.
     public var source: String?
+    /// Where the audio went, or nil when not known. Mirrors `Recording.audioWentTo`.
+    public var audioWentTo: String?
     /// Last local mutation time — the comparison clock for the last-writer-wins merge in
     /// `RecordingSyncStore.upsert` (a stale/out-of-order write with an older time is dropped) and
     /// the tie-breaker that resolves CloudKit-produced duplicates to the newest row on read.
@@ -57,6 +59,7 @@ public final class RecordingEntity {
         segmentsData: Data? = nil,
         speakerNamesData: Data? = nil,
         source: String? = nil,
+        audioWentTo: String? = nil,
         modifiedAt: Date = Date()
     ) {
         self.id = id
@@ -73,6 +76,7 @@ public final class RecordingEntity {
         self.segmentsData = segmentsData
         self.speakerNamesData = speakerNamesData
         self.source = source
+        self.audioWentTo = audioWentTo
         self.modifiedAt = modifiedAt
     }
 }
@@ -101,6 +105,7 @@ public extension RecordingEntity {
             segmentsData: Self.encodeSegments(r.segments),
             speakerNamesData: Self.encodeSpeakerNames(r.speakerNames),
             source: r.source,
+            audioWentTo: r.audioWentTo,
             modifiedAt: modifiedAt ?? r.lastWriteAt
         )
     }
@@ -130,7 +135,8 @@ public extension RecordingEntity {
             updatedAt: (modifiedAt == timestamp) ? nil : modifiedAt,
             segments: Self.decodeSegments(segmentsData),
             speakerNames: Self.decodeSpeakerNames(speakerNamesData),
-            source: source
+            source: source,
+            audioWentTo: audioWentTo
         )
     }
 
@@ -150,6 +156,7 @@ public extension RecordingEntity {
         segmentsData = Self.encodeSegments(r.segments)
         speakerNamesData = Self.encodeSpeakerNames(r.speakerNames)
         source = r.source
+        audioWentTo = r.audioWentTo
         self.modifiedAt = modifiedAt
     }
 

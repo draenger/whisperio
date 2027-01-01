@@ -63,6 +63,8 @@ struct DetailView: View {
         return recordings.items.first { $0.id == id }
     }
     private var segments: [SpeakerSegment] { source?.segments ?? [] }
+    /// From the live record, because retranscribing can send the audio to another engine.
+    private var audio: AudioTrail { source?.audioTrail ?? r.audio }
     private var speakerNames: [String: String] { source?.speakerNames ?? [:] }
     private var isConversation: Bool { !segments.isEmpty }
     // The text Copy/Share act on: conversations use the speaker-labeled rendering.
@@ -83,12 +85,15 @@ struct DetailView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 8) {
                                 SourceBadge(src: r.src)
-                                PrivacyBadge(mode: r.engine == "cloud" ? .cloud : .device, small: true)
+                                PrivacyBadge.of(audio, small: true).accessibilityLabel(audio.note)
                                 Spacer(minLength: 0)
                                 categoryMenu
                             }
                             Text("\(r.app) · \(r.when) · \(r.dur) · \(r.words) words")
                                 .font(WZFont.mono(11)).foregroundStyle(t.faint)
+                            Text(audio.note)
+                                .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             // Real audio playback for kept clips — shown only when the file
                             // actually exists (AudioStore); no player chrome for text-only rows.
@@ -272,6 +277,7 @@ struct DetailView: View {
                     openSettings()
                     return
                 }
+                recordings.addAudioTrail(settings.settings.audioTrail(asking: [id]), for: r)
                 do {
                     let result = try await transcriber.transcribeDiarized(clip)
                     applyRetranscription(settings.cleanup(result.text), id,
@@ -286,6 +292,7 @@ struct DetailView: View {
                     openSettings()
                     return
                 }
+                recordings.addAudioTrail(settings.settings.audioTrail(asking: [id]), for: r)
                 switch await chain.transcribe(clip) {
                 case .success(let tr):
                     applyRetranscription(settings.cleanup(tr.text), tr.provider, nil)

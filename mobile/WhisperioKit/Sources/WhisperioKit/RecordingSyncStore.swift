@@ -470,6 +470,19 @@ public final class RecordingSyncStore: ObservableObject {
         reload()
     }
 
+    /// Write down that the saved audio is given to more engines (retranscribe). Called before it is
+    /// sent, so it stays true when the engine fails. What was not known stays not known: a new
+    /// engine says nothing about the first one. No-op if no matching row exists.
+    public func addAudioTrail(_ trail: AudioTrail, for recordingID: UUID) {
+        guard let entity = firstEntity(id: recordingID) else { return }
+        let all = entity.recording.audioTrail.extended(with: trail)
+        guard all.raw != entity.audioWentTo else { return }
+        entity.audioWentTo = all.raw
+        entity.modifiedAt = Date()
+        save()
+        reload()
+    }
+
     /// Persist user-assigned speaker display names for a conversation recording (raw
     /// speaker id → name). No-op if no matching row exists.
     public func setSpeakerNames(_ names: [String: String], for recordingID: UUID) {

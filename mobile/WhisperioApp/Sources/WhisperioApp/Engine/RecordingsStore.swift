@@ -409,6 +409,21 @@ final class RecordingsStore: ObservableObject {
         }
     }
 
+    /// Write down who gets the saved audio before it is transcribed again, so that it stays true
+    /// when the engine fails. No-op for sample rows (no sourceId).
+    func addAudioTrail(_ trail: AudioTrail, for demo: DemoRecording) {
+        guard let sourceId = demo.sourceId else { return }
+        switch backend {
+        case .sync(let store):
+            store.addAudioTrail(trail, for: sourceId)
+        case .json(let url):
+            guard let idx = items.firstIndex(where: { $0.id == sourceId }) else { return }
+            items[idx].audioWentTo = items[idx].audioTrail.extended(with: trail).raw
+            items[idx].updatedAt = Date()   // bump LWW clock so this edit wins over stale copies
+            saveJSON(to: url)
+        }
+    }
+
     // MARK: - Speakers (Conversation mode)
 
     /// Persist speaker display names (raw speaker id → name) onto the backing Recording —
@@ -570,9 +585,7 @@ extension DemoRecording {
             dur: DemoRecording.formatDuration(r.duration),
             when: DemoRecording.relativeWhen(r.timestamp),
             words: (r.transcription ?? "").split(whereSeparator: { $0 == " " || $0 == "\n" }).count,
-            // Both on-device engines (Apple Speech and local WhisperKit) show the same green
-            // "on-device" lock — only an actual cloud engine shows the amber "cloud" tag.
-            engine: (r.provider == .onDevice || r.provider == .localWhisper) ? "on-device" : "cloud",
+            audio: r.audioTrail,
             category: r.category ?? WZCategories.work.id,
             sourceId: r.id,
             render: r.render,

@@ -533,8 +533,7 @@ struct iPadSplitView: View {
                     Text("·")
                     Text(r.dur)
                     Spacer(minLength: 0)
-                    WIcon(r.engine == "cloud" ? "cloud" : "lock", size: 10, weight: .regular)
-                        .foregroundStyle(r.engine == "cloud" ? t.amber : t.green)
+                    AudioTrailIcon(trail: r.audio, size: 10)
                 }
                 .font(WZFont.mono(10)).foregroundStyle(t.faint)
             }
@@ -586,7 +585,7 @@ struct iPadSplitView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 SourceBadge(src: cur.src)
-                PrivacyBadge(mode: cur.engine == "cloud" ? .cloud : .device, small: true)
+                PrivacyBadge.of(cur.audio, small: true).accessibilityLabel(cur.audio.note)
                 Text("\(cur.app) · \(cur.when) · \(cur.dur) · \(cur.words) words")
                     .font(WZFont.mono(12)).foregroundStyle(t.faint)
                 Spacer()

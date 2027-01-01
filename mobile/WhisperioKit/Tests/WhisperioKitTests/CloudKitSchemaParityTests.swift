@@ -26,7 +26,7 @@ struct CloudKitSchemaParityTests {
     private static let recordingEntityFields: Set<String> = [
         "id", "filename", "timestamp", "duration", "statusRaw", "providerRaw",
         "transcription", "error", "category", "render", "renderPresetID",
-        "segmentsData", "speakerNamesData", "source", "modifiedAt"
+        "segmentsData", "speakerNamesData", "source", "audioWentTo", "modifiedAt"
     ]
 
     /// `DigestEntity`'s stored properties.
