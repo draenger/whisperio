@@ -38,6 +38,7 @@ import {
   deleteRecording,
   forgetDeletedTexts,
   fillCategories,
+  noteAudioWentTo,
   clearCategory,
   deleteAllRecordings,
   deleteRecordingsByDate,
@@ -119,6 +120,18 @@ describe('recordingStore', () => {
     await clearCategory('ideas')
     expect('category' in getRecording(ids[1])!).toBe(false)
     expect(getRecording(ids[0])!.category).toBe('work')
+  })
+
+  it('keeps who got the audio, and claims nothing about a recording with an unknown past', async () => {
+    const fresh = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai', audioWentTo: [] })
+    for (const place of ['device', 'groq', 'groq']) await noteAudioWentTo(fresh.id, place)
+    expect(getRecording(fresh.id)!.audioWentTo).toEqual(['device', 'groq'])
+    const old = await saveRecording(Buffer.from('b'), { duration: 1, provider: 'openai' })
+    await noteAudioWentTo(old.id, 'device')
+    expect('audioWentTo' in getRecording(old.id)!).toBe(false)
+    await noteAudioWentTo(old.id, 'groq')
+    expect(getRecording(old.id)!.audioWentTo).toEqual(['groq'])
+    await expect(noteAudioWentTo('gone', 'groq')).resolves.toBeUndefined()
   })
 
   describe('the text of a deleted recording', () => {

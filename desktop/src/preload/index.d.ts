@@ -44,7 +44,7 @@ export interface DictationAPI {
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
-  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, kept?: boolean) => Promise<string>
+  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, recordingId?: string | null) => Promise<string>
   reportError?: (title: string, body: string) => Promise<void>
 }
 
@@ -234,6 +234,8 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category. Empty in an update = none. */
   category?: string
+  /** Who got the audio (shared/audioTrail.ts). Absent = not known. */
+  audioWentTo?: string[]
 }
 
 /** Mirrors src/main/dictation/conversation.ts's SpeakerSegment. */

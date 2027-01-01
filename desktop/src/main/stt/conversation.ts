@@ -1,4 +1,6 @@
 import { getActiveVocabulary, type ProviderId } from '../settingsManager'
+import { placeOf } from '../../shared/audioTrail'
+import { noteAudioWentTo } from '../recordingStore'
 import { getEffectiveSettings } from '../secure/keyAccessor'
 import { recordTranscriptionError, describeTranscriptionError, notifyTranscriptionFailure } from '../errorHandler'
 import { deepgramTranscribeDiarized } from '../llm/deepgram'
@@ -18,7 +20,9 @@ export async function transcribeConversation(
   audioBuffer: Buffer,
   filename: string,
   /** The user picked this one by name: nobody else gets the audio. */
-  only?: ProviderId
+  only?: ProviderId,
+  /** Its place in the history, where it is noted who got the audio. */
+  recordingId?: string
 ): Promise<DiarizedResult> {
   // Capture everything the catch needs BEFORE the try: nothing in the catch
   // may throw and mask the original error / lose the toast.
@@ -29,7 +33,7 @@ export async function transcribeConversation(
     /* keep 'unknown' */
   }
   try {
-    return await withOneRetry(() => transcribeConversationInner(audioBuffer, filename, only))
+    return await withOneRetry(() => transcribeConversationInner(audioBuffer, filename, only, recordingId))
   } catch (err) {
     // Providers only record; this single-provider flow has no fallback, so
     // notify here (after an await, in scope).
@@ -42,7 +46,8 @@ export async function transcribeConversation(
 async function transcribeConversationInner(
   audioBuffer: Buffer,
   filename: string,
-  only?: ProviderId
+  only?: ProviderId,
+  recordingId?: string
 ): Promise<DiarizedResult> {
   const settings = getEffectiveSettings()
   const provider = only
@@ -54,6 +59,8 @@ async function transcribeConversationInner(
     recordTranscriptionError(err, only ?? 'elevenlabs')
     throw err
   }
+
+  if (recordingId) void noteAudioWentTo(recordingId, placeOf(provider, settings))
 
   const lang = settings.transcriptionLanguage?.trim() || 'auto'
 

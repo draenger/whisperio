@@ -16,7 +16,7 @@ export async function transcribeStoredConversation(id: string, only?: ProviderId
   try {
     const audio = getRecordingAudio(id)
     if (!audio) throw new Error(AUDIO_GONE_MESSAGE)
-    const { segments, text } = await transcribeConversation(audio, entry.filename, ...(only ? [only] : []))
+    const { segments, text } = await transcribeConversation(audio, entry.filename, only, id)
     const transcription = segments.length > 0 ? transcriptText(segments, entry.speakerNames ?? {}) : text
     const nothing = !transcription.trim()
     if (nothing && entry.transcription) throw new Error(NOTHING_RECOGNISED)

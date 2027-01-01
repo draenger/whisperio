@@ -357,7 +357,7 @@ export function useDictation(): UseDictationReturn {
           console.log(`[Whisperio] Silence trim skipped: trimmed wav ${trimmedWav.byteLength} B not smaller than original ${arrayBuffer.byteLength} B or over provider cap`)
         }
       }
-      const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer, savedRecordingId !== null)
+      const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer, savedRecordingId)
       console.log(`[Whisperio] Transcription result: ${text.length} chars`) // never log what was said
 
       // Update recording with successful transcription

@@ -12,6 +12,7 @@ import {
   readdirSync
 } from 'fs'
 import { join, resolve, sep, dirname, basename, isAbsolute } from 'path'
+import { addPlace, type AudioTrail } from '../shared/audioTrail'
 import type { SpeakerSegment } from './dictation/conversation'
 import { loadSettings, saveSettings } from './settingsManager'
 import {
@@ -96,6 +97,8 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category (shared/categories.ts). Absent = none. */
   category?: string
+  /** Who got the audio (shared/audioTrail.ts). Absent = not known. */
+  audioWentTo?: AudioTrail
 }
 
 /** The AI summary of a day. Kept in the index, so it is encrypted and erased together with the recordings. */
@@ -602,6 +605,8 @@ export async function saveRecording(
     /** Set for a recording that already had a safety copy (recordingDrafts.ts). */
     id?: string
     timestamp?: number
+    /** Empty for audio that nobody has got yet. Left out when that is not certain. */
+    audioWentTo?: AudioTrail
   }
 ): Promise<RecordingEntry> {
   const id = metadata.id ?? generateId()
@@ -662,6 +667,7 @@ export async function saveRecording(
       recordedProcessName: metadata.recordedProcessName,
       recordedWindowTitle: metadata.recordedWindowTitle,
       segments: metadata.segments,
+      ...(metadata.audioWentTo ? { audioWentTo: metadata.audioWentTo } : {}),
       transcription: metadata.transcription,
       error: metadata.error
     }
@@ -713,6 +719,18 @@ export function deleteDigest(day: string): Promise<void> {
     delete index.digests[day]
     saveIndex(index)
   })
+}
+
+/** Writes down that the audio is being given to somebody. Never throws: the transcription goes on without it. */
+export function noteAudioWentTo(id: string, place: string): Promise<void> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const r = index.recordings.find((e) => e.id === id && !e.deletedAt)
+    const trail = r && addPlace(r.audioWentTo, place)
+    if (!r || trail === r.audioWentTo) return
+    Object.assign(r, { audioWentTo: trail, updatedAt: Date.now() })
+    saveIndex(index)
+  }).catch((err) => console.error('[Whisperio] It was not written down where the audio went:', err instanceof Error ? err.name : 'Error'))
 }
 
 /** Recording id -> category. Only for recordings that have none by now: what the user chose stays. Returns how many. */

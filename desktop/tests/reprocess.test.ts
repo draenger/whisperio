@@ -21,13 +21,13 @@ describe('reprocessRecording', () => {
   it('hands the WAV copy on and stores the new text', async () => {
     transcribeAudio.mockResolvedValue('new text')
     expect(await reprocessRecording('r1', new Uint8Array([1, 2]))).toEqual({ status: 'completed', transcription: 'new text', error: undefined })
-    expect(transcribeAudio).toHaveBeenCalledWith(WEBM, 'r1.webm', null, { buffer: Buffer.from([1, 2]), filename: 'audio.wav' })
+    expect(transcribeAudio).toHaveBeenCalledWith(WEBM, 'r1.webm', null, { buffer: Buffer.from([1, 2]), filename: 'audio.wav' }, { recordingId: 'r1' })
   })
 
   it('sends it only to the engine the user picked, and remembers who made the text', async () => {
     transcribeAudio.mockResolvedValue('new text')
     expect(await reprocessRecording('r1', null, 'groq')).toMatchObject({ transcription: 'new text', provider: 'groq' })
-    expect(transcribeAudio.mock.calls[0][4]).toEqual({ only: 'groq' })
+    expect(transcribeAudio.mock.calls[0][4]).toEqual({ only: 'groq', recordingId: 'r1' })
     await expect(reprocessRecording('r1', null, 'toString')).rejects.toThrow('Unknown provider')
     await expect(reprocessRecording('r1', null, { id: 'groq' })).rejects.toThrow('Unknown provider')
     store.getRecording.mockReturnValue({ id: 'c1', filename: 'c1.webm', provider: 'conversation' })

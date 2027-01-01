@@ -47,7 +47,7 @@ export interface DictationAPI {
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
   reportError?: (title: string, body: string) => Promise<void>
-  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, kept?: boolean) => Promise<string>
+  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, recordingId?: string | null) => Promise<string>
 }
 
 export interface ModelInfo {
@@ -241,6 +241,8 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category. Empty in an update = none. */
   category?: string
+  /** Who got the audio (shared/audioTrail.ts). Absent = not known. */
+  audioWentTo?: string[]
 }
 
 /** Mirrors src/main/dictation/conversation.ts's SpeakerSegment. */
@@ -659,7 +661,7 @@ const dictationApi: DictationAPI = {
       : ipcRenderer.invoke('dictation:result', text, sessionId),
   reportError: (title: string, body: string) =>
     ipcRenderer.invoke('dictation:error', title, body),
-  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, kept?: boolean) =>
+  transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, recordingId?: string | null) =>
     ipcRenderer.invoke('dictation:transcribe', Buffer.from(audioData), filename, wavData ? Buffer.from(wavData) : null, kept === true)
 }
 

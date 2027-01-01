@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type ReactElement } from 'react'
 import { tint, type Theme } from '../../theme'
 import { formatClock, formatDuration } from '../../formatClock'
+import { audioTrailText } from '../../../shared/audioTrail'
 import { friendlyError, needsProviderSettings } from '../../../shared/errorText'
 import { providerName } from '../../providerNames'
 import { type RecordingEntry, type CleanupMode, type CleanupTemplate, type CleanupRequestOptions, type CleanupUIResult, STATUS_LABELS, mimeFromName } from './recording'
@@ -132,7 +133,8 @@ export function RecordingDetail({
   const meta: Array<[string, string]> = [
     ['Duration', formatDuration(rec.duration)],
     ['Provider', providerName(rec.provider)],
-    ['Size', formatSize(rec.size)]
+    ['Size', formatSize(rec.size)],
+    ['Audio', audioTrailText(rec.audioWentTo, providerName)]
   ]
 
   // The list and its focused row are gone: start here, and let Escape go back from anywhere.

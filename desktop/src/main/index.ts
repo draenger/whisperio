@@ -467,7 +467,7 @@ app.whenReady().then(() => {
   ipcMain.handle('usage:reset', guard(() => resetUsage()))
 
   // Register transcription IPC handler
-  ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown, kept?: unknown) => {
+  ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown, recordingId?: unknown) => {
     // Reset the local whisper-server idle clock so an actively-used server is
     // not reclaimed by the idle sweep mid-session (no-op when it's not running).
     markServerUsed()
@@ -483,7 +483,10 @@ app.whenReady().then(() => {
     // Additive: optional WAV rendition for whisper.cpp only (see audioFormat.ts).
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
-    return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: kept === true })
+    return transcribeAudio(audioBuffer, filename, context, wav, {
+      fromDictation: true,
+      ...(typeof recordingId === 'string' ? { kept: true, recordingId } : {})
+    })
   }))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
@@ -540,6 +543,7 @@ app.whenReady().then(() => {
       duration,
       provider,
       id: draftId(sessionId),
+      audioWentTo: [],
       recordedProcessName: context?.processName
     }).catch((err) => {
       releaseDraft(sessionId)
@@ -617,7 +621,7 @@ app.whenReady().then(() => {
     const { duration, sessionId } = metadata
     let entry: Awaited<ReturnType<typeof saveRecording>>
     try {
-      entry = await saveRecording(audioBuffer, { duration, provider: 'conversation', id: draftId(sessionId) })
+      entry = await saveRecording(audioBuffer, { duration, provider: 'conversation', id: draftId(sessionId), audioWentTo: [] })
     } catch (err) {
       console.error('[Whisperio] Conversation not saved:', (err as NodeJS.ErrnoException).code ?? (err as Error).name)
       return { saved: false, partKept: releaseDraft(sessionId) }

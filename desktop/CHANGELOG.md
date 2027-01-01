@@ -27,6 +27,8 @@
 
 ### New
 - First start: choose a provider, paste the key, and see whether the microphone and the hotkey work, all on one page.
+- A recording says who got its audio: "Stayed on this computer", or the names of the providers, also of one that failed. For
+  recordings made before this version it says "Not known".
 - Categories for recordings: Work, Personal, Ideas, Messages, Code, To-do and your own. Choose one in the recording, and show
   only one category above the list.
 - "Sort with AI" gives a category to the recordings of a day that have none, when you press it. Same question before the

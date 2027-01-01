@@ -3,12 +3,13 @@ import { join } from 'path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** The promise of the README: "Audio goes only to the provider you picked". Every way audio can leave, with a key for everyone. */
-const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, hosts: [] as string[], entry: {} as Record<string, unknown> }))
+const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, hosts: [] as string[], entry: {} as Record<string, unknown>, noted: [] as string[] }))
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => h.settings, getActiveVocabulary: () => '' }))
 vi.mock('../src/main/recordingStore', () => ({
   getRecording: () => h.entry,
   getRecordingAudio: () => Buffer.from('audio'),
-  updateRecording: async (_id: string, u: object) => ({ ...h.entry, ...u })
+  updateRecording: async (_id: string, u: object) => ({ ...h.entry, ...u }),
+  noteAudioWentTo: async (_id: string, place: string) => { h.noted.push(place) }
 }))
 vi.mock('../src/main/localServer', () => ({ getServerStatus: () => ({ port: 8178 }), ensureManagedServerForUrl: async () => {} }))
 vi.mock('active-win', () => ({ default: vi.fn() }))
@@ -67,7 +68,7 @@ const sent = async (run: () => Promise<unknown>, over: object): Promise<string[]
   return [...new Set(h.hosts)]
 }
 
-beforeEach(() => { h.hosts = [] })
+beforeEach(() => { h.hosts = []; h.noted = [] })
 
 describe('audio goes only to a chosen provider', () => {
   for (const [way, run] of Object.entries(PLAIN)) {
@@ -107,6 +108,22 @@ describe('audio goes only to a chosen provider', () => {
     expect(await sent(() => reprocessRecording('1', null, id), { providerChain: ['openai'] })).toEqual(SPEAKERS.includes(id) ? [HOST[id]] : [])
     h.hosts = []
     expect(await sent(() => reprocessRecording('1', null, 'openai'), { providerChain: ['deepgram'], openaiApiKey: '' })).toEqual([])
+  })
+
+  it('writes down everyone who was asked, also when they failed, and nobody else', async () => {
+    h.entry = { id: '1', filename: 'a.webm', provider: 'openai' }
+    await sent(() => reprocessRecording('1', WAV), { providerChain: ['openai', 'groq', 'selfhosted'], openaiApiKey: '' })
+    expect(h.noted).toEqual(['groq', 'selfhosted'])
+    h.noted = []
+    await sent(() => reprocessRecording('1', WAV), { providerChain: ['selfhosted'], openaiBaseUrl: 'http://127.0.0.1:8178' })
+    expect(h.noted).toEqual(['device'])
+    h.noted = []
+    h.entry = { id: '1', filename: 'a.webm', provider: 'conversation' }
+    await sent(() => reprocessRecording('1'), { providerChain: ['groq', 'deepgram'] })
+    expect([...new Set(h.noted)]).toEqual(['deepgram'])
+    h.noted = []
+    await sent(() => reprocessRecording('1'), { providerChain: ['groq'] })
+    expect(h.noted).toEqual([])
   })
 
   it('the menu lists only engines that are ready, and says which ones are turned off', () => {
