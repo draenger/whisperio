@@ -71,12 +71,12 @@ Download the latest build for your platform from [Releases](https://github.com/d
 | Platform | Format | Notes |
 |---|---|---|
 | Windows | `.exe` installer (NSIS) | SmartScreen may warn — click "More info" → "Run anyway" |
-| macOS | `.dmg` (Intel & Apple Silicon) | **Signed with Developer ID + notarized** — opens normally |
+| macOS | `.dmg` (Intel & Apple Silicon), for now from [v1.6.0](https://github.com/draenger/whisperio/releases/tag/v1.6.0): newer releases have no Mac file yet | **Signed with Developer ID + notarized** — opens normally |
 | Linux | `.AppImage` or `.deb` | Auto-paste needs `xdotool` |
 
 On first launch, open Settings from the system tray and enter your API key.
 
-**macOS:** open the `.dmg` and drag Whisperio to Applications — it's a Developer-ID-signed, notarized build, so it opens without the "unidentified developer" prompt, and updates install in place while keeping your Accessibility permission. (Picking the right `.dmg`: Apple-Silicon Macs use `arm64`, Intel Macs use `x64`.)
+**macOS:** open the `.dmg` and drag Whisperio to Applications — it's a Developer-ID-signed, notarized build, so it opens without the "unidentified developer" prompt, and updates install in place while keeping your Accessibility permission. (Picking the right `.dmg`: Apple-Silicon Macs use the one with `arm64` in its name, Intel Macs the one without.)
 
 > **Got an older, unsigned build?** Versions before signing was set up may need a right-click → Open once, or `xattr -cr /Applications/Whisperio.app` in Terminal. Newer signed builds don't.
 
