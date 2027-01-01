@@ -43,7 +43,9 @@ const DEFAULT_REPLICATE_MODEL = 'openai/whisper'
 
 /** A model on the user's own computer may need longer than the recording. Less than the watchdog allows in all. */
 const OWN_SERVER_MAX_MS = 5 * 60_000
-const ownServerTimeout = (seconds: number): number => Math.min(OWN_SERVER_MAX_MS, STT_TIMEOUT_MS + Math.floor(seconds) * 2000)
+/** With another provider behind it: a server that hangs must leave it its time, and nobody waits five minutes for that. */
+const OWN_SERVER_MAX_WITH_BACKUP_MS = 2 * 60_000
+const ownServerTimeout = (seconds: number, last: boolean): number => Math.min(last ? OWN_SERVER_MAX_MS : OWN_SERVER_MAX_WITH_BACKUP_MS, STT_TIMEOUT_MS + Math.floor(seconds) * 2000)
 /** Often enough for the watchdog, which gives up after a minute without a sign. */
 const STILL_RUNNING_MS = 20_000
 
@@ -114,7 +116,7 @@ export async function transcribeAudio(
     try {
       const send = async (): Promise<string> => {
         throwIfCancelled()
-        return transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
+        return transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true, i === configuredChain.length - 1)
       }
       // With another provider behind it there is no need to wait.
       text = i === configuredChain.length - 1 ? await withOneRetry(send, noteActivity) : await send()
@@ -205,7 +207,9 @@ async function transcribeWithProvider(
   audioBuffer: Buffer,
   filename: string,
   onActivity?: () => void,
-  patient = false
+  patient = false,
+  /** Nobody is asked after this one. */
+  last = true
 ): Promise<string> {
   if (provider === 'elevenlabs') {
     const apiKey = settings.elevenlabsApiKey
@@ -275,7 +279,7 @@ async function transcribeWithProvider(
     }
     const stillRunning = setInterval(() => onActivity?.(), STILL_RUNNING_MS)
     try {
-      const timeout = patient ? PATIENT_TIMEOUT_MS : ownServerTimeout(estimateAudioSeconds(audioBuffer, filename))
+      const timeout = patient ? PATIENT_TIMEOUT_MS : ownServerTimeout(estimateAudioSeconds(audioBuffer, filename), last)
       return await whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, timeout)
     } finally {
       clearInterval(stillRunning)

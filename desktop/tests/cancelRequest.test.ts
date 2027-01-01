@@ -37,7 +37,7 @@ describe('cancelling a dictation', () => {
     const outcome = dictate().catch((e: Error) => e.message)
     await vi.waitFor(() => expect(request.end).toHaveBeenCalled())
     cancelDictationRequest(session)
-    expect(await outcome).toBe('You cancelled this transcription.')
+    expect(await outcome).toBe('This transcription was cancelled.')
     expect(request.abort).toHaveBeenCalledTimes(1)
     expect(h.request).toHaveBeenCalledTimes(1)
     expect([h.failed.mock.calls, h.recorded.mock.calls]).toEqual([[], []]) // the person knows
@@ -49,15 +49,25 @@ describe('cancelling a dictation', () => {
     const outcome = dictate().catch((e: Error) => e.message)
     await vi.waitFor(() => expect(h.fetch).toHaveBeenCalled())
     cancelDictationRequest(session)
-    expect(await outcome).toBe('You cancelled this transcription.')
+    expect(await outcome).toBe('This transcription was cancelled.')
     expect(h.request).not.toHaveBeenCalled()
     expect([h.failed.mock.calls, h.recorded.mock.calls]).toEqual([[], []])
+  })
+
+  it.each(['assemblyai', 'replicate'])('%s: an answer that begins and never ends is given up in time', async (id) => {
+    vi.useFakeTimers()
+    h.settings = { ...KEYS, providerChain: [id] }
+    h.fetch.mockImplementation(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, headers: new Headers(), text: () => new Promise((_ok, fail) => init.signal!.addEventListener('abort', () => fail(new Error('aborted')))) }))
+    const outcome = dictate().catch((e: Error) => e.message)
+    await vi.advanceTimersByTimeAsync(56_000)
+    vi.useRealTimers()
+    expect(await outcome).toMatch(/timed out after (30|55)s$/)
   })
 
   it('cancelled before anything was sent: nothing is', async () => {
     h.settings = { ...KEYS, providerChain: ['openai'] }
     cancelDictationRequest(session + 1)
-    await expect(dictate()).rejects.toThrow('You cancelled this transcription.')
+    await expect(dictate()).rejects.toThrow('This transcription was cancelled.')
     expect(h.request).not.toHaveBeenCalled()
   })
 
@@ -72,6 +82,6 @@ describe('cancelling a dictation', () => {
   })
 
   it('the history says it in plain words', () => {
-    expect(friendlyError("Error invoking remote method 'dictation:transcribe': CancelledError: You cancelled this transcription.")).toBe('You cancelled this transcription.')
+    expect(friendlyError("Error invoking remote method 'dictation:transcribe': CancelledError: This transcription was cancelled.")).toBe('This transcription was cancelled.')
   })
 })

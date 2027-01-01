@@ -60,18 +60,21 @@ async function assemblyRequest(url: string, init: RequestInit, step: string, tim
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   onCancelled(() => controller.abort())
   let response: Response
+  let rawText: string
   try {
     response = await netFetch(url, { ...init, signal: controller.signal })
+    rawText = await response.text() // it can hang here too
   } catch (err) {
     throwIfCancelled()
-    const error = err instanceof Error ? err : new Error(String(err))
+    const error = controller.signal.aborted
+      ? new Error(`AssemblyAI ${step} request timed out after ${timeoutMs / 1000}s`)
+      : err instanceof Error ? err : new Error(String(err))
     recordTranscriptionError(error, 'assemblyai')
     throw error
   } finally {
     clearTimeout(timeout)
   }
 
-  const rawText = await response.text()
   if (!response.ok) {
     if (isDev()) console.error(`[Whisperio] AssemblyAI ${step} error body: ${rawText}`)
     const err = new Error(`AssemblyAI ${step} error ${response.status}`)

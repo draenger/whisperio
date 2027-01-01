@@ -70,8 +70,9 @@ function startSession(): number {
 /** Command mode waits for the AI. Ended together with the session. */
 let rewriting: AbortController | null = null
 
-/** Invalidate any in-flight session so a late result is dropped. */
+/** Given up, by the person or by the watchdog: the request ends, nobody else gets the audio, a late result is dropped. */
 function invalidateSession(): void {
+  cancelDictationRequest(currentSessionId)
   rewriting?.abort()
   rewriting = null
   cancelHoldWatch()
@@ -580,7 +581,6 @@ async function activateCommand(): Promise<void> {
 function cancel(): void {
   if (isConversation()) return stopCapture()
   cancelHoldWatch()
-  cancelDictationRequest(currentSessionId)
   // Invalidate so any in-flight transcription's result is dropped rather than
   // pasted after the user cancelled.
   invalidateSession()

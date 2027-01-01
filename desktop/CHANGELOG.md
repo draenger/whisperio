@@ -182,7 +182,7 @@
 - A local model (whisper.cpp) no longer breaks the line in the middle of a word, and "[BLANK_AUDIO]" or "[music]" is not
   pasted when nobody spoke.
 - Conversations were given up after 45 seconds; they now get 15 minutes. In a dictation your own server gets twice the
-  length of the recording on top of the 45 seconds, at most 5 minutes.
+  length of the recording on top of the 45 seconds, at most 5 minutes, or 2 when another provider comes after it.
 - macOS and Linux: the first steps no longer offer a model download. The app can start a model only on Windows, and says so.
 - Linux: in terminals the text is pasted with the keys they know: Ctrl+Shift+V, or Shift+Insert in xterm and urxvt. Ctrl+V
   does not paste there.

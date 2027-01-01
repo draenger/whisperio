@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'async_hooks'
 /** The name ends in Error, so that the history shows only the sentence (friendlyError). */
 class CancelledError extends Error {
   constructor() {
-    super('You cancelled this transcription.')
+    super('This transcription was cancelled.')
     this.name = 'CancelledError'
   }
 }

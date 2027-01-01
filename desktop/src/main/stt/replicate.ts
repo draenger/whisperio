@@ -67,6 +67,7 @@ export async function replicateTranscribe(
   onCancelled(() => controller.abort())
 
   let response: Response
+  let rawText: string
   try {
     response = await netFetch(`${REPLICATE_API_BASE}/models/${model}/predictions`, {
       method: 'POST',
@@ -78,6 +79,7 @@ export async function replicateTranscribe(
       body: JSON.stringify({ input }),
       signal: controller.signal
     })
+    rawText = await response.text() // it can hang here too
   } catch (err) {
     throwIfCancelled()
     // Our own timeout aborts the fetch ("This operation was aborted"): say what happened,
@@ -90,8 +92,6 @@ export async function replicateTranscribe(
   } finally {
     clearTimeout(timeout)
   }
-
-  const rawText = await response.text()
 
   if (!response.ok) {
     if (isDev()) console.error(`[Whisperio] Replicate API error body: ${rawText}`)

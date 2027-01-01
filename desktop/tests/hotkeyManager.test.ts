@@ -196,7 +196,7 @@ describe('hotkeyManager', () => {
     it('a second press soon after cancels, and a late text is not pasted', async () => {
       const { withCancel } = await import('../src/main/stt/cancel')
       await pressTwice(press)
-      await expect(withCancel(sessionId, async () => 'sent')).rejects.toThrow('You cancelled')
+      await expect(withCancel(sessionId, async () => 'sent')).rejects.toThrow('was cancelled')
       expect(mod.getState()).toBe('idle')
       await result('too late')
       expect(mockAutoPaste).not.toHaveBeenCalled()
@@ -928,6 +928,15 @@ describe('hotkeyManager', () => {
       }
       expect(mod.getState()).toBe('idle')
       expect(mockNotifyInfo).toHaveBeenCalledTimes(1)
+      vi.useRealTimers()
+    })
+
+    it('ends the request too, so that no other provider gets the audio after that', async () => {
+      const { withCancel } = await import('../src/main/stt/cancel')
+      await toTranscribing()
+      const sid = mockSendToPrimaryOverlay.mock.calls.find((c) => c[0] === 'dictation:deactivate')![1] as number
+      await vi.advanceTimersByTimeAsync(60_000)
+      await expect(withCancel(sid, async () => 'sent')).rejects.toThrow('This transcription was cancelled.')
       vi.useRealTimers()
     })
 

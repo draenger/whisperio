@@ -522,6 +522,19 @@ describe('a slow server of the user\'s own', () => {
     stop()
   })
 
+  it('does not keep the person waiting for minutes when another provider comes after it', async () => {
+    vi.useFakeTimers()
+    audioSeconds = 600
+    settings = { ...settings, providerChain: ['selfhosted', 'groq'], groqApiKey: 'g' }
+    mockNetRequest.mockReturnValue(scriptedNetRequest())
+    mockGroq.mockResolvedValue('from groq')
+    const p = transcribeAudio(AUDIO, 'a.webm', null, { buffer: WAV_BUF, filename: 'audio.wav' }, { fromDictation: true })
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(mockGroq).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(await p).toBe('from groq')
+  })
+
   it.each([['Re-transcribe', {}, 15 * 60], ['a live dictation', { fromDictation: true }, 45]])('%s waits as long as it should', async (_n, options, seconds) => {
     vi.useFakeTimers()
     const req = scriptedNetRequest()

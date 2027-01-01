@@ -259,7 +259,7 @@ describe('assemblyAITranscribe', () => {
         })
     )
     const p = assemblyAITranscribe(KEY, Buffer.from('a'), 'universal')
-    const assertion = expect(p).rejects.toThrow('aborted')
+    const assertion = expect(p).rejects.toThrow('AssemblyAI upload request timed out after 30s')
     await vi.advanceTimersByTimeAsync(29_999)
     expect((calls()[0].init.signal as AbortSignal).aborted).toBe(false)
     await vi.advanceTimersByTimeAsync(2)
