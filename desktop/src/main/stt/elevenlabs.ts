@@ -5,13 +5,13 @@ import { recordTranscriptionError } from '../errorHandler'
 import { guardRedirects, GUARDED_REDIRECT } from '../llm/redirectGuard'
 import { audioMimeFromFilename } from '../llm/audioMime'
 import { buildSpeakerSegments, type DiarizedWord } from '../dictation/conversation'
-import { isDev, sanitizeMultipartField, type TranscribeResult, type DiarizedResult, PATIENT_TIMEOUT_MS } from './common'
+import { isDev, sanitizeMultipartField, type TranscribeResult, type DiarizedResult, PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from './common'
 
 /** ElevenLabs Scribe. */
 
 const ELEVENLABS_STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 
-export function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, vocabulary: string, language: string): Promise<string> {
+export function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, vocabulary: string, language: string, timeoutMs = STT_TIMEOUT_MS): Promise<string> {
   const boundary = `----Whisperio${Date.now()}`
   const parts: Buffer[] = []
   const safeFilename = sanitizeMultipartField(filename)
@@ -53,11 +53,11 @@ export function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filena
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error('ElevenLabs transcription request timed out after 45s')
+        const err = new Error(`ElevenLabs transcription request timed out after ${timeoutMs / 1000}s`)
         recordTranscriptionError(err, 'elevenlabs')
         reject(err)
       }
-    }, 45_000)
+    }, timeoutMs)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {

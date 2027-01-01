@@ -11,7 +11,7 @@ const REPLICATE_API_BASE = 'https://api.replicate.com/v1'
 
 // Prefer: wait caps at 60s server-side (Replicate HTTP API docs); a dictation
 // clip is short, so this is generous headroom for the client-side abort.
-const REPLICATE_TIMEOUT_MS = 55_000
+export const REPLICATE_TIMEOUT_MS = 55_000
 
 interface ReplicatePredictionResponse {
   status?: string
@@ -49,7 +49,8 @@ export async function replicateTranscribe(
   model: string,
   audioBuffer: Buffer,
   prompt: string,
-  language: string
+  language: string,
+  timeoutMs = REPLICATE_TIMEOUT_MS
 ): Promise<string> {
   const dataUri = `data:${audioMimeFromFilename('', audioBuffer)};base64,${audioBuffer.toString('base64')}`
   const input: Record<string, unknown> = {
@@ -63,7 +64,7 @@ export async function replicateTranscribe(
   if (prompt) input.initial_prompt = prompt
 
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), REPLICATE_TIMEOUT_MS)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   onCancelled(() => controller.abort())
 
   let response: Response
@@ -85,7 +86,7 @@ export async function replicateTranscribe(
     // Our own timeout aborts the fetch ("This operation was aborted"): say what happened,
     // like the other providers' 45 s timeouts do.
     const error = controller.signal.aborted
-      ? new Error(`Replicate transcription request timed out after ${REPLICATE_TIMEOUT_MS / 1000}s`)
+      ? new Error(`Replicate transcription request timed out after ${timeoutMs / 1000}s`)
       : err instanceof Error ? err : new Error(String(err))
     recordTranscriptionError(error, 'replicate')
     throw error

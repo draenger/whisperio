@@ -7,6 +7,7 @@
 // Groq's own model catalog. Mirrors mobile/WhisperioApp/Sources/WhisperioApp/Engine/GroqProvider.swift.
 import { apiError } from '../apiError'
 import { onCancelled } from '../stt/cancel'
+import { STT_TIMEOUT_MS } from '../stt/common'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { audioMimeFromFilename } from './audioMime'
@@ -52,7 +53,8 @@ export function groqTranscribe(
   filename: string,
   prompt: string,
   model: string,
-  language = 'auto'
+  language = 'auto',
+  timeoutMs = STT_TIMEOUT_MS
 ): Promise<string> {
   const apiModel = sanitizeMultipartField(model?.trim() || DEFAULT_GROQ_MODEL)
   const safeFilename = sanitizeMultipartField(filename)
@@ -88,11 +90,11 @@ export function groqTranscribe(
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error('Groq transcription request timed out after 45s')
+        const err = new Error(`Groq transcription request timed out after ${timeoutMs / 1000}s`)
         recordTranscriptionError(err, 'groq')
         reject(err)
       }
-    }, 45_000)
+    }, timeoutMs)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {

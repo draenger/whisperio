@@ -181,7 +181,7 @@ export const lastOpenAiSttModel = (): string => openAiSttUsed
 let keyWithoutNewModel: string | null = null
 
 /** With the new model; once more with the old one when OpenAI refuses, as long as the old one exists. */
-export async function openAiTranscribe(apiKey: string, audio: Buffer, filename: string, prompt: string, language: string, onActivity?: () => void): Promise<string> {
+export async function openAiTranscribe(apiKey: string, audio: Buffer, filename: string, prompt: string, language: string, onActivity?: () => void, timeoutMs = STT_TIMEOUT_MS): Promise<string> {
   const models = [OPENAI_STT_MODEL]
   if (Date.now() < OPENAI_STT_OLD.until) models.push(OPENAI_STT_OLD.model)
   if (models.length > 1 && keyWithoutNewModel === apiKey) models.reverse()
@@ -189,7 +189,7 @@ export async function openAiTranscribe(apiKey: string, audio: Buffer, filename: 
   for (const model of models) {
     try {
       onActivity?.()
-      const text = await whisperTranscribe(apiKey, audio, filename, prompt, DEFAULT_OPENAI_BASE, model, false, language)
+      const text = await whisperTranscribe(apiKey, audio, filename, prompt, DEFAULT_OPENAI_BASE, model, false, language, timeoutMs)
       openAiSttUsed = model
       if (model === OPENAI_STT_MODEL) keyWithoutNewModel = null
       else if ((first as Refusal | undefined)?.refused?.missing) keyWithoutNewModel = apiKey

@@ -112,14 +112,15 @@ export async function deepgramTranscribe(
   apiKey: string,
   audioBuffer: Buffer,
   model: string,
-  language = 'auto'
+  language = 'auto',
+  timeoutMs = STT_TIMEOUT_MS
 ): Promise<string> {
   const apiModel = model?.trim() || DEFAULT_DEEPGRAM_MODEL
   const params = new URLSearchParams({ model: apiModel, smart_format: 'true' })
   if (language && language !== 'auto') params.set('language', language)
   const url = `${DEEPGRAM_LISTEN_URL}?${params.toString()}`
 
-  const data = await deepgramRequest(url, apiKey, audioBuffer)
+  const data = await deepgramRequest(url, apiKey, audioBuffer, timeoutMs)
   const text = data.results?.channels?.[0]?.alternatives?.[0]?.transcript
   if (typeof text !== 'string') {
     const err = new Error('Deepgram returned no transcript')

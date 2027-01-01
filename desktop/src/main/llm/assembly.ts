@@ -98,7 +98,8 @@ async function assemblyAIRun(
   model: string,
   language: string,
   speakerLabels: boolean,
-  onActivity?: () => void
+  onActivity?: () => void,
+  uploadTimeoutMs = REQUEST_TIMEOUT_MS
 ): Promise<JobResponse> {
   const wanted = model?.trim() ?? ''
 
@@ -111,7 +112,7 @@ async function assemblyAIRun(
       body: audioBuffer
     },
     'upload',
-    speakerLabels ? PATIENT_TIMEOUT_MS : REQUEST_TIMEOUT_MS
+    speakerLabels ? PATIENT_TIMEOUT_MS : uploadTimeoutMs
   )) as UploadResponse
   const audioUrl = uploaded.upload_url
   if (!audioUrl) {
@@ -180,9 +181,10 @@ export async function assemblyAITranscribe(
   audioBuffer: Buffer,
   model: string,
   language = 'auto',
-  onActivity?: () => void
+  onActivity?: () => void,
+  uploadTimeoutMs?: number
 ): Promise<string> {
-  const state = await assemblyAIRun(apiKey, audioBuffer, model, language, false, onActivity)
+  const state = await assemblyAIRun(apiKey, audioBuffer, model, language, false, onActivity, uploadTimeoutMs)
   return state.text as string
 }
 

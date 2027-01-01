@@ -24,7 +24,7 @@ import { noteTranscriptionAnswer } from './keyStates'
 import { lastOpenAiSttModel, openAiTranscribe, whisperTranscribe } from './stt/openai'
 import { applyCleanup } from './cleanup'
 import { elevenLabsTranscribe } from './stt/elevenlabs'
-import { replicateTranscribe } from './stt/replicate'
+import { REPLICATE_TIMEOUT_MS, replicateTranscribe } from './stt/replicate'
 
 export { NotConfiguredError, CLEANUP_TIMEOUT_MS, __resetCleanupCandidatesCacheForTests, buildCleanupCandidates, cancelRecordingsCleanup, cleanupOnDemand, handleRecordingsCleanup, rewriteClipboardForCommand } from './cleanup'
 export type { OnDemandCleanupRequest, OnDemandCleanupResult } from './cleanup'
@@ -46,8 +46,25 @@ const OWN_SERVER_MAX_MS = 5 * 60_000
 /** With another provider behind it: a server that hangs must leave it its time, and nobody waits five minutes for that. */
 const OWN_SERVER_MAX_WITH_BACKUP_MS = 2 * 60_000
 const ownServerTimeout = (seconds: number, last: boolean): number => Math.min(last ? OWN_SERVER_MAX_MS : OWN_SERVER_MAX_WITH_BACKUP_MS, STT_TIMEOUT_MS + Math.floor(seconds) * 2000)
+/** About what a second of recording takes at the usual rate of the recorder. */
+const BYTES_PER_SECOND = 13_000
+/** A long dictation takes longer to send and to transcribe: a second more for every second of it. */
+function cloudTimeout(bytes: number, patient: boolean, last: boolean): number {
+  const max = patient ? PATIENT_TIMEOUT_MS : last ? OWN_SERVER_MAX_MS : OWN_SERVER_MAX_WITH_BACKUP_MS
+  return Math.min(max, STT_TIMEOUT_MS + Math.floor(bytes / BYTES_PER_SECOND) * 1000)
+}
 /** Often enough for the watchdog, which gives up after a minute without a sign. */
 const STILL_RUNNING_MS = 20_000
+
+/** `work` has its own time limit, so until then the watchdog must not take it for a hung one. */
+async function withSigns<T>(onActivity: (() => void) | undefined, work: () => Promise<T>): Promise<T> {
+  const timer = setInterval(() => onActivity?.(), STILL_RUNNING_MS)
+  try {
+    return await work()
+  } finally {
+    clearInterval(timer)
+  }
+}
 
 export async function transcribeAudio(
   audioBuffer: Buffer,
@@ -211,6 +228,8 @@ async function transcribeWithProvider(
   /** Nobody is asked after this one. */
   last = true
 ): Promise<string> {
+  const timeout = cloudTimeout(audioBuffer.length, patient, last)
+
   if (provider === 'elevenlabs') {
     const apiKey = settings.elevenlabsApiKey
     if (!apiKey) {
@@ -220,7 +239,7 @@ async function transcribeWithProvider(
     }
     const vocab = getActiveVocabulary(settings)
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
-    return elevenLabsTranscribe(apiKey, audioBuffer, filename, vocab, lang)
+    return withSigns(onActivity, () => elevenLabsTranscribe(apiKey, audioBuffer, filename, vocab, lang, timeout))
   }
 
   if (provider === 'parakeet') {
@@ -277,13 +296,8 @@ async function transcribeWithProvider(
     } catch (err) {
       if (isDev()) console.warn('[Whisperio] Could not ensure local whisper server:', err)
     }
-    const stillRunning = setInterval(() => onActivity?.(), STILL_RUNNING_MS)
-    try {
-      const timeout = patient ? PATIENT_TIMEOUT_MS : ownServerTimeout(estimateAudioSeconds(audioBuffer, filename), last)
-      return await whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, timeout)
-    } finally {
-      clearInterval(stillRunning)
-    }
+    const ownTimeout = patient ? PATIENT_TIMEOUT_MS : ownServerTimeout(estimateAudioSeconds(audioBuffer, filename), last)
+    return withSigns(onActivity, () => whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, ownTimeout))
   }
 
   if (provider === 'replicate') {
@@ -296,7 +310,7 @@ async function transcribeWithProvider(
     const model = settings.sttReplicateModel?.trim() || DEFAULT_REPLICATE_MODEL
     const prompt = buildVocabPrompt(settings)
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
-    return replicateTranscribe(apiKey, model, audioBuffer, prompt, lang)
+    return withSigns(onActivity, () => replicateTranscribe(apiKey, model, audioBuffer, prompt, lang, Math.max(timeout, REPLICATE_TIMEOUT_MS)))
   }
 
   if (provider === 'groq') {
@@ -309,7 +323,7 @@ async function transcribeWithProvider(
     const model = settings.sttGroqModel?.trim() || ''
     const prompt = buildVocabPrompt(settings)
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
-    return groqTranscribe(apiKey, audioBuffer, filename, prompt, model, lang)
+    return withSigns(onActivity, () => groqTranscribe(apiKey, audioBuffer, filename, prompt, model, lang, timeout))
   }
 
   if (provider === 'deepgram') {
@@ -321,7 +335,7 @@ async function transcribeWithProvider(
     }
     const model = settings.sttDeepgramModel?.trim() || ''
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
-    return deepgramTranscribe(apiKey, audioBuffer, model, lang)
+    return withSigns(onActivity, () => deepgramTranscribe(apiKey, audioBuffer, model, lang, timeout))
   }
 
   if (provider === 'assemblyai') {
@@ -333,7 +347,7 @@ async function transcribeWithProvider(
     }
     const model = settings.sttAssemblyaiModel?.trim() || ''
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
-    return assemblyAITranscribe(apiKey, audioBuffer, model, lang, onActivity)
+    return withSigns(onActivity, () => assemblyAITranscribe(apiKey, audioBuffer, model, lang, onActivity, timeout))
   }
 
   if (provider === 'mistral') {
@@ -346,7 +360,7 @@ async function transcribeWithProvider(
     const model = settings.sttMistralModel?.trim() || ''
     const prompt = buildVocabPrompt(settings)
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
-    return mistralTranscribe(apiKey, audioBuffer, filename, prompt, model, lang)
+    return withSigns(onActivity, () => mistralTranscribe(apiKey, audioBuffer, filename, prompt, model, lang, timeout))
   }
 
   // openai
@@ -363,5 +377,5 @@ async function transcribeWithProvider(
   // AI cleanup (settings.cleanupEnabled/cleanupMode) is applied uniformly to
   // whichever STT provider produced the transcript — see applyCleanup() in
   // transcribeAudio(), not per-provider here.
-  return openAiTranscribe(apiKey, audioBuffer, filename, prompt, lang, onActivity)
+  return withSigns(onActivity, () => openAiTranscribe(apiKey, audioBuffer, filename, prompt, lang, onActivity, timeout))
 }

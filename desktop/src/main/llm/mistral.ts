@@ -7,6 +7,7 @@
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/MistralProvider.swift.
 import { apiError } from '../apiError'
 import { onCancelled } from '../stt/cancel'
+import { STT_TIMEOUT_MS } from '../stt/common'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { audioMimeFromFilename } from './audioMime'
@@ -54,13 +55,14 @@ export async function mistralTranscribe(
   filename: string,
   prompt: string,
   model: string,
-  language = 'auto'
+  language = 'auto',
+  timeoutMs = STT_TIMEOUT_MS
 ): Promise<string> {
   try {
-    return await send(apiKey, audioBuffer, filename, prompt, model, language)
+    return await send(apiKey, audioBuffer, filename, prompt, model, language, timeoutMs)
   } catch (err) {
     if (!prompt || !/API error (400|422)$/.test((err as Error).message)) throw err
-    return send(apiKey, audioBuffer, filename, '', model, language)
+    return send(apiKey, audioBuffer, filename, '', model, language, timeoutMs)
   }
 }
 
@@ -70,7 +72,8 @@ function send(
   filename: string,
   prompt: string,
   model: string,
-  language: string
+  language: string,
+  timeoutMs: number
 ): Promise<string> {
   const apiModel = sanitizeMultipartField(model?.trim() || DEFAULT_MISTRAL_MODEL)
   const safeFilename = sanitizeMultipartField(filename)
@@ -106,11 +109,11 @@ function send(
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error('Mistral transcription request timed out after 45s')
+        const err = new Error(`Mistral transcription request timed out after ${timeoutMs / 1000}s`)
         recordTranscriptionError(err, 'mistral')
         reject(err)
       }
-    }, 45_000)
+    }, timeoutMs)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {
