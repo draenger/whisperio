@@ -67,6 +67,7 @@ export function ContextTonePanel({
 
   const renameKey = (oldKey: string, nextKeyRaw: string): void => {
     const nextKey = nextKeyRaw.trim().toLowerCase()
+    if (nextKey === oldKey) return // leaving the field moved its row to the end, and Tab skipped the rows in between
     const { [oldKey]: profile, ...rest } = toneMap
     setToneMap(nextKey ? { ...rest, [nextKey]: profile } : rest)
   }
@@ -119,19 +120,19 @@ export function ContextTonePanel({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
             {entries.map(([key, profile]) => (
-              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div key={key} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
                 <input
                   type="text"
                   defaultValue={key}
                   onBlur={(e) => renameKey(key, e.target.value)}
-                  style={{ ...s.input, flex: 1 }}
+                  style={{ ...s.input, flex: '1 1 130px', width: 'auto', minWidth: 0 }}
                   aria-label="App name substring"
                 />
                 <select
                   value={profile}
                   aria-label={`Tone for ${key}`}
                   onChange={(e) => setProfileFor(key, e.target.value as ToneProfileId)}
-                  style={s.select}
+                  style={{ ...s.select, flex: '1 1 110px', width: 'auto' }}
                 >
                   {TONE_PROFILE_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
@@ -160,20 +161,20 @@ export function ContextTonePanel({
             {entries.length === 0 && <span style={s.hint}>No apps yet. Add one below.</span>}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
             <input
               type="text"
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
               placeholder="app name substring, e.g. slack"
               aria-label="New app name"
-              style={{ ...s.input, flex: 1 }}
+              style={{ ...s.input, flex: '1 1 130px', width: 'auto', minWidth: 0 }}
             />
             <select
               value={newProfile}
               aria-label="Tone for the new app"
               onChange={(e) => setNewProfile(e.target.value as ToneProfileId)}
-              style={s.select}
+              style={{ ...s.select, flex: '1 1 110px', width: 'auto' }}
             >
               {TONE_PROFILE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>

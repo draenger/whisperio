@@ -180,6 +180,27 @@ for (const theme of SHOTS ? ['dark', 'light'] : ['dark']) for (const textSize of
   })
 }
 
+for (const textSize of [100, 140]) test(`the apps with a tone can be read and reached with Tab, ${textSize} %`, async () => {
+  const toneMap = { slack: 'casual', outlook: 'formal', cursor: 'technical' }
+  const l = await launchApp({ settings: { ...SETTINGS, contextAwareTone: true, toneMap, textSize } })
+  try {
+    const page = await openSettingsWindow(l.app)
+    await size(l, 'settings.html', 660, 600)
+    await openTab(page, 'AI text')
+    const names = page.getByLabel('App name substring')
+    await expect(names).toHaveCount(3)
+    expect(await names.evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth || e.clientWidth < 100).length)).toBe(0)
+    await names.first().focus()
+    for (const name of Object.keys(toneMap)) {
+      await expect(page.locator('input:focus')).toHaveValue(name)
+      for (let n = 0; n < 3; n++) await page.keyboard.press('Tab') // name, tone, Remove
+    }
+    expect(await names.evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value))).toEqual(Object.keys(toneMap))
+  } finally {
+    await closeApp(l)
+  }
+})
+
 test('the theme of the system changes while the windows are open', async () => {
   const l = await launchApp({ settings: { ...SETTINGS, theme: 'system' }, recordings: RECORDINGS, args: [`--force-device-scale-factor=${SHOTS ? 2 : 1}`] })
   const system = (to: 'light' | 'dark'): Promise<void> => l.app.evaluate(({ nativeTheme }, t) => { nativeTheme.themeSource = t }, to)

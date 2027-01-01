@@ -1018,7 +1018,7 @@ export function SettingsForm(): ReactElement {
                     <path d={saveError || (keysRefused && !keysNotStored) ? 'M18 6 6 18M6 6l12 12' : 'M20 6L9 17l-5-5'} />
                   </svg>
                   <span role="status" style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                    {saveError ? 'Settings file is locked — changes not saved, try again' : keysNotStored ? 'Saved, except API keys: they are forgotten when you quit' : keysRefused ? 'An API key could not be changed for good. Providers says more' : saved ? 'Saved' : 'Changes save automatically'}
+                    {saveError ? 'Settings file is locked — changes not saved, try again' : keysNotStored ? 'Saved, except API keys: they are forgotten when you quit' : keysRefused ? 'An API key could not be changed for good. The text at the key says why' : saved ? 'Saved' : 'Changes save automatically'}
                   </span>
                 </div>
               </div>

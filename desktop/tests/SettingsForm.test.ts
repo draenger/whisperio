@@ -883,6 +883,20 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText('Saved')).toBeNull()
   })
 
+  it('does not send to Providers for a key that was refused on AI text', async () => {
+    const listeners: ((message: string) => void)[] = []
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ cleanupEnabled: true, aiProvider: 'anthropic' }) })
+    Object.assign(window.api.settings, {
+      onSecureStorageWarning: (cb: (message: string) => void) => { listeners.push(cb); return () => {} },
+      save: vi.fn(async () => { listeners.forEach((tell) => tell('the reason')) })
+    })
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('AI text'))
+    fireEvent.change(screen.getByLabelText('Anthropic API Key'), { target: { value: 'sk-ant-new' } })
+    expect((await screen.findByText(/could not be changed for good/, {}, { timeout: 3000 })).textContent).not.toMatch(/Providers/)
+    expect(screen.getByText('the reason')).toBeTruthy()
+  })
+
   it('does not claim to be up to date before anything was checked', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))
