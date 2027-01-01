@@ -5,6 +5,11 @@
 //   ... update-not-started   the same step over a public version that was never started
 //   ... update-from-app      the way the program does it itself: the installer with its window, started while the
 //                            old version is still open (electron-updater's quitAndInstall(false, true))
+//   ... update-cancelled     the person changes their mind at the installer's question
+// Over an installed version the installers up to 1.7 always ask whether to update, and until then they have forgotten the
+// folder of the old version; only the page "for whom" looks it up again. A silent update (/S) with them waits for an
+// answer, and after it would work with an empty folder name and close programs that are not Whisperio. So the trials go
+// through their pages like a person. Where installer.nsh does not ask (/SD IDOK), silent is tried as well.
 // An installer that does not finish is photographed, and the log says what it asks and which files are held.
 // It installs programs and writes to the real profile folder, so it refuses to run anywhere else.
 import { execFileSync, spawn } from 'node:child_process'
@@ -25,6 +30,8 @@ const DOWNLOADS = 'https://github.com/draenger/whisperio/releases/latest/downloa
 const desktop = resolve(import.meta.dirname, '../../desktop')
 const version = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).version
 const built = join(desktop, 'dist', `Whisperio-Setup-${version}.exe`)
+/** Installers up to 1.7 always ask, also with /S and when the program itself started them. */
+const quiet = readFileSync(join(desktop, 'build', 'installer.nsh'), 'utf8').includes('/SD IDOK')
 const profile = join(process.env.APPDATA, 'whisperio')
 const report = join(desktop, 'trial')
 mkdirSync(report, { recursive: true })
@@ -126,19 +133,91 @@ function run(program, args, limit, standing) {
   })
 }
 
+const OK = 1
+const CANCEL = 2
+const LOOK = 0
+/** What the installer's window with `text` says after pressing `button` there, or '' when there was none. */
+function dialog(text, button, seconds) {
+  const shell = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'answer-installer.ps1'),
+    '-Process', 'Whisperio-Setup', '-Text', text, '-Button', String(button), '-Seconds', String(seconds)], { stdio: ['ignore', 'pipe', 'inherit'] })
+  let said = ''
+  shell.stdout.on('data', (chunk) => { said += chunk })
+  const seen = new Promise((done) => shell.on('exit', () => done(said.startsWith('SEEN') ? said.slice(5).trim() : '')))
+  return { seen, stop: () => shell.kill() }
+}
+const QUESTION = 'is already installed'
+
+/** How many Whisperios run; its helper processes do not count. */
+const programs = () => Number(execFileSync('powershell', ['-NoProfile', '-Command',
+  "@(Get-CimInstance Win32_Process -Filter \"Name='Whisperio.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' }).Count"], { encoding: 'utf8' }).trim())
+
+/** Ends a program that the installer started, which has no port to ask it politely. */
+async function endStarted() {
+  try { execFileSync('taskkill', ['/F', '/T', '/IM', 'Whisperio.exe'], { stdio: 'ignore' }) } catch { /* none */ }
+  await until('Whisperio is gone', 20, () => !running())
+}
+
+/** Goes through the pages of an open installer: each has to come, and gets the button that is chosen already. */
+async function pages(name, file, texts) {
+  for (const text of texts) {
+    const seen = await dialog(text, LOOK, 90).seen
+    check(`${name}: the page "${text}" comes`, seen !== '')
+    if (!seen) {
+      evidence(file)
+      throw new Error('The installer does not go on')
+    }
+    look(`${file}-${texts.indexOf(text) + 1}`)
+    await dialog(text, OK, 10).seen
+  }
+}
+const FOR_WHOM = 'make this software available'
+const FOLDER = 'Choose Install Location'
+const LAST = 'Completing'
+
+/** After the last page: the new version is in the same folder, and runs once. */
+async function finished(name, home, left) {
+  const end = await Promise.race([left, sleep(30_000, null)])
+  check(`${name}: the installer closes after Finish`, end !== null)
+  check(`${name} is installed`, installedVersion() === name, installedVersion())
+  check(`${name} is in the folder of the old version`, installed() === home, String(installed()))
+  await until('', 20, () => running()).catch(() => {})
+  await sleep(8000)
+  const open = programs()
+  check(`${name} is started for the person, and only once`, open === 1, String(open))
+}
+
 async function install(setup, name) {
+  const home = installed()
+  if (home && !(quiet && name === version)) {
+    const installer = spawn(setup, [], { stdio: 'ignore' })
+    const left = new Promise((done) => installer.on('exit', (code) => done({ code })))
+    await pages(name, `by-hand-${name}`, [QUESTION, FOR_WHOM, FOLDER, LAST])
+    await finished(name, home, left)
+    await endStarted()
+    return
+  }
+  const question = home ? dialog(QUESTION, LOOK, 100) : null
   const began = Date.now()
   let stood = false
   const { code } = await run(setup, ['/S', '/currentuser'], 120_000, () => {
     stood = true
     evidence(`installing-${name}`)
   })
+  question?.stop()
+  if (question) check(`${name}: the silent installer asks nothing`, (await question.seen) === '')
   const now = installedVersion()
   check(`${name} installs silently`, !stood && code === 0 && now === name, `exit code ${code}, ${stood ? 'stood still' : 'ended by itself'}, installed is ${now}`)
   if (!stood && code === 0) say(`- NOTE that took ${Math.round((Date.now() - began) / 1000)} s`)
-  if (now === name) return
-  await uninstallAsInstallerDoes()
-  throw new Error(`${name} is not installed, so the rest would say nothing`)
+  if (now !== name) {
+    await uninstallAsInstallerDoes()
+    throw new Error(`${name} is not installed, so the rest would say nothing`)
+  }
+  if (!home) return
+  check(`${name} is in the folder of the old version`, installed() === home, String(installed()))
+  await sleep(5000)
+  const open = programs()
+  say(`- NOTE after the silent update ${open} Whisperio runs`)
+  if (open) await endStarted()
 }
 
 let output = ''
@@ -333,20 +412,25 @@ async function inspect(name, expected, server, file) {
   check(`${name}: no key can be read in the profile`, readableKeys().length === 0, readableKeys().join(', '))
 }
 
+/** The public version with settings, history and keys. It is left open. */
+async function prepare(old, path, server) {
+  seedProfile()
+  await install(path, old)
+  await start(`${old}, entering the keys`)
+  const window = await settings()
+  await evaluate(window, `window.api.settings.save(${JSON.stringify({
+    ...KEPT, providerChain: ['selfhosted'], openaiBaseUrl: server.address, openaiApiKey: FAKE_OPENAI, sttApiKey: FAKE_SERVER_KEY
+  })}).then(() => true)`)
+  window.close()
+}
+
 async function trialUpdate() {
   const { old, path } = await publicVersion()
   if (old === version) throw new Error(`${version} is the public version already, so there is nothing to update from`)
   say(`\nFrom ${old} to ${version} and back\n`)
   const server = await speechServer()
   try {
-    seedProfile()
-    await install(path, old)
-    await start(`${old}, entering the keys`)
-    const window = await settings()
-    await evaluate(window, `window.api.settings.save(${JSON.stringify({
-      ...KEPT, providerChain: ['selfhosted'], openaiBaseUrl: server.address, openaiApiKey: FAKE_OPENAI, sttApiKey: FAKE_SERVER_KEY
-    })}).then(() => true)`)
-    window.close()
+    await prepare(old, path, server)
     await quit(`${old}, entering the keys`)
 
     await inspect(`${old} before`, old, server, '1-before.png')
@@ -354,6 +438,8 @@ async function trialUpdate() {
     await inspect(`${version} after the update`, version, server, '2-updated.png')
     await install(path, old)
     await inspect(`${old} after going back`, old, server, '3-back.png')
+    await install(built, version)
+    await inspect(`${version} after the second update`, version, server, '4-again.png')
   } finally {
     server.close()
   }
@@ -365,39 +451,62 @@ async function trialUpdateNotStarted() {
   await install(built, version)
 }
 
-async function trialUpdateFromApp() {
-  const { old, path } = await publicVersion()
-  seedProfile()
-  await install(path, old)
-  await start(old)
-  ;(await settings()).close()
-  const installer = spawn(built, ['--updated', '--force-run'], { stdio: 'ignore', detached: true })
-  const left = new Promise((done) => installer.on('exit', done))
-  await closeApp(PORT).catch(() => {})
-  const done = await until('', 120, () => installedVersion() === version).catch(() => false)
-  await sleep(5000) // the last page
-  const again = `after-update-from-${old}`
-  if (!done) evidence(again)
-  else {
-    // Its window stays open until the person presses Finish: show what it says.
-    say('```\n' + execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'installer-evidence.ps1'),
-      '-Folder', installed(), '-Picture', join(report, `${again}.png`)], { encoding: 'utf8', timeout: 90_000 }).trim() + '\n```')
-  }
-  check(`${old} updates itself to ${version}`, done, `installed is ${installedVersion()}`)
-  try { execFileSync('taskkill', ['/F', '/T', '/PID', String(installer.pid)], { stdio: 'ignore' }) } catch { /* it closed itself */ }
-  await left
-  if (!done) return uninstallAsInstallerDoes()
-  if (running()) await quit('the program that the installer started')
-  await start(`${version} after its own update`)
-  const window = await settings()
-  const shown = await evaluate(window, 'window.api.window.getVersion()')
-  check(`it is version ${version}`, shown === version, String(shown))
-  check('both recordings are there', (await evaluate(window, 'window.api.recordings.list()')).length === 2)
-  window.close()
-  await quit(`${version} after its own update`)
+/** What is on the screen, in words and as a picture. */
+function look(file) {
+  say('```\n' + execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'installer-evidence.ps1'),
+    '-Folder', installed() ?? '', '-Picture', join(report, `${file}.png`)], { encoding: 'utf8', timeout: 90_000 }).trim() + '\n```')
 }
 
-const trials = { install: trialInstall, update: trialUpdate, 'update-not-started': trialUpdateNotStarted, 'update-from-app': trialUpdateFromApp }
+/** Starts the built installer and closes the program, as electron-updater does. */
+async function installerFromApp(args) {
+  const installer = spawn(built, args, { stdio: 'ignore' })
+  const left = new Promise((done) => installer.on('exit', (code) => done({ code })))
+  await closeApp(PORT).catch(() => {})
+  return { left, stop: () => { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(installer.pid)], { stdio: 'ignore' }) } catch { /* it ended */ } } }
+}
+
+async function trialUpdateFromApp() {
+  const { old, path } = await publicVersion()
+  const server = await speechServer()
+  try {
+    await prepare(old, path, server)
+    const home = installed()
+    const installer = await installerFromApp(['--updated', '--force-run'])
+    await pages(version, 'from-app', quiet ? [LAST] : [QUESTION, FOR_WHOM, LAST])
+    await finished(version, home, installer.left)
+    look('after-finish')
+    await endStarted()
+    await inspect(`${version} after its own update`, version, server, 'updated.png')
+  } finally {
+    server.close()
+  }
+}
+
+async function trialUpdateCancelled() {
+  const { old, path } = await publicVersion()
+  const server = await speechServer()
+  try {
+    await prepare(old, path, server)
+    const question = dialog(QUESTION, CANCEL, 60)
+    // Where the program's own update no longer asks, a person who starts the installer by hand is still asked.
+    const installer = await installerFromApp(quiet ? [] : ['--updated', '--force-run'])
+    check('the installer asks first', (await question.seen) !== '')
+    const end = await Promise.race([installer.left, sleep(30_000, null)])
+    check('the installer closes after Cancel', end !== null)
+    if (!end) {
+      evidence('update-cancelled')
+      installer.stop()
+    }
+    check(`${old} stays installed`, installedVersion() === old, installedVersion())
+    say(`- NOTE after Cancel ${programs()} Whisperio runs`)
+    if (running()) await endStarted()
+    await inspect(`${old} after Cancel`, old, server, 'cancelled.png')
+  } finally {
+    server.close()
+  }
+}
+
+const trials = { install: trialInstall, update: trialUpdate, 'update-not-started': trialUpdateNotStarted, 'update-from-app': trialUpdateFromApp, 'update-cancelled': trialUpdateCancelled }
 const trial = trials[process.argv[2]]
 if (!trial) {
   console.error(`Which trial: ${Object.keys(trials).join(', ')}?`)
