@@ -37,11 +37,12 @@ class NativeApiProvidersTest {
         assertEquals("/v1/speech-to-text", rec.path)
         assertEquals("xi-key", rec.getHeader("xi-api-key"))
         assertNull(rec.getHeader("Authorization"))
-        assertEquals(listOf("model_id", "language_code", "keyterms", "file"), rec.partNames())
+        assertEquals(listOf("model_id", "language_code", "keyterms", "keyterms", "file"), rec.partNames())
         val f = rec.fields()
         assertEquals("scribe_v2", f["model_id"])
         assertEquals("pl", f["language_code"])
-        assertEquals("""["Whisperio","Kotlin Native"]""", f["keyterms"])
+        // One field per term: a term may not contain the brackets and quotes of a JSON list.
+        assertEquals(listOf("Whisperio", "Kotlin Native"), rec.multipartParts().filter { it.name == "keyterms" }.map { it.body })
     }
 
     @Test fun elevenLabsPlainDefaultsToV1AndOmitsOptionalFields() = runBlocking<Unit> {

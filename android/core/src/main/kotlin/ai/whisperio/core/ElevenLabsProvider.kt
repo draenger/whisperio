@@ -1,13 +1,11 @@
 package ai.whisperio.core
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
  * ElevenLabs Scribe (port of Engine/ElevenLabsProvider.swift, non-diarized path).
- * Vocabulary is sent as `keyterms` (JSON array string) after the iOS filter. Keyterm biasing
+ * Vocabulary is sent as `keyterms` (one field per term, as the official SDKs do) after the iOS filter. Keyterm biasing
  * needs Scribe v2, so an empty model or the default `scribe_v1` is upgraded to `scribe_v2`
  * when keyterms are present (CONTRACT 4.1); any other explicit model is respected.
  */
@@ -33,7 +31,7 @@ class ElevenLabsProvider(
         val body = formBody {
             addFormDataPart("model_id", modelId)
             if (!isAutoLanguage(request.language)) addFormDataPart("language_code", request.language.trim())
-            if (terms.isNotEmpty()) addFormDataPart("keyterms", JsonArray(terms.map { JsonPrimitive(it) }).toString())
+            terms.forEach { addFormDataPart("keyterms", it) }
             addAudio(request.audio)
         }
         val http = Request.Builder()
