@@ -37,6 +37,12 @@ API keys:
 - GitHub sync: keys that cannot be read are not pushed as empty ones over the good copy, and an empty key in the copy does
   not delete the one on this computer.
 
+Settings that cannot be read:
+- When the settings file was held by another program or damaged, the app used the default settings. Their provider is
+  OpenAI, so with a stored OpenAI key the audio or text could go there although you had chosen another provider. Now the
+  settings read last stay in force. When there are none, nothing is sent, the recording stays in Recordings and the app
+  says why. A damaged file is kept as a copy, and nothing is sent until you confirm the new settings.
+
 ## v1.6.2 — 2027-01-01
 
 Privacy fixes for conversation recordings and for the OpenAI key. Built on 1.6.0; it does not contain the 1.6.1

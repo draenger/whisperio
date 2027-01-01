@@ -28,4 +28,9 @@ Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastę
 - Zapisany klucz, którego przez chwilę nie dało się odczytać, mógł zostać skasowany przy następnej zmianie w ustawieniach.
   To już się nie zdarza, a ustawienia mówią, że klucza nie da się odczytać.
 
+## Prywatność
+
+- Gdy pliku ustawień nie dało się odczytać albo był uszkodzony, Whisperio mogło wysłać dźwięk lub tekst do OpenAI, jeśli
+  klucz OpenAI był zapisany, mimo że wybrany był inny dostawca. Teraz nic wtedy nie wychodzi, a aplikacja mówi dlaczego.
+
 Ustawienia, historia i klucze zostają bez zmian.

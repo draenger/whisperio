@@ -13,7 +13,7 @@ interface LoginItemApp {
 export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, execPath: string): boolean {
   if (!isPackaged) return false
   const settings = loadSettings()
-  if (areSettingsUnavailable()) {
+  if (areSettingsUnavailable() || settings.settingsUnknown) {
     console.warn('[Whisperio] settings unavailable at startup; leaving launch-at-startup unchanged.')
     return false
   }

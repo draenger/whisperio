@@ -118,6 +118,23 @@ describe('useDictation — saveRecordings gate', () => {
     expect(sendResult).toHaveBeenCalledWith('hello world', 7)
   })
 
+  it('keeps the recording when the settings cannot be read, and the reason with it', async () => {
+    const { save, update, transcribe } = mockApi({ saveRecordings: false })
+    ;(window.api.settings.load as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Your settings cannot be read'))
+    transcribe.mockRejectedValue(new Error('nothing was sent'))
+    const { result } = renderHook(() => useDictation())
+
+    await act(async () => {
+      await result.current.startRecording()
+    })
+    await act(async () => {
+      await result.current.stopAndTranscribe(7)
+    })
+
+    expect(save.mock.calls[0][1]).toEqual({ duration: expect.any(Number), provider: 'unknown' })
+    expect(update).toHaveBeenCalledWith('rec-1', { status: 'failed', error: 'nothing was sent' })
+  })
+
   it('calls recordings.save with the expected args when settings.saveRecordings is true', async () => {
     const { save, update, sendResult } = mockApi({ saveRecordings: true })
     const { result } = renderHook(() => useDictation())

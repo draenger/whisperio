@@ -384,7 +384,7 @@ app.whenReady().then(() => {
     }
   })
   ipcMain.handle('settings:load', guard(() => {
-    const settings = getEffectiveSettings()
+    const settings = getEffectiveSettings('show')
     return { ...settings, unreadableKeys: unreadableKeys(settings) }
   }))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
@@ -393,7 +393,8 @@ app.whenReady().then(() => {
     const newSettings = { ...(incoming as Parameters<typeof saveSettingsWithKeys>[0]) }
     delete newSettings.encryptHistory
     delete (newSettings as { unreadableKeys?: unknown }).unreadableKeys
-    const prevChecks = loadSettings().checkForUpdates !== false
+    const before = loadSettings()
+    const prevChecks = !before.settingsUnknown && before.checkForUpdates !== false
     const saved = saveSettingsWithKeys(newSettings)
     if ('allowUrlControl' in newSettings || 'allowUrlStart' in newSettings) {
       refreshUrlSettings()
@@ -568,7 +569,13 @@ app.whenReady().then(() => {
   // is disabled with a hint when no diarizing provider (ElevenLabs/
   // Deepgram/AssemblyAI) is configured, checked BEFORE the renderer even
   // starts capturing audio.
-  ipcMain.handle('conversation:available', guard(() => getConfiguredDiarizingProvider(getEffectiveSettings()) !== null))
+  ipcMain.handle('conversation:available', guard(() => {
+    try {
+      return getConfiguredDiarizingProvider(getEffectiveSettings()) !== null
+    } catch {
+      return true // Unknown settings: the recording is kept, and it says why nothing was sent.
+    }
+  }))
   ipcMain.handle(
     'conversation:save',
     guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; filename?: string }) =>
@@ -665,7 +672,8 @@ app.whenReady().then(() => {
   createTray()
 
   // Auto-update from GitHub releases
-  initAutoUpdater(loadSettings().checkForUpdates !== false)
+  const atStart = loadSettings()
+  initAutoUpdater(!atStart.settingsUnknown && atStart.checkForUpdates !== false)
 
   console.log('[Whisperio] Ready — press hotkey to dictate')
 }).catch((err) => {

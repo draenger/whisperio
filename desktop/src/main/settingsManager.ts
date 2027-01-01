@@ -180,6 +180,9 @@ export interface AppSettings {
   // through setHistoryEncryption (IPC history:encryption:set); settings:save strips this key so the
   // renderer cannot flip it via the generic setter.
   encryptHistory: boolean
+  // Set when these are not the settings the person chose: the file cannot be read ('unreadable', never stored) or was
+  // damaged ('damaged', stored until the person confirms the new ones by saving null). Nothing is sent then.
+  settingsUnknown?: 'unreadable' | 'damaged' | null
   // GitHub secret-store selection (NON-SECRET metadata only). The access token
   // and the encryption key are never stored here — they live Keychain-wrapped
   // via secretVault.ts. Secrets themselves are only ever committed to the repo
@@ -443,8 +446,8 @@ function migrateToneMap(parsed: Partial<AppSettings>): Partial<AppSettings> {
 }
 
 // A transient lock (antivirus, backup agent, indexer) on settings.json must
-// never be mistaken for corruption: retry, then fall back to in-memory
-// defaults WITHOUT ever overwriting the file.
+// never be mistaken for corruption: retry, then fall back to what was read
+// last WITHOUT ever overwriting the file.
 const TRANSIENT_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
 const READ_RETRIES = 5
 const READ_BACKOFF_MS = [25, 50, 100, 200]
@@ -470,13 +473,33 @@ function isTransient(err: unknown): boolean {
 
 // True while the on-disk settings could not be read (transient lock that
 // outlasted the retries, or a corrupt file that could not be moved aside).
-// Defaults are served from memory and saveSettings refuses to write, so the
+// loadSettings serves what it read last and saveSettings refuses to write, so the
 // user's real file is never clobbered. Re-evaluated on every loadSettings().
 let settingsUnavailable = false
 
 /** True when the last load could not read settings.json (saves are refused). */
 export function areSettingsUnavailable(): boolean {
   return settingsUnavailable
+}
+
+// What was read or saved last. In force while the file cannot be read: the defaults would send audio to OpenAI.
+let last: { path: string; settings: AppSettings } | null = null
+// A damaged file was moved away in this session. Until there is a new one, its absence is not a first start.
+let movedAside = ''
+
+function remember(path: string, settings: AppSettings): void {
+  last = { path, settings: structuredClone(settings) }
+}
+
+/** What was read last, or the defaults marked as not chosen by anybody. */
+function withoutFile(path: string, why: 'unreadable' | 'damaged'): AppSettings {
+  return last?.path === path ? structuredClone(last.settings) : { ...DEFAULT_SETTINGS, settingsUnknown: why }
+}
+
+/** Test hook: as after a start. */
+export function forgetSettingsForTests(): void {
+  last = null
+  movedAside = ''
 }
 
 class SettingsUnavailableError extends Error {
@@ -509,7 +532,7 @@ function quarantineCorrupt(filePath: string): boolean {
     if (existsSync(candidate)) continue
     try {
       renameSync(filePath, candidate)
-      console.error(`[Whisperio] settings.json was corrupt; moved aside to ${candidate} and reset to defaults.`)
+      console.error(`[Whisperio] settings.json was corrupt; moved aside to ${candidate}.`)
       return true
     } catch (err) {
       console.error(`[Whisperio] Failed to move corrupt settings.json aside (${errCode(err)}).`)
@@ -529,16 +552,16 @@ export function loadSettings(): AppSettings {
   const filePath = getSettingsPath()
   if (!existsSync(filePath)) {
     settingsUnavailable = false
-    return { ...DEFAULT_SETTINGS }
+    return movedAside === filePath ? withoutFile(filePath, 'damaged') : { ...DEFAULT_SETTINGS }
   }
   let raw: string
   try {
     raw = readSettingsText(filePath)
   } catch (err) {
-    // Not corruption: leave the file alone, serve defaults, refuse saves.
+    // Not corruption: leave the file alone, refuse saves.
     settingsUnavailable = true
-    console.error(`[Whisperio] settings.json could not be read (${errCode(err)}); using defaults in memory, saves disabled until it is readable.`)
-    return { ...DEFAULT_SETTINGS }
+    console.error(`[Whisperio] settings.json could not be read (${errCode(err)}); saves disabled until it is readable.`)
+    return withoutFile(filePath, 'unreadable')
   }
   let parsed: unknown
   try {
@@ -548,9 +571,18 @@ export function loadSettings(): AppSettings {
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     // Syntax error or wrong shape: genuinely corrupt (e.g. truncated by a
-    // crash). Preserve it so the loss is recoverable, then use defaults.
+    // crash). Preserve it so the loss is recoverable, then write a new one.
     settingsUnavailable = !quarantineCorrupt(filePath)
-    return { ...DEFAULT_SETTINGS }
+    const settings = withoutFile(filePath, 'damaged')
+    if (!settingsUnavailable) {
+      movedAside = filePath
+      try {
+        writeSettingsFile(filePath, settings)
+      } catch (err) {
+        console.error(`[Whisperio] settings.json could not be written again (${errCode(err)}).`)
+      }
+    }
+    return settings
   }
   settingsUnavailable = false
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
@@ -560,6 +592,7 @@ export function loadSettings(): AppSettings {
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)
+  remember(filePath, merged)
   return merged
 }
 
@@ -567,12 +600,19 @@ export function saveSettings(settings: Partial<AppSettings>): AppSettings {
   const current = loadSettings()
   if (settingsUnavailable) throw new SettingsUnavailableError()
   const merged = { ...current, ...settings }
+  if (merged.settingsUnknown === null) delete merged.settingsUnknown
   const filePath = getSettingsPath()
+  writeSettingsFile(filePath, merged)
+  remember(filePath, merged)
+  return merged
+}
+
+function writeSettingsFile(filePath: string, settings: AppSettings): void {
   // Durable atomic write: temp file -> fsync -> rename over settings.json.
   // A crash/power loss leaves the previous, valid file or the complete new one.
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
   try {
-    writeFileSync(tmpPath, JSON.stringify(merged, null, 2), 'utf-8')
+    writeFileSync(tmpPath, JSON.stringify(settings, null, 2), 'utf-8')
     const fd = openSync(tmpPath, 'r+')
     try {
       fsyncSync(fd)
@@ -595,7 +635,6 @@ export function saveSettings(settings: Partial<AppSettings>): AppSettings {
     try { unlinkSync(tmpPath) } catch { /* best-effort cleanup */ }
     throw err
   }
-  return merged
 }
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {

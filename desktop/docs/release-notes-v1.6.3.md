@@ -29,4 +29,9 @@ OpenAI lists lower prices for both new models than for the default ones they rep
 - A stored key that could not be read for a moment could be deleted by the next change in Settings. That no longer happens,
   and Settings say when a key cannot be read.
 
+## Privacy
+
+- If the settings file could not be read or was damaged, Whisperio could send audio or text to OpenAI, when an OpenAI key
+  was stored, although you had chosen another provider. Now nothing is sent then, and the app says why.
+
 Your settings, history and keys stay as they are.

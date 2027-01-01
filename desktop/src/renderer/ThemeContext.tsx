@@ -66,7 +66,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactEleme
       if (settings.accentColor) {
         setAccentState(coerceAccent(settings.accentColor))
       }
-    })
+    }).catch(() => {}) // The window itself says that the settings cannot be read.
   }, [])
 
   const toggleTheme = useCallback(() => {

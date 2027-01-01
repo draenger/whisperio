@@ -493,7 +493,13 @@ export async function transcribeAudio(
   // other callers must not extend it.
   options: { fromDictation?: boolean } = {}
 ): Promise<string> {
-  const settings = getEffectiveSettings()
+  let settings: AppSettings
+  try {
+    settings = getEffectiveSettings()
+  } catch (err) {
+    notifyTranscriptionFailure([recordTranscriptionError(err as Error, 'settings')])
+    throw err
+  }
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
 
   // Build effective chain: use providerChain if set, otherwise legacy sttProvider + fallback

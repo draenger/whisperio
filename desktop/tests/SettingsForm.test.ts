@@ -253,6 +253,16 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(save.mock.calls.at(-1)![0]).toMatchObject({ openaiApiKey: '' }))
   })
 
+  it('says that the settings file was damaged until the person confirms the new settings', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai'], settingsUnknown: 'damaged' }) })
+    const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('Use these settings'))
+    await waitFor(() => expect(screen.queryByText('Use these settings')).toBeNull())
+    expect(save.mock.calls[0][0]).not.toHaveProperty('settingsUnknown')
+    expect(save.mock.calls.at(-1)![0]).toMatchObject({ settingsUnknown: null })
+  })
+
   it('clears the loading state and shows a retry screen when settings.load() rejects', async () => {
     mockCoreApi({ load: vi.fn().mockRejectedValue(new Error('IPC not wired yet')) })
     render(createElement(SettingsForm))
