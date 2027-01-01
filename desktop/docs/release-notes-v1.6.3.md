@@ -1,0 +1,15 @@
+# Whisperio v1.6.3: ready for the new OpenAI models
+
+Platforms: **Windows** and **Linux**. The macOS build follows separately.
+
+OpenAI is switching off the models Whisperio used. Without this update, **AI cleanup and Command Mode with OpenAI stop
+working on 14 January 2027, and dictation with OpenAI on 26 February 2027**. If you do not use OpenAI, nothing changes.
+
+- AI cleanup and Command Mode now use GPT-6 Luna. If you had chosen a model that is going away, the app switched to this
+  one for you.
+- Dictation now uses `gpt-transcribe`.
+- **Conversations:** from 26 February OpenAI no longer has a model that tells speakers apart. Turn on ElevenLabs, Deepgram
+  or AssemblyAI in Providers for them. Whisperio never sends a conversation to another provider by itself.
+
+OpenAI lists lower prices for both new models than for the default ones they replace. Your settings, history and keys
+stay as they are.

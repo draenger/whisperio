@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v1.6.3 — unreleased
+
+OpenAI switches off the models this app used. Built on 1.6.2. Release notes: docs/release-notes-v1.6.3.md (EN),
+docs/release-notes-v1.6.3.pl.md (PL).
+
+- AI cleanup and Command Mode with OpenAI use `gpt-6-luna`. `gpt-4o-mini`, `gpt-4o` and `gpt-4.1` stop working on
+  2027-01-14; if you had chosen one of them, the app now uses the new one. A server at your own address is not changed.
+- Dictation with OpenAI uses `gpt-transcribe`. The old model goes away on 2027-02-26; until then it is tried once when
+  OpenAI refuses the new one.
+- From 2027-02-26 OpenAI cannot tell speakers apart. Conversations then need ElevenLabs, Deepgram or AssemblyAI, and the
+  app says so. It does not send the recording to another provider by itself.
+- Usage counts the new prices.
+
 ## v1.6.2 — 2027-01-01
 
 Privacy fixes for conversation recordings and for the OpenAI key. Built on 1.6.0; it does not contain the 1.6.1

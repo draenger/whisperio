@@ -50,7 +50,7 @@ No browser tabs, no copy-paste — just talk and it types.
 - **Dictate & Send** — optional mode that presses Enter after pasting (great for chat apps)
 - **Multi-monitor overlay** — recording indicator appears on every connected display
 - **Output recording** — capture and transcribe system audio (e.g. meetings)
-- **STT providers** — OpenAI (gpt-4o-transcribe) or ElevenLabs (Scribe v2), with automatic fallback
+- **STT providers** — OpenAI (gpt-transcribe) or ElevenLabs (Scribe v2), with automatic fallback
 - **Self-hosted models** — point to any OpenAI-compatible server (whisper.cpp, faster-whisper, LocalAI, Ollama) for fully offline, private transcription
 - **AI post-processing** — optional LLM pass to fix technical terms using a custom vocabulary
 - **Recording history** — save, browse, replay, and re-transcribe past recordings
@@ -184,7 +184,7 @@ Compatible servers:
 |---|---|
 | STT Provider | OpenAI or ElevenLabs |
 | API Base URL | Custom endpoint for self-hosted models (leave empty for official OpenAI) |
-| Model | Whisper model name (default: gpt-4o-transcribe) |
+| Model | Whisper model name (default: gpt-transcribe) |
 | Fallback | Auto-switch provider on failure |
 | AI Post-Processing | LLM corrects technical terms after transcription |
 | Custom Vocabulary | Comma-separated terms for better recognition |
