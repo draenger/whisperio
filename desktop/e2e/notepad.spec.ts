@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test'
-import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp } from './helpers'
+import { launchApp, closeApp, killApp, openSettingsWindow, openTab, type LaunchedApp } from './helpers'
 
 test('what was typed on the notepad a moment ago is there after the program is killed', async () => {
   let launched: LaunchedApp = await launchApp()
@@ -14,9 +14,7 @@ test('what was typed on the notepad a moment ago is there after the program is k
     await expect(box).toBeEditable()
     await box.pressSequentially('do not lose this', { delay: 30 })
     await box.page().waitForTimeout(1000)
-    const gone = new Promise((done) => launched.app.process().once('exit', done))
-    launched.app.process().kill('SIGKILL')
-    await gone
+    await killApp(launched.app)
     launched = await launchApp({ userDataDir: launched.userDataDir })
     await expect(await open()).toHaveValue('do not lose this')
   } finally {

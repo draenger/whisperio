@@ -10,7 +10,7 @@ const withAudio = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name))
-    .filter((file) => { const all = readFileSync(file); return all.includes('OpusHead') || all.includes('WAVEfmt') })
+    .filter((file) => { try { const all = readFileSync(file); return all.includes('OpusHead') || all.includes('WAVEfmt') } catch { return false } }) // Windows locks some files of Chromium
 
 test('"Save recordings" is off and the provider fails: the recording waits on the bar, and is on disk only after Save', async () => {
   let fails = true
