@@ -82,7 +82,8 @@ describe('the notepad', () => {
     expect(onDisk()).toContain('MINE again')
   })
 
-  it('what was replaced is overwritten, also when the page only changed', () => {
+  // Windows does not replace a file that is open, and this test holds it open to read the old bytes (same as in secureDelete.test.ts).
+  it.skipIf(process.platform === 'win32')('what was replaced is overwritten, also when the page only changed', () => {
     writePage(DAY, 'MINE and a secret', '')
     const old = join(h.dir, 'second-name')
     linkSync(join(h.dir, 'notepad.json'), old)
