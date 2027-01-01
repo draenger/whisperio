@@ -54,6 +54,13 @@ export interface DictationAPI {
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
   onPause: (callback: (on: boolean) => void) => () => void
+  /** Cancelled, but keep the recording in memory until onUndo or onForget. */
+  onSetAside: (callback: () => void) => () => void
+  onUndo: (callback: (sessionId: number) => void) => () => void
+  onForget: (callback: () => void) => () => void
+  /** Whether the dictation that was just cancelled can be brought back. */
+  onUndoOffer: (callback: (offered: boolean) => void) => () => void
+  requestUndo: () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>

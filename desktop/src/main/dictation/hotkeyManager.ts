@@ -298,11 +298,58 @@ function tellUnsaved(): void {
 const SAVED_WAITS_MS = 30_000
 let savedTimer: ReturnType<typeof setTimeout> | null = null
 
+/** A dictation ended with Escape can be brought back this long. Until then the recording window has it, in memory only. */
+const UNDO_MS = 6000
+/** Less than this is not worth a question. */
+const UNDO_FROM_SECONDS = 2
+let undo: { kind: 'dictation' | 'output'; target: PasteTarget | null; seconds: number; timer: ReturnType<typeof setTimeout> } | null = null
+
+/** Closes the microphone like every cancel, but lets the recording window keep what it has. */
+function offerUndo(): void {
+  if (!isCapturing(state) || opening || !micLive || !capture || (capture.kind !== 'dictation' && capture.kind !== 'output')) return
+  const seconds = (Date.now() - capture.startedAt) / 1000
+  if (seconds < UNDO_FROM_SECONDS) return
+  forgetUndo()
+  sendToPrimaryOverlay('dictation:set-aside')
+  undo = { kind: capture.kind, target: capture.target, seconds, timer: setTimeout(forgetUndo, UNDO_MS) }
+  broadcastToOverlays('dictation:undo-offer', true)
+}
+
+function takeUndo(): typeof undo {
+  const taken = undo
+  if (!taken) return null
+  clearTimeout(taken.timer)
+  undo = null
+  broadcastToOverlays('dictation:undo-offer', false)
+  return taken
+}
+
+/** Too late, or something new begins: the recording is gone for good. */
+function forgetUndo(): void {
+  if (!takeUndo()) return
+  sendToPrimaryOverlay('dictation:forget')
+  if (state === 'idle' && !pastedTimer) hideBar()
+}
+
+/** As if the recording had been stopped, not cancelled. */
+const guardedUndo = guardOn(() => {
+  const taken = state === 'idle' ? takeUndo() : null
+  if (!taken) return
+  const sessionId = startSession()
+  secondTry = sessionId // some time has passed: the text goes only into the window where it began, and without Enter
+  capture = { kind: taken.kind, sessionId, startedAt: Date.now(), target: taken.target, alwaysSend: false, seconds: taken.seconds }
+  setState('transcribing')
+  overlayInfo = { sourceName: 'Microphone', stopHotkey: '', recordingType: taken.kind === 'output' ? 'output' : 'input' }
+  broadcastToOverlays('dictation:overlay-info', overlayInfo)
+  showOverlay()
+  sendToPrimaryOverlay('dictation:undo', sessionId)
+})
+
 /** The bar goes away, unless a dictation without text still waits there for a decision. */
 function hideBar(): void {
   if (savedTimer) clearTimeout(savedTimer)
   savedTimer = null
-  if (state !== 'idle' || unsavedCount() === 0) return hideOverlay()
+  if (state !== 'idle' || (unsavedCount() === 0 && !undo)) return hideOverlay()
   if (firstIsSaved()) savedTimer = setTimeout(() => { if (forgetSaved()) refreshUnsaved() }, SAVED_WAITS_MS)
   tellUnsaved()
   showOverlay()
@@ -426,6 +473,7 @@ async function beginCapture(
   // A second press while the overlay was getting ready: the first one owns the microphone.
   if (state !== 'idle') return false
   const sessionId = startSession()
+  forgetUndo()
   if (forgetSaved()) tellUnsaved()
   const settings = loadSettings()
   const alwaysSend = kind === 'dictation' && byHotkey && !!target && settings.dictateAlwaysSends === true
@@ -538,6 +586,7 @@ function keepInHistory(sessionId: number): void {
 /** The window that was recording is gone, and the microphone with it. Keep what it recorded. */
 export function recorderGone(): void {
   micLive = false
+  takeUndo() // the window had it
   updateMicSign()
   // Maybe that was the only bar.
   const bringBack = (): void => void ensureOverlayReady().then(refreshUnsaved)
@@ -718,6 +767,7 @@ async function activateCommand(): Promise<void> {
 
 function cancel(): void {
   if (isConversation()) return stopCapture()
+  offerUndo()
   cancelHoldWatch()
   if (currentSessionId === secondTry) audioFailed(currentSessionId)
   // Invalidate so any in-flight transcription's result is dropped rather than
@@ -1085,6 +1135,7 @@ export function registerHotkey(): void {
   ipcMain.on('dictation:bar-visible', guardedBarVisible)
   ipcMain.on('dictation:level', guardedLevel)
   ipcMain.on('dictation:unsaved-action', guardedUnsaved)
+  ipcMain.on('dictation:undo-cancel', guardedUndo)
   ipcMain.handle('dictation:result', guard(handleResult))
   onHotkeysChanged?.(getHotkeyStatus())
 }
@@ -1138,6 +1189,7 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:bar-visible', guardedBarVisible)
   ipcMain.removeListener('dictation:level', guardedLevel)
   ipcMain.removeListener('dictation:unsaved-action', guardedUnsaved)
+  ipcMain.removeListener('dictation:undo-cancel', guardedUndo)
   ipcMain.removeHandler('dictation:result')
 }
 

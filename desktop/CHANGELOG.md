@@ -8,6 +8,8 @@
   wrong, the right one is offered. The check sends no recording, and only to the address you entered.
 - A dictation that failed says so on the bar also when it is saved in Recordings, with "Try again". The bar goes away after
   half a minute, or when you dictate again.
+- After Escape, "Undo" stays on the bar for 6 seconds and transcribes the dictation after all. The microphone is closed at
+  once, and the recording is only in memory until then. Dictations under 2 seconds are gone at once.
 
 ### Since 1.7.0
 - Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes

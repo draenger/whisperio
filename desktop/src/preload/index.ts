@@ -56,6 +56,13 @@ export interface DictationAPI {
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
   onPause: (callback: (on: boolean) => void) => () => void
+  /** Cancelled, but keep the recording in memory until onUndo or onForget. */
+  onSetAside: (callback: () => void) => () => void
+  onUndo: (callback: (sessionId: number) => void) => () => void
+  onForget: (callback: () => void) => () => void
+  /** Whether the dictation that was just cancelled can be brought back. */
+  onUndoOffer: (callback: (offered: boolean) => void) => () => void
+  requestUndo: () => void
   onStateChanged: (callback: (state: string) => void) => () => void
   onOverlayInfo: (callback: (info: OverlayInfo) => void) => () => void
   sendResult: (text: string, sessionId?: number, reason?: 'silent' | 'empty' | 'nothing') => Promise<void>
@@ -672,6 +679,11 @@ const dictationApi: DictationAPI = {
   requestStop: (why) => ipcRenderer.send('dictation:stop', why),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
   onPause: (callback) => listen('dictation:pause', callback),
+  onSetAside: (callback) => listen('dictation:set-aside', callback),
+  onUndo: (callback) => listen('dictation:undo', callback),
+  onForget: (callback) => listen('dictation:forget', callback),
+  onUndoOffer: (callback) => listen('dictation:undo-offer', callback),
+  requestUndo: () => ipcRenderer.send('dictation:undo-cancel'),
   onWaitingSaved: (callback) => listen('dictation:waiting-saved', callback),
   onUnsaved: (callback) => listen('dictation:unsaved', callback),
   decideUnsaved: (action) => ipcRenderer.send('dictation:unsaved-action', action),

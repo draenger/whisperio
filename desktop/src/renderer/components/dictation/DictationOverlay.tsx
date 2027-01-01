@@ -98,9 +98,10 @@ export function DictationOverlay(): JSX.Element {
   /** Dictations without a text and without a copy in the history. */
   const [unsaved, setUnsaved] = useState(0)
   const [waitingSaved, setWaitingSaved] = useState(false)
+  const [canUndo, setCanUndo] = useState(false)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
-  const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording, pauseRecording } =
+  const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording, pauseRecording, setAside, undoCancel, forgetRecording } =
     useDictation()
   // Lead teal accent, sourced from tokens.css (--wsp-accent) — see useTokenColor.
   const accentTeal = useTokenColor('--wsp-accent', '#1cc8b4')
@@ -200,6 +201,10 @@ export function DictationOverlay(): JSX.Element {
   }, [startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording])
 
   useEffect(() => window.api.dictation.onPause?.(pauseRecording), [pauseRecording])
+  useEffect(() => window.api.dictation.onUndoOffer?.(setCanUndo), [])
+  useEffect(() => window.api.dictation.onSetAside?.(setAside), [setAside])
+  useEffect(() => window.api.dictation.onUndo?.((id) => void undoCancel(id)), [undoCancel])
+  useEffect(() => window.api.dictation.onForget?.(forgetRecording), [forgetRecording])
 
   // Last of the listeners: from here on nothing is missed, and main repeats what already was.
   useEffect(() => window.api.dictation.reportReady?.(), [])
@@ -228,6 +233,7 @@ export function DictationOverlay(): JSX.Element {
   }, [capturing, sessionId])
 
   if (mainState === 'idle' && doneWordCount === null) {
+    if (canUndo) return <UndoBar />
     return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} /> : <div />
   }
 
@@ -384,6 +390,23 @@ export function DictationOverlay(): JSX.Element {
             {isLocalProvider && phase === 'recording' && <span style={{ marginLeft: '8px', flexShrink: 0 }}><OnDeviceBadge /></span>}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Shown for a few seconds after Escape. The microphone is closed already. */
+function UndoBar(): JSX.Element {
+  return (
+    <div style={styles.container}>
+      <div
+        style={{ ...styles.pill, border: '1px solid var(--wsp-pill-border)', boxShadow: '0 2px 12px rgba(0, 0, 0, 0.45)' }}
+        data-testid="overlay-undo"
+      >
+        <div style={styles.row}>
+          <span style={styles.text} role="status">Dictation cancelled</span>
+          <button type="button" title="Transcribe it after all" onClick={() => window.api.dictation.requestUndo()} style={styles.button}>Undo</button>
+        </div>
       </div>
     </div>
   )

@@ -76,6 +76,10 @@ interface UseDictationReturn {
   startConversation: (sessionId?: number) => Promise<void>
   stopAndTranscribe: (sessionId?: number) => Promise<void>
   cancelRecording: () => void
+  /** Closes the microphone and keeps the recording in memory, until undoCancel or forgetRecording. */
+  setAside: () => void
+  undoCancel: (sessionId: number) => Promise<void>
+  forgetRecording: () => void
   /** Pause or go on. What was said before a pause is handed over at once, also to the safety copy. */
   pauseRecording: (on: boolean) => void
 }
@@ -132,6 +136,8 @@ function finishRecorder(capture: Capture): Promise<Blob> {
   })
 }
 
+const secondsOf = (capture: Capture): number => ((capture.pausedAt ?? Date.now()) - capture.startedAt - capture.pausedMs) / 1000
+
 /** The recording stays "Processing..." until the next start, which offers to transcribe it again (main/recordingStore.ts). */
 function reportStuck(): void {
   void window.api.dictation.reportError?.(
@@ -146,6 +152,7 @@ function reportStuck(): void {
  */
 export function useDictation(): UseDictationReturn {
   const captureRef = useRef<Capture | null>(null)
+  const asideRef = useRef<{ capture: Capture; seconds: number; finished: Promise<Blob> } | null>(null)
   const startGuardRef = useRef(new StartGuard())
   const openingRef = useRef<Promise<void>>(Promise.resolve())
 
@@ -174,6 +181,7 @@ export function useDictation(): UseDictationReturn {
     // from a previous session so a second press never leaks the first mic.
     const token = startGuardRef.current.begin()
     const isCurrent = (): boolean => startGuardRef.current.isCurrent(token)
+    asideRef.current = null
     discard()
     // Main is waiting in 'recording'; on a failed start reset it to idle FIRST
     // (tagged with this session so a later session is never reset), then tell
@@ -268,24 +276,26 @@ export function useDictation(): UseDictationReturn {
   const startOutputRecording = useCallback((sessionId?: number) => start('output', sessionId), [start])
   const startConversation = useCallback((sessionId?: number) => start('conversation', sessionId), [start])
 
-  const stopAndTranscribe = useCallback(async (sessionId?: number) => {
+  const stopAndTranscribe = useCallback(async (sessionId?: number, undone = false) => {
     // A start still awaiting getUserMedia must not begin recording after this.
     startGuardRef.current.invalidate()
     // Hoisted so the catch can mark a saved recording as failed instead of
     // leaving it stuck on 'pending' (rendered forever as "Processing...").
     let savedRecordingId: string | null = null
     try {
-      const capture = captureRef.current
+      const aside = undone ? asideRef.current : null
+      asideRef.current = null
+      const capture = undone ? aside?.capture : captureRef.current
       if (!capture) {
         console.warn('[Whisperio] No active recorder — sending empty result to reset state')
         await window.api.dictation.sendResult('', sessionId, 'empty')
         return
       }
 
-      const seconds = ((capture.pausedAt ?? Date.now()) - capture.startedAt - capture.pausedMs) / 1000
+      const seconds = aside?.seconds ?? secondsOf(capture)
       const durationSec = Math.round(seconds)
-      const finished = finishRecorder(capture)
-      release()
+      const finished = aside?.finished ?? finishRecorder(capture)
+      if (!aside) release()
       const audioBlob = await finished
       console.log(`[Whisperio] Audio blob: ${audioBlob.size} bytes, type: ${audioBlob.type}`)
 
@@ -441,6 +451,16 @@ export function useDictation(): UseDictationReturn {
     discard()
   }, [discard])
 
+  const setAside = useCallback(() => {
+    const capture = captureRef.current
+    if (!capture?.recorder) return
+    startGuardRef.current.invalidate()
+    asideRef.current = { capture, seconds: secondsOf(capture), finished: finishRecorder(capture) }
+    release()
+  }, [release])
+  const undoCancel = useCallback((sessionId: number) => stopAndTranscribe(sessionId, true), [stopAndTranscribe])
+  const forgetRecording = useCallback(() => { asideRef.current = null }, [])
+
   const pauseRecording = useCallback((on: boolean) => {
     const capture = captureRef.current
     const recorder = capture?.recorder
@@ -458,5 +478,5 @@ export function useDictation(): UseDictationReturn {
     if (!on) recorder.resume()
   }, [])
 
-  return { pauseRecording, startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording }
+  return { setAside, undoCancel, forgetRecording, pauseRecording, startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording }
 }
