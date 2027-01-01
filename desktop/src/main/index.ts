@@ -627,7 +627,7 @@ app.whenReady().then(() => {
   ipcMain.handle('recordings:update', guard((_e, id: string, updates: unknown) =>
     // Allowlist: only status/transcription/error are renderer-editable. filepath,
     // filename, id, size, timestamps, segments etc. are dropped (finding #10).
-    updateRecording(String(id), sanitizeRecordingUpdate(updates))
+    updateRecording(String(id), sanitizeRecordingUpdate(updates)).finally(() => sendToAllWindows('recordings:changed'))
   ))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
   ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))

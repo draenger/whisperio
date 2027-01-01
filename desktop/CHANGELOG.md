@@ -187,6 +187,7 @@
 - Linux: in terminals the text is pasted with the keys they know: Ctrl+Shift+V, or Shift+Insert in xterm and urxvt. Ctrl+V
   does not paste there.
 - "End" in a long history draws only the last recordings, not everything before them.
+- An open list of recordings shows a new dictation by itself.
 - Escape still cancels after the settings were changed during a dictation.
 - Starting the program a second time (its icon, or "Whisperio --toggle") no longer disturbs a recording in progress.
 - "Delete all" works on a full disk, and during an encrypted dictation it no longer costs you that dictation.

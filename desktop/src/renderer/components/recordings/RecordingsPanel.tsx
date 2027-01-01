@@ -61,6 +61,7 @@ export function RecordingsView(): ReactElement {
   const [historyUnreadable, setHistoryUnreadable] = useState(false)
   /** Which recordings are drawn. After "End" it is only the last ones. */
   const [span, setSpan] = useState({ from: 0, to: ROWS })
+  const count = useRef(0)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [deleteAllConfirm, setDeleteAllConfirm] = useState(false)
   // Per-day "Delete this day" confirm state (recordings:deleteByDate) — keyed
@@ -235,6 +236,10 @@ export function RecordingsView(): ReactElement {
     void loadCategories()
     try {
       const list = await window.api.recordings.list()
+      // A new one comes first and moves all others: what is drawn after "End" stays the same.
+      const added = Math.max(0, list.length - count.current)
+      if (count.current > 0 && added > 0) setSpan((sp) => (sp.from > 0 ? { from: sp.from + added, to: sp.to + added } : sp))
+      count.current = list.length
       setRecordings(list.sort((a, b) => b.timestamp - a.timestamp))
       setHistoryUnreadable(false)
     } catch (err) {

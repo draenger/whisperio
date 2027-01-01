@@ -81,4 +81,12 @@ test('speech is recorded, transcribed by the configured server and put on the cl
   const samples = uploads[0].body.subarray(start + 44)
   expect(samples.length).toBeGreaterThan(16_000)
   expect(samples.subarray(0, -1_000).some((b) => b !== 0)).toBe(true)
+
+  // The list is open: what is dictated now shows up in it by itself.
+  const rows = page.locator('button[id^="recording-"]')
+  await expect(rows).toHaveCount(1)
+  await toggle()
+  await overlay.waitForTimeout(1500)
+  await toggle()
+  await expect(rows).toHaveCount(2)
 })

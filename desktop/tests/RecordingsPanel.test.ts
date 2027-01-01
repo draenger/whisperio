@@ -352,6 +352,19 @@ describe('RecordingsPanel — thousands of recordings', () => {
     expect(drawn()).toBe(100)
   })
 
+  it('a new recording does not take the last one away from somebody who is at the end', async () => {
+    let changed = (): void => {}
+    const list = vi.fn().mockResolvedValue(many)
+    mockApi({ recordings: { list, onChanged: vi.fn((heard: () => void) => { changed = heard; return () => {} }) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('note 0')
+    fireEvent.keyDown(document.getElementById('recording-r0')!, { key: 'End' })
+    list.mockResolvedValue([{ ...RECORDING, id: 'new', timestamp: RECORDING.timestamp + 1000, transcription: 'a new one' }, ...many])
+    act(() => changed())
+    await waitFor(() => expect(screen.getAllByText('251 recordings')).toHaveLength(2))
+    expect([drawn(), !!document.getElementById('recording-r150'), !!document.getElementById('recording-r249')]).toEqual([100, true, true])
+  })
+
   it('shows newer recordings above the last ones', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
     render(createElement(RecordingsView))
