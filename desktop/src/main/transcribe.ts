@@ -21,7 +21,7 @@ import { isDev, PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from './stt/common'
 import { isCancelled, throwIfCancelled } from './stt/cancel'
 import { withOneRetry } from './stt/retry'
 import { noteTranscriptionAnswer } from './keyStates'
-import { lastOpenAiSttModel, openAiTranscribe, whisperTranscribe } from './stt/openai'
+import { lastOpenAiSttModel, openAiTranscribe, refuseTooBigForOpenAi, whisperTranscribe } from './stt/openai'
 import { applyCleanup } from './cleanup'
 import { elevenLabsTranscribe } from './stt/elevenlabs'
 import { REPLICATE_TIMEOUT_MS, replicateTranscribe } from './stt/replicate'
@@ -97,7 +97,7 @@ export async function transcribeAudio(
   if (chain.length === 0) {
     const err = new Error('The on-device model is switched off, and no other provider is turned on. Open Settings to choose one.')
     recordTranscriptionError(err, 'parakeet')
-    notifyTranscriptionFailure([describeTranscriptionError(err, 'parakeet')])
+    notifyTranscriptionFailure([describeTranscriptionError(err, 'parakeet')], options.kept)
     throw err
   }
 
@@ -124,6 +124,15 @@ export async function transcribeAudio(
       if (!firstError) firstError = new Error(LOCAL_MODEL_NEEDS_WAV_MESSAGE)
       continue
     }
+    if (provider === 'openai' && isProviderConfigured(settings, provider)) {
+      try {
+        refuseTooBigForOpenAi(audio.buffer, 'recording')
+      } catch (err) {
+        firstError ??= err as Error
+        failures.push(describeTranscriptionError(err as Error, provider))
+        continue
+      }
+    }
     // Before it is sent, so that it is true when the provider fails too. One without a key gets nothing.
     if (isProviderConfigured(settings, provider)) {
       const place = placeOf(provider, settings)
@@ -145,8 +154,6 @@ export async function transcribeAudio(
       // transcription.
       recordSTT({
         provider,
-        // Exact duration from the WAV when we have one (as before this
-        // change), else the WebM byte-rate estimate.
         audioSeconds: wavAudio
           ? estimateAudioSeconds(wavAudio.buffer, wavAudio.filename)
           : estimateAudioSeconds(audio.buffer, audio.filename),

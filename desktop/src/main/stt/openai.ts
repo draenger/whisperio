@@ -180,6 +180,18 @@ export const lastOpenAiSttModel = (): string => openAiSttUsed
 /** The key for which the new model does not exist, so that not every dictation is sent twice. Until the next start. */
 let keyWithoutNewModel: string | null = null
 
+/** OpenAI refuses more than 25 MB with everything that belongs to the request. */
+const OPENAI_MAX_BYTES = 26_000_000
+
+/** Say it before anything is sent. It is not cut in two: a word could be lost there, and the speakers of the parts could not be matched. */
+export function refuseTooBigForOpenAi(audio: Buffer, what: 'conversation' | 'recording'): void {
+  if (audio.length <= OPENAI_MAX_BYTES) return
+  const others = what === 'conversation' ? 'ElevenLabs, Deepgram or AssemblyAI' : 'another provider'
+  const err = new Error(`This ${what} has ${Math.ceil(audio.length / 1_048_576)} MB, and OpenAI takes at most 25 MB. Transcribe it again with ${others}.`)
+  recordTranscriptionError(err, 'openai')
+  throw err
+}
+
 /** With the new model; once more with the old one when OpenAI refuses, as long as the old one exists. */
 export async function openAiTranscribe(apiKey: string, audio: Buffer, filename: string, prompt: string, language: string, onActivity?: () => void, timeoutMs = STT_TIMEOUT_MS): Promise<string> {
   const models = [OPENAI_STT_MODEL]

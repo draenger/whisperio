@@ -368,17 +368,17 @@ describe('transcribeAudio provider wiring', () => {
     settings = { providerChain: ['mistral'], mistralApiKey: 'mk' }
     mockMistral.mockResolvedValue('m')
     await expect(transcribeAudio(AUDIO, 'a.webm')).resolves.toBe('m')
-    expect(mockMistral).toHaveBeenCalledWith('mk', AUDIO, 'a.webm', '', '', 'auto')
+    expect(mockMistral).toHaveBeenCalledWith('mk', AUDIO, 'a.webm', '', '', 'auto', 45_000)
 
     settings = { providerChain: ['deepgram'], deepgramApiKey: 'dg' }
     mockDeepgram.mockResolvedValue('d')
     await expect(transcribeAudio(AUDIO, 'a.webm')).resolves.toBe('d')
-    expect(mockDeepgram).toHaveBeenCalledWith('dg', AUDIO, '', 'auto')
+    expect(mockDeepgram).toHaveBeenCalledWith('dg', AUDIO, '', 'auto', 45_000)
 
     settings = { providerChain: ['assemblyai'], assemblyaiApiKey: 'aa', sttAssemblyaiModel: 'nano' }
     mockAssembly.mockResolvedValue('a')
     await expect(transcribeAudio(AUDIO, 'a.webm')).resolves.toBe('a')
-    expect(mockAssembly).toHaveBeenCalledWith('aa', AUDIO, 'nano', 'auto', undefined)
+    expect(mockAssembly).toHaveBeenCalledWith('aa', AUDIO, 'nano', 'auto', undefined, 45_000)
   })
 
   it('skips unconfigured providers and goes straight to the configured one', async () => {
@@ -591,5 +591,23 @@ describe('how long a dictation may take in the cloud', () => {
     await vi.advanceTimersByTimeAsync(100_000)
     expect(signs.mock.calls.length).toBe(after)
     off()
+  })
+})
+
+describe('a dictation too big for OpenAI', () => {
+  const BIG = Buffer.alloc(27_000_000)
+  beforeEach(() => { settings = { providerChain: ['openai'], openaiApiKey: 'o' } })
+
+  it('says so before anything is sent, and where the recording is', async () => {
+    await expect(transcribeAudio(BIG, 'a.webm', null, null, { fromDictation: true, kept: 'bar' })).rejects.toThrow('This recording has 26 MB, and OpenAI takes at most 25 MB')
+    expect(mockNetRequest).not.toHaveBeenCalled()
+    expect(mockNotifyFailure).toHaveBeenCalledWith([expect.anything()], 'bar')
+  })
+
+  it('goes to the next provider', async () => {
+    settings = { providerChain: ['openai', 'groq'], openaiApiKey: 'o', groqApiKey: 'g' }
+    mockGroq.mockResolvedValue('text')
+    await expect(transcribeAudio(BIG, 'a.webm')).resolves.toBe('text')
+    expect(mockNetRequest).not.toHaveBeenCalled()
   })
 })

@@ -61,7 +61,7 @@ describe('cancelling a dictation', () => {
     const outcome = dictate().catch((e: Error) => e.message)
     await vi.advanceTimersByTimeAsync(56_000)
     vi.useRealTimers()
-    expect(await outcome).toMatch(/timed out after (30|55)s$/)
+    expect(await outcome).toMatch(/timed out after (45|55)s$/)
   })
 
   it('cancelled before anything was sent: nothing is', async () => {
