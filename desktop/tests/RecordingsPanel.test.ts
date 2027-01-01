@@ -714,6 +714,20 @@ describe('RecordingsPanel: correcting a text', () => {
     expect(screen.getByText(/The audio was removed to save space/)).toBeTruthy()
   })
 
+  it('asks also when the new text is typed but not saved yet', async () => {
+    mockApi()
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(screen.getByText('Edit text'))
+    fireEvent.change(screen.getByLabelText('Text of the recording'), { target: { value: 'half typed' } })
+    fireEvent.click(screen.getByText('Transcribe again'))
+    fireEvent.click(await screen.findByText('Keep it'))
+    expect(window.api.recordings.reprocess).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Cancel'))
+    fireEvent.click(screen.getByText('Transcribe again'))
+    await waitFor(() => expect(window.api.recordings.reprocess).toHaveBeenCalledTimes(1))
+  })
+
   it('asks before transcribing again replaces what the user wrote', async () => {
     mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, originalText: 'as heard', editedAt: 5 }]) } })
     render(createElement(RecordingsView))

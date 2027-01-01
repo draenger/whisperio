@@ -14,10 +14,11 @@ import { NoteText } from './NoteText'
  *
  * "Correct the text" puts an Edit button under every turn; without it a long conversation is only text to read.
  */
-export function ConversationSegments({ theme, button, rec, onSave }: {
+export function ConversationSegments({ theme, button, rec, onTyping, onSave }: {
   theme: Theme
   button: CSSProperties
   rec: RecordingEntry
+  onTyping: (by: 1 | -1) => void
   /** False when it was not saved. */
   onSave: (text: string, base: string, turn: number) => Promise<boolean>
 }): ReactElement {
@@ -105,7 +106,7 @@ export function ConversationSegments({ theme, button, rec, onSave }: {
                 {label}
               </button>
             )}
-            <NoteText theme={theme} button={button} text={seg.text} originalText={seg.originalText} turnOf={label} canEdit={correcting} onSave={(text, base) => onSave(text, base, i)} />
+            <NoteText theme={theme} button={button} text={seg.text} originalText={seg.originalText} turnOf={label} canEdit={correcting} onTyping={onTyping} onSave={(text, base) => onSave(text, base, i)} />
           </div>
         )
       })}
