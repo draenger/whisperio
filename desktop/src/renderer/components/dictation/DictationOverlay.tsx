@@ -295,17 +295,18 @@ export function DictationOverlay(): JSX.Element {
         )}
         {phase === 'recording' && (
           <>
-            <Ghost mode="listening" size={28} bodyColor={accentColor} />
+            {/* A pause needs the room for its words. */}
+            {!paused && <Ghost mode="listening" size={28} bodyColor={accentColor} />}
             <div
               style={{
                 ...styles.dot,
                 ...(paused ? { background: 'rgba(255, 255, 255, 0.4)', animation: 'none' } : { background: dotColor, boxShadow: `0 0 8px ${dotGlow}` })
               }}
             />
-            <span style={{ ...styles.text, ...styles.source }} title={sourceName} data-testid="overlay-source">{paused ? 'Paused' : sourceName}</span>
+            <span style={{ ...styles.text, ...styles.source, ...(paused ? { fontSize: '12px', letterSpacing: 0 } : {}) }} title={sourceName} data-testid="overlay-source">{paused ? 'Paused, nothing is recorded' : sourceName}</span>
             {!paused && <WaveformBars accentColor={accentColor} />}
             <span style={styles.timer}>{formatClock(elapsedSec)}</span>
-            {isLocalProvider && !hint && <OnDeviceBadge />}
+            {isLocalProvider && !hint && !paused && <OnDeviceBadge />}
             {overlayInfo?.conversation && (
               <button type="button" onClick={() => void window.api.conversation.pause(!paused)} style={styles.button}>{paused ? 'Resume' : 'Pause'}</button>
             )}
