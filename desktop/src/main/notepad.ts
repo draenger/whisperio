@@ -104,7 +104,8 @@ export function writePage(day: unknown, text: unknown, base: unknown): 'saved' |
   const stored = textOf(pages, day)
   if (stored === text) return 'saved'
   if (stored !== base) return 'changed'
-  const sealing = mustSeal()
+  // While the encryption is being switched the history may not be done yet: what is encrypted already never becomes readable here.
+  const sealing = sealed || mustSeal()
   const next = { ...pages, [day]: { text, at: Date.now() } }
   if (!text) delete (next as Pages)[day]
   const content = JSON.stringify({ pages: next })

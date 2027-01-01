@@ -167,11 +167,13 @@ describe('transcribeAudio', () => {
       expect(sent[1]).toContain('\r\ngpt-transcribe\r\n')
     })
 
-    it.each([[401, 1], [429, 1], [500, 1], [400, 2]])('after HTTP %i it is asked %i time(s), and the first answer is the error', async (status, times) => {
+    // A busy provider is asked once more (retry.test.ts), but only a refused request tries the old model.
+    it.each([[401, 1, false], [429, 2, false], [500, 2, false], [400, 2, true]])('after HTTP %i it is asked %i time(s), with the old model: %s', async (status, times, old) => {
       mockLoadSettings.mockReturnValue(openai)
-      const sent = answers([status, ''], [500, ''])
+      const sent = answers([status, ''], [status === 400 ? 500 : status, ''])
       await expect(transcribeAudio(Buffer.from('a'), 'a.webm')).rejects.toThrow(`OpenAI API error ${status}`)
       expect(sent).toHaveLength(times)
+      expect(sent.some((body) => body.includes('\r\ngpt-4o-transcribe\r\n'))).toBe(old)
     })
 
     it('does not try the old model after it was switched off', async () => {
@@ -959,7 +961,8 @@ describe('AI cleanup wiring (transcribeAudio)', () => {
     expect(completionCall).toBeDefined()
     const body = JSON.parse((completionCall as [string, RequestInit])[1].body as string)
     expect(JSON.stringify(body)).toContain('git, GitHub')
-    expect(body.temperature).toBe(0.2)
+    expect(body.model).toBe('gpt-6-luna')
+    expect(body).not.toHaveProperty('temperature') // it thinks less instead, see llm-provider.test.ts
   })
 
   it('does not run cleanup when cleanupAuto is unset (legacy aiPostProcessing alone no longer triggers it)', async () => {

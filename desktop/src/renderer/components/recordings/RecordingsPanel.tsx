@@ -18,6 +18,7 @@ import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
 import { DeleteQuestion } from './DeleteQuestion'
 import { Notepad } from './Notepad'
+import { dropPages } from './pageSaver'
 import { WeekRecap } from './WeekRecap'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
@@ -369,6 +370,7 @@ export function RecordingsView(): ReactElement {
       const warn = undeletedMessage(res ? res.undeleted : 0, res ? res.plaintext === true : false)
       if (warn) setActionError(warn)
       setDeleteAllConfirm(false)
+      if (notepadToo) dropPages()
       setErased((n) => n + 1)
       await loadRecordings()
     } catch (err) {
@@ -395,6 +397,7 @@ export function RecordingsView(): ReactElement {
     try {
       setActionError(null)
       await window.api.recordings.deleteByDate(dateKey, pageToo)
+      if (pageToo) dropPages(dateKey)
       setErased((n) => n + 1)
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))
       await loadRecordings()
