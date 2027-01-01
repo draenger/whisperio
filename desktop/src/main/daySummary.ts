@@ -101,7 +101,7 @@ export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DayS
     const when = (d: Date): string => (period === 'week' ? `${dayOf(d)} ${timeOf(d)}` : timeOf(d))
     const text = notes.map((r) => `[${when(new Date(r.timestamp))}] ${r.transcription!.trim()}`).join('\n\n')
     const provider = await chosenProvider(settings)
-    const result = await summarizeNotes(text, (day as string).replace('week-', ''), period, provider, AbortSignal.timeout(TIMEOUT_MS))
+    const result = await summarizeNotes(text, (day as string).replace('week-', ''), period, provider, AbortSignal.timeout(TIMEOUT_MS), settings.summaryWish)
     if (!provider || !result.ok) return noAnswer(job, 'give a summary')
     // The chosen one was away and the model on this computer answered.
     const by = provider.id === (settings.aiProvider || 'openai') ? to.name : 'this computer'

@@ -48,6 +48,7 @@ export function ProvidersTab({
   cleanupMode, setCleanupMode,
   cleanupAuto, setCleanupAuto,
   cleanupTemplates, setCleanupTemplates,
+  summaryWish, setSummaryWish,
   aiProvider, setAiProvider,
   aiBaseUrl, setAiBaseUrl,
   aiServerKey, aiServerKeyServer, setAiServerKey,
@@ -105,6 +106,8 @@ export function ProvidersTab({
   setCleanupMode: (v: CleanupMode) => void
   cleanupAuto: boolean
   setCleanupAuto: (v: boolean) => void
+  summaryWish: string
+  setSummaryWish: (v: string) => void
   cleanupTemplates: CleanupTemplate[]
   setCleanupTemplates: (v: CleanupTemplate[]) => void
   aiProvider: AiProvider
@@ -397,6 +400,8 @@ export function ProvidersTab({
         cleanupAuto={cleanupAuto}
         setCleanupAuto={setCleanupAuto}
         cleanupTemplates={cleanupTemplates}
+        summaryWish={summaryWish}
+        setSummaryWish={setSummaryWish}
         setCleanupTemplates={setCleanupTemplates}
         aiProvider={aiProvider}
         setAiProvider={setAiProvider}

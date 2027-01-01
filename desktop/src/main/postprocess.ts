@@ -236,8 +236,8 @@ export async function rewriteSelection(selection: string, opts: CommandRewriteOp
 }
 
 /** The summary of the notes of a day, or of the week that starts on it. `ok: false` means there is none; the text is then not one. */
-export function summarizeNotes(notes: string, day: string, period: 'day' | 'week', provider: LLMProvider | null, signal?: AbortSignal): Promise<CleanupResult> {
-  return runCleanupCore(notes, buildDaySummaryMessages({ notes, day, period }), provider, signal, 'lenient')
+export function summarizeNotes(notes: string, day: string, period: 'day' | 'week', provider: LLMProvider | null, signal?: AbortSignal, wish?: string): Promise<CleanupResult> {
+  return runCleanupCore(notes, buildDaySummaryMessages({ notes, day, period, wish }), provider, signal, 'lenient')
 }
 
 /** The answer of the model about the categories of numbered notes, as it came. */

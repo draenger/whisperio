@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Since 1.7.0
+- Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes
+  back the last change, and transcribing again asks before it replaces your version. A conversation cannot be edited yet.
+- "End a dictation after silence" (Settings, Audio), after 3, 5, 10 or 30 seconds. It is off until you choose it. What
+  counts as silence depends on your voice and on the noise around you; in doubt the recording goes on.
+- A conversation can be paused and continued, on the bar and in Recordings. Nothing is recorded in between.
+- Say what the summary of a day or a week should contain (Settings, Providers, Summaries).
+- Settings, Audio shows how much space the recordings take, and says that above 2 GB the oldest are deleted.
+
 ### A dictation that failed
 - With "Save recordings" off, a dictation that gave no text was lost. Now it waits on the bar: "Try again", "Save" or
   "Discard". It is only in memory and is gone when the app closes. It goes to the disk only when you choose "Save".

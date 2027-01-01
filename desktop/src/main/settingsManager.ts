@@ -186,6 +186,8 @@ export interface AppSettings {
   saveRecordings: boolean
   /** With saveRecordings off: the text still goes into the history. */
   keepText: boolean
+  /** What the summary of a day or a week should say. Empty = the built-in instruction. */
+  summaryWish: string
   /** Recordings older than this many days are deleted. 0 = never. */
   deleteAfterDays: number
   deleteAfterWhat: 'audio' | 'all'
@@ -349,6 +351,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   outputDeviceId: '',
   saveRecordings: true,
   keepText: false,
+  summaryWish: '',
   deleteAfterDays: 0,
   deleteAfterWhat: 'audio',
   recordingSounds: true,
@@ -695,6 +698,7 @@ export function loadSettings(): LoadedSettings {
   merged.snippets = sanitizeSnippets(merged.snippets)
   // Anything that is not one of the choices means never: a typing error in the file must not delete a history.
   if (!DELETE_AFTER_DAYS.includes(merged.deleteAfterDays)) merged.deleteAfterDays = 0
+  if (typeof merged.summaryWish !== 'string') merged.summaryWish = ''
   if (!STOP_AFTER_SILENCE.includes(merged.stopAfterSilence)) merged.stopAfterSilence = 0
   if (merged.deleteAfterWhat !== 'all') merged.deleteAfterWhat = 'audio'
   if (!Array.isArray(merged.uncheckedKeys)) merged.uncheckedKeys = []
