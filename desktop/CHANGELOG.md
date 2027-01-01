@@ -2,11 +2,21 @@
 
 ## Unreleased
 
+## v1.6.2 — 2027-01-01
+
+Privacy fix for conversation recordings. Built on 1.6.0; it does not contain the 1.6.1 changes, which were never
+published. Release notes: docs/release-notes-v1.6.2.md (EN), docs/release-notes-v1.6.2.pl.md (PL).
+Platforms: Windows + Linux (macOS separately).
+
 ### Privacy
 - Conversations are sent only to a provider that is turned on in Providers. In 1.5.0, 1.5.1 and 1.6.0 a stored key was
   enough: a new conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that
   provider off. If no provider that can tell speakers apart is turned on, nothing is sent and the app says so.
   Ordinary dictation was not affected.
+
+### macOS
+- The app can be packaged for macOS again (`plist` gets the 0.8 line of `@xmldom/xmldom`).
+- A recordings folder behind a symlink (macOS: `/var`) no longer makes a valid path for a new file look invalid.
 
 ## v1.6.0 — 2026-11-03
 
