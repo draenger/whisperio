@@ -32,6 +32,8 @@ interface OverlayInfo {
   command?: boolean
   /** The AI is working on the clipboard (command mode). */
   rewriting?: boolean
+  /** A conversation that is not being recorded for a moment. */
+  paused?: boolean
 }
 
 const OVL_ICONS = {
@@ -97,7 +99,7 @@ export function DictationOverlay(): JSX.Element {
   const [unsaved, setUnsaved] = useState(0)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
-  const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording } =
+  const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording, pauseRecording } =
     useDictation()
   // Lead teal accent, sourced from tokens.css (--wsp-accent) — see useTokenColor.
   const accentTeal = useTokenColor('--wsp-accent', '#1cc8b4')
@@ -125,15 +127,26 @@ export function DictationOverlay(): JSX.Element {
 
   // Counts from the moment the microphone is open. Display-only: the duration
   // that gets saved is computed separately in useDictation.ts.
+  const counted = useRef(0)
+  const paused = overlayInfo?.paused === true
   useEffect(() => {
     if (!micLive) {
+      counted.current = 0
       setElapsedSec(0)
       return undefined
     }
-    const startedAt = Date.now()
-    const iv = setInterval(() => setElapsedSec(Math.floor((Date.now() - startedAt) / 1000)), 250)
-    return () => clearInterval(iv)
-  }, [micLive])
+    if (paused) return undefined
+    const from = Date.now() - counted.current
+    const count = (): void => {
+      counted.current = Date.now() - from
+      setElapsedSec(Math.floor(counted.current / 1000))
+    }
+    const iv = setInterval(count, 250)
+    return () => {
+      clearInterval(iv)
+      count()
+    }
+  }, [micLive, paused])
 
   // Listen for overlay info from main process
   useEffect(() => {
@@ -183,6 +196,8 @@ export function DictationOverlay(): JSX.Element {
       unsubCancel()
     }
   }, [startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording])
+
+  useEffect(() => window.api.dictation.onPause?.(pauseRecording), [pauseRecording])
 
   // Last of the listeners: from here on nothing is missed, and main repeats what already was.
   useEffect(() => window.api.dictation.reportReady?.(), [])
@@ -284,14 +299,16 @@ export function DictationOverlay(): JSX.Element {
             <div
               style={{
                 ...styles.dot,
-                background: dotColor,
-                boxShadow: `0 0 8px ${dotGlow}`
+                ...(paused ? { background: 'rgba(255, 255, 255, 0.4)', animation: 'none' } : { background: dotColor, boxShadow: `0 0 8px ${dotGlow}` })
               }}
             />
-            <span style={{ ...styles.text, ...styles.source }} title={sourceName} data-testid="overlay-source">{sourceName}</span>
-            <WaveformBars accentColor={accentColor} />
+            <span style={{ ...styles.text, ...styles.source }} title={sourceName} data-testid="overlay-source">{paused ? 'Paused' : sourceName}</span>
+            {!paused && <WaveformBars accentColor={accentColor} />}
             <span style={styles.timer}>{formatClock(elapsedSec)}</span>
             {isLocalProvider && !hint && <OnDeviceBadge />}
+            {overlayInfo?.conversation && (
+              <button type="button" onClick={() => void window.api.conversation.pause(!paused)} style={styles.button}>{paused ? 'Resume' : 'Pause'}</button>
+            )}
             <StopButton />
           </>
         )}

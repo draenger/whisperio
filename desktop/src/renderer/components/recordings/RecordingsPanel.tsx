@@ -144,19 +144,23 @@ export function RecordingsView(): ReactElement {
   // leaving this view does not touch it. Here we only show it and offer Stop.
   const [captureStartedAt, setCaptureStartedAt] = useState<number | null>(null)
   const [captureElapsed, setCaptureElapsed] = useState(0)
+  const [capturePausedAt, setCapturePausedAt] = useState<number | null>(null)
   const isCapturing = captureStartedAt !== null
   useEffect(() => {
-    const show = (st: { active: boolean; startedAt: number | null }): void => setCaptureStartedAt(st.active ? st.startedAt : null)
+    const show = (st: { active: boolean; startedAt: number | null; pausedAt?: number }): void => {
+      setCaptureStartedAt(st.active ? st.startedAt : null)
+      setCapturePausedAt(st.active ? st.pausedAt ?? null : null)
+    }
     window.api.conversation.state().then(show).catch(() => {})
     return window.api.conversation.onState(show)
   }, [])
   useEffect(() => {
     if (captureStartedAt === null) return undefined
-    const tick = (): void => setCaptureElapsed(Math.max(0, (Date.now() - captureStartedAt) / 1000))
+    const tick = (): void => setCaptureElapsed(Math.max(0, ((capturePausedAt ?? Date.now()) - captureStartedAt) / 1000))
     tick()
     const iv = setInterval(tick, 250)
     return () => clearInterval(iv)
-  }, [captureStartedAt])
+  }, [captureStartedAt, capturePausedAt])
 
   useEffect(() => {
     let cancelled = false
@@ -705,6 +709,11 @@ export function RecordingsView(): ReactElement {
             />
             {isCapturing ? `Stop · ${formatClock(captureElapsed)}` : 'New Conversation'}
           </button>
+          {isCapturing && (
+            <button onClick={() => void window.api.conversation.pause(capturePausedAt === null)} style={s.toolbarButton}>
+              {capturePausedAt === null ? 'Pause' : 'Resume'}
+            </button>
+          )}
           <button
             onClick={() => setNotepad((on) => !on)}
             aria-expanded={notepad}
@@ -910,7 +919,7 @@ export function RecordingsView(): ReactElement {
                 </svg>
               </div>
               <p style={{ color: theme.text, fontSize: '14px', fontWeight: 600 }}>
-                {isCapturing ? 'Recording a conversation' : 'No recordings yet'}
+                {isCapturing ? (capturePausedAt === null ? 'Recording a conversation' : 'The conversation is paused') : 'No recordings yet'}
               </p>
               <p style={{ color: theme.textMuted, fontSize: '12px', marginTop: '4px', maxWidth: '260px', lineHeight: 1.5 }}>
                 {isCapturing ? 'It appears here after you stop' : 'Recordings will appear here after you dictate'}
