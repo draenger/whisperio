@@ -1,8 +1,8 @@
 # CloudKit: wdrożenie schematu na Production (runbook, ok. 10 minut na Macu)
 
-Kontener `iCloud.ai.whisperio.mobile`, zespół `953Q6T2WTB`. Teraz chodzi o pole
-`CD_source` (STRING) w `CD_RecordingEntity`, wiersz PENDING z 2026-10-14 w
-[CLOUDKIT_SCHEMA_PROMOTION.md](CLOUDKIT_SCHEMA_PROMOTION.md). Dopóki go nie ma na Production,
+Kontener `iCloud.ai.whisperio.mobile`, zespół `953Q6T2WTB`. Teraz chodzi o dwa
+pola w `CD_RecordingEntity`: `CD_source` (od 05.11.2026 jest w Development) i `CD_audioWentTo`, oba STRING,
+wiersze PENDING w [CLOUDKIT_SCHEMA_PROMOTION.md](CLOUDKIT_SCHEMA_PROMOTION.md). Dopóki go nie ma na Production,
 nagrania z buildów, które zapisują `source` (od 74), nie synchronizują się.
 
 **Jedyny nieodwracalny krok to kliknięcie w punkcie 3.** Pól wdrożonych na Production nie da się
@@ -29,17 +29,22 @@ xcrun cktool save-token --type management
 bash mobile/WhisperioKit/Scripts/cloudkit-schema.sh plan
 ```
 
-Oczekiwany wynik, zarówno dla Development, jak i Production:
+Oczekiwany wynik (`CD_source` w Production może już być, wtedy jego linii brakuje):
 
 ```
+Development:
   missing in development:
+    + CD_RecordingEntity.CD_audioWentTo STRING
+Production:
+  missing in production:
+    + CD_RecordingEntity.CD_audioWentTo STRING
     + CD_RecordingEntity.CD_source STRING
 ```
 
-Jeśli Development już ma to pole, zobaczysz `development has every field of the repo schema`.
+Jeśli Development ma już oba pola, zobaczysz `development has every field of the repo schema`.
 Wtedy pomiń krok 2.
 
-**STOP**, jeśli lista zawiera cokolwiek innego niż ta jedna linia albo pojawia się `TYPE CONFLICTS`.
+**STOP**, jeśli lista zawiera cokolwiek innego niż te dwa pola albo pojawia się `TYPE CONFLICTS`.
 Wtedy niczego nie klikaj i wyślij wynik pszczole whisperio.
 
 ## 2. Dodanie pola do Development
@@ -65,8 +70,8 @@ Zostaw zmianę w repo, pszczoła ją zacommituje.
 3. W selektorze kontenera (lewy górny róg) wybierz **iCloud.ai.whisperio.mobile**.
 4. Przełącznik środowiska u góry ustaw na **Development**.
 5. Na dole lewego paska bocznego kliknij **Deploy Schema Changes…**.
-6. W oknie, które się otworzy, lista zmian powinna zawierać tylko dodanie pola `CD_source` (String) w
-   `CD_RecordingEntity`. Jeśli lista jest zgodna, kliknij **Deploy**. Jeśli widzisz cokolwiek
+6. W oknie, które się otworzy, lista zmian powinna zawierać tylko dodanie pól `CD_source` i
+   `CD_audioWentTo` (String) w `CD_RecordingEntity`. Jeśli lista jest zgodna, kliknij **Deploy**. Jeśli widzisz cokolwiek
    innego, kliknij **Cancel** i wyślij zrzut ekranu.
 
 `cktool import-schema --environment production` nie działa: Apple odpowiada „endpoint not

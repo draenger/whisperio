@@ -42,8 +42,7 @@ chmod +x "$work/bin/xcrun"
 # index flags on two fields. None of that may be changed by an import.
 live_dev() {
   sed -e '/CD_source /d' \
-      -e 's/^\(        CD_timestamp            TIMESTAMP\),/\1 QUERYABLE SORTABLE,/' \
-      -e 's/^\(        CD_segmentsData         BYTES,\)/\1\n        CD_segmentsData_ckAsset ASSET,/' "$repo_schema"
+      -e 's/^\(        CD_segmentsData  *BYTES,\)/\1\n        CD_segmentsData_ckAsset ASSET,/' "$repo_schema" | tr -d '\r'
 }
 
 setup() { # $1 = case name
@@ -64,7 +63,7 @@ echo "$out" | grep -q "+ CD_RecordingEntity.CD_source STRING" && ok "plan lists 
 added="$(diff "$FAKE/dev-before.ckdb" "$FAKE/imported.ckdb" | grep '^>' )"
 [ "$added" = ">         CD_source STRING," ] && ok "the import adds exactly one line: CD_source STRING" || bad "import diff is only CD_source: [$added]"
 diff "$FAKE/dev-before.ckdb" "$FAKE/imported.ckdb" | grep -q '^<' && bad "import removed/changed a live line" || ok "no live line removed or changed"
-grep -q "CD_segmentsData_ckAsset ASSET," "$FAKE/imported.ckdb" && grep -q "CD_timestamp            TIMESTAMP QUERYABLE SORTABLE," "$FAKE/imported.ckdb" \
+grep -q "CD_segmentsData_ckAsset ASSET," "$FAKE/imported.ckdb" && grep -qE "CD_timestamp +TIMESTAMP QUERYABLE SORTABLE," "$FAKE/imported.ckdb" \
   && ok "live-only field and index flags kept" || bad "live details kept"
 cmp -s "$FAKE/repo.ckdb" "$FAKE/dev.ckdb" && ok "repo schema refreshed from the new Development export" || bad "repo schema refreshed"
 grep -q "production" "$FAKE/calls.log" && grep "import-schema" "$FAKE/calls.log" | grep -q production && bad "never imports to production" || ok "never imports to production"
@@ -75,9 +74,18 @@ out="$(bash "$script" import-dev --yes 2>&1)"; rc=$?
 [ $rc -eq 0 ] && echo "$out" | grep -q "nothing to import" && ! grep -q import-schema "$FAKE/calls.log" \
   && ok "second run: nothing to import, no import-schema call" || bad "second run idempotent: $out"
 
+# 2b. both new fields at once, and Production may already have one of them
+setup both
+live_dev | sed '/CD_audioWentTo /d' > "$FAKE/dev.ckdb"; cp "$FAKE/dev.ckdb" "$FAKE/dev-before.ckdb"; sed '/CD_audioWentTo /d' "$repo_schema" > "$FAKE/prod.ckdb"
+out="$(bash "$script" plan 2>&1)"
+[ "$(echo "$out" | grep -c '+ CD_RecordingEntity')" = 3 ] && ok "plan: two fields missing in Development, one in Production" || bad "plan for both: $out"
+bash "$script" import-dev --yes >/dev/null 2>&1
+added="$(diff "$FAKE/dev-before.ckdb" "$FAKE/imported.ckdb" | grep '^[<>]' | sort)"
+[ "$added" = "$(printf '>         CD_audioWentTo STRING,\n>         CD_source STRING,')" ] && ok "the import adds exactly the two fields" || bad "import of both: [$added]"
+
 # 3. a type conflict stops before any import
 setup conflict
-live_dev | sed 's/CD_duration             DOUBLE/CD_duration             STRING/' > "$FAKE/dev.ckdb"; cp "$FAKE/dev.ckdb" "$FAKE/prod.ckdb"
+live_dev | sed 's/CD_duration  *DOUBLE/CD_duration STRING/' > "$FAKE/dev.ckdb"; cp "$FAKE/dev.ckdb" "$FAKE/prod.ckdb"
 out="$(bash "$script" import-dev --yes 2>&1)"; rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "TYPE CONFLICTS" && ! grep -q import-schema "$FAKE/calls.log" \
   && ok "type conflict: exit 1, no import-schema call" || bad "type conflict stops: rc=$rc $out"
@@ -92,11 +100,11 @@ out="$(echo n | bash "$script" import-dev 2>&1)"; rc=$?
 # 5. a record type with no GRANT lines gets valid commas
 setup nogrant
 live_dev | awk '/RECORD TYPE CD_RecordingEntity/ { r = 1 } r && /GRANT/ { next } r && /\);/ { r = 0 } { print }' \
-  | awk '{ a[NR] = $0 } END { for (i = 1; i <= NR; i++) { if (i < NR && a[i + 1] ~ /^    \);/ && a[i] ~ /CD_transcription/) sub(/,$/, "", a[i]); print a[i] } }' > "$FAKE/dev.ckdb"
+  | awk '{ a[NR] = $0 } END { for (i = 1; i <= NR; i++) { if (i < NR && a[i + 1] ~ /^    \);/ && a[i] ~ /___recordID/) sub(/,$/, "", a[i]); print a[i] } }' > "$FAKE/dev.ckdb"
 cp "$FAKE/dev.ckdb" "$FAKE/prod.ckdb"
 bash "$script" import-dev --yes >/dev/null 2>&1; rc=$?
 tail_rec="$(awk '/RECORD TYPE CD_RecordingEntity/ { r = 1 } r { print } r && /\);/ { r = 0 }' "$FAKE/imported.ckdb" 2>/dev/null | tail -3)"
-[ $rc -eq 0 ] && echo "$tail_rec" | grep -q "CD_transcription        STRING,$" && echo "$tail_rec" | grep -q "CD_source STRING$" \
+[ $rc -eq 0 ] && echo "$tail_rec" | grep -qE "___recordID\" +REFERENCE,$" && echo "$tail_rec" | grep -q "CD_source STRING$" \
   && ok "no GRANT lines: previous field gets a comma, new last field has none" || bad "no-GRANT commas: rc=$rc [$tail_rec]"
 
 # 6. a whole missing record type is copied from the repo schema

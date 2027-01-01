@@ -21,6 +21,7 @@ DEFINE SCHEMA
     );
 
     RECORD TYPE CD_RecordingEntity (
+        CD_audioWentTo      STRING,
         CD_category         STRING QUERYABLE SEARCHABLE SORTABLE,
         CD_duration         DOUBLE QUERYABLE SORTABLE,
         CD_entityName       STRING QUERYABLE SEARCHABLE SORTABLE,
