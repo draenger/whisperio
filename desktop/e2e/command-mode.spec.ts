@@ -111,6 +111,8 @@ test('Cancel and Escape end a command at every moment, and the next one works', 
   answer('speech', { text: 'Make it formal.' })
   await expect.poll(() => !!waiting.ai).toBe(true)
   answer('ai', { choices: [{ message: { content: 'My formal text' } }] })
+  // Not the clipboard yet: on Linux, reading it lets other events in, and an answer that arrives just then is broken.
+  await expect.poll(barIsVisible).toBe(false)
   await expect.poll(clipboardText).toBe('My formal text')
   expect(await escapeIsOurs()).toBe(false)
 })
