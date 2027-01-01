@@ -62,6 +62,17 @@ describe('summarizeDay', () => {
     expect(h.settings.summaryRecipient).toBe('')
   })
 
+  it('asks for what the user wants in it, and still forbids to make things up', async () => {
+    h.settings.summaryRecipient = 'OpenAI'
+    await summarizeDay(DAY)
+    expect(h.sent[0].body).toContain('the decisions, and what is left to do')
+    h.settings.summaryWish = 'Three sentences, no lists.'
+    await summarizeDay(DAY)
+    expect(h.sent[1].body).toContain('Three sentences, no lists.')
+    expect(h.sent[1].body).not.toContain('the decisions, and what is left to do')
+    expect(h.sent[1].body).toContain('never add or guess')
+  })
+
   it('sends the notes of that day in their order, keeps the summary, and does not ask again', async () => {
     await summarizeDay(DAY)
     expect(await summarizeDay(DAY, 'OpenAI')).toMatchObject({ status: 'done', digest: { text: 'You planned the report.', by: 'OpenAI', from: ['a', 'b'] } })

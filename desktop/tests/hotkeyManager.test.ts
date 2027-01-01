@@ -167,6 +167,43 @@ describe('hotkeyManager', () => {
     vi.advanceTimersByTime(250)
   }
 
+  describe('silence', () => {
+    const stop = (why?: string): void => (mockIpcOn.mock.calls.findLast((c) => c[0] === 'dictation:stop') as unknown[] as [string, (e: unknown, why?: string) => void])[1](OWN_FRAME, why)
+    const begin = async (): Promise<void> => {
+      mod.registerHotkey()
+      await (mockRegister.mock.calls[0][1] as () => Promise<void>)()
+      expect(mod.getState()).toBe('recording')
+    }
+
+    it('ends a dictation like a press, but never adds the Enter of "Always press Enter"', async () => {
+      Object.assign(mockSettings, { dictateAlwaysSends: true })
+      mockCaptureTargetWindow.mockReturnValue({ hwnd: 7, pid: 70 })
+      await begin()
+      stop('silence')
+      expect(mod.getState()).toBe('transcribing')
+      const id = mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === 'dictation:deactivate').at(-1)![1]
+      const result = mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result')![1] as (e: unknown, t: string, id: unknown) => Promise<void>
+      await result(OWN_FRAME, 'Hello', id)
+      expect(mockAutoPaste).toHaveBeenCalled()
+      expect(mockSendEnter).not.toHaveBeenCalled()
+      mockCaptureTargetWindow.mockReset()
+    })
+
+    it('does nothing while the key is held, and in a conversation; the Stop button still works', async () => {
+      mockSettings.hotkeyMode = 'hold'
+      mockWatchKeyRelease.mockReturnValue(() => {})
+      await begin()
+      stop('silence')
+      expect(mod.getState()).toBe('recording')
+      stop()
+      expect(mod.getState()).toBe('transcribing')
+      mod.cliCancel()
+      await mod.startConversation()
+      stop('silence')
+      expect(mod.getConversationState().active).toBe(true)
+    })
+  })
+
   describe('a dictation without a copy in the history that gives no text', () => {
     const clip = (): { audio: { buffer: Buffer; filename: string }; wav: null; context: null; at: number; seconds: number; wentTo: string[] } =>
       ({ audio: { buffer: Buffer.from('speech'), filename: 'audio.webm' }, wav: null, context: null, at: 1, seconds: 0, wentTo: ['openai'] })

@@ -41,6 +41,7 @@ import { audioStillThere,
   noteAudioWentTo,
   saveTextOnly,
   deleteAudio,
+  editText,
   deleteOlderThan,
   clearCategory,
   sweepShreddedOrphans,
@@ -975,5 +976,43 @@ describe('recordingStore', () => {
       expect(backups()).toHaveLength(1)
       expect(readFileSync(join(getRecordingsDir(), backups()[0]), 'utf-8')).toBe('{broken')
     })
+  })
+})
+
+describe('the own version of a text', () => {
+  const made = (transcription = 'as heard', over: object = {}): Promise<{ id: string }> =>
+    saveRecording(Buffer.from('audio'), { duration: 1, provider: 'openai', transcription, status: 'completed', ...over })
+
+  beforeEach(() => {
+    rmSync(testDir, { recursive: true, force: true })
+    mkdirSync(testDir, { recursive: true })
+  })
+
+  it('keeps the original through several changes, and going back to it ends the edit', async () => {
+    const { id } = await made()
+    await editText(id, 'first', 'as heard')
+    expect(await editText(id, 'second', 'first')).toMatchObject({ transcription: 'second', originalText: 'as heard', editedAt: expect.any(Number) })
+    await editText(id, 'as heard', 'second')
+    const back = getRecording(id)!
+    expect(back.transcription).toBe('as heard')
+    expect('originalText' in back).toBe(false)
+  })
+
+  it('changes nothing when the text is another one by now, is empty, belongs to a conversation, or the recording is gone', async () => {
+    const { id } = await made()
+    expect(await editText(id, 'mine', 'an older text')).toBeNull()
+    expect(await editText(id, ' ', 'as heard')).toBeNull()
+    expect(getRecording(id)!.transcription).toBe('as heard')
+    const talk = await made('Speaker 1: hi', { segments: [{ speaker: 'speaker_0', start: 0, end: 1, text: 'hi' }] })
+    expect(await editText(talk.id, 'mine', 'Speaker 1: hi')).toBeNull()
+    await deleteRecording(id)
+    expect(await editText(id, 'mine', 'as heard')).toBeNull()
+  })
+
+  it('deleting the recording takes both versions off the disk', async () => {
+    const { id } = await made('a secret as heard')
+    await editText(id, 'a secret as written', 'a secret as heard')
+    await deleteRecording(id)
+    expect(readFileSync(join(getRecordingsDir(), 'index.json'), 'utf8')).not.toContain('a secret')
   })
 })
