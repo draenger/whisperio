@@ -35,6 +35,23 @@ describe('what is known about the keys', () => {
     expect(k.keyStates({ openai: 'old' })).toEqual({ openai: 'known' })
   })
 
+  it('a pasted key that nobody accepted is not known after the next start either', async () => {
+    k.rememberKnownKeys(settings({ openaiApiKey: 'old' }))
+    const now = settings({ openaiApiKey: 'old', groqApiKey: 'wrong', mistralApiKey: 'good', deepgramApiKey: 'new' })
+    k.noteKeyAnswer('groq', 'wrong', 'refused')
+    k.noteKeyAnswer('mistral', 'good', 'accepted')
+    k.noteKeyAnswer('openai', 'old', 'refused') // it was in use: no first steps again because of one refusal
+    const unchecked = k.uncheckedKeys(now)
+    expect(unchecked).toEqual(['groq', 'deepgram'])
+    vi.resetModules()
+    k = await import('../src/main/keyStates')
+    k.rememberKnownKeys(settings({ ...(now as object), uncheckedKeys: unchecked }))
+    expect(k.keyStates({ openai: 'old', groq: 'wrong', mistral: 'good', deepgram: 'new' })).toEqual({ openai: 'known', groq: 'new', mistral: 'known', deepgram: 'new' })
+    expect(k.uncheckedKeys(now)).toEqual(['groq', 'deepgram'])
+    k.noteKeyAnswer('groq', 'wrong', 'accepted')
+    expect(k.uncheckedKeys(now)).toEqual(['deepgram'])
+  })
+
   it('takes nothing odd from the window', () => {
     expect(k.keyStates(null)).toEqual({})
     expect(k.keyStates({ openai: 5, __proto__: { groq: 'x' }, other: 'y' })).toEqual({ groq: 'new' })

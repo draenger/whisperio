@@ -32,11 +32,12 @@
 - Recordings can be kept as text only: for every new dictation (Settings, Audio) or for one recording with "Delete audio,
   keep text".
 - Delete old recordings by themselves, after 7, 30 or 90 days or a year: only the audio, or the text too. It is off until you
-  choose it.
+  choose it. Deleting starts after the next start of Whisperio, so you can still change your mind. After the clock of the
+  computer jumps back by more than a day or forward by more than 30 days, nothing is deleted for a week.
 - Categories for recordings: Work, Personal, Ideas, Messages, Code, To-do and your own. Choose one in the recording, and show
   only one category above the list.
-- "Sort with AI" gives a category to the recordings of a day that have none, when you press it. Same question before the
-  text leaves as for a summary; a category you chose is never changed.
+- "Sort with AI" gives a category to the recordings of a day that have none, when you press it. The app asks
+  before the text leaves, also if you already said yes to a summary; a category you chose is never changed.
 - Summary of a day by your AI provider, when you press "Summarize day" and never by itself. Before the first one the app
   says who gets the text and waits for your yes; after a change of provider it asks again. The summary is encrypted like
   the history and is deleted together with any recording it was made from.
@@ -83,7 +84,7 @@
 - The last provider that is on says why it cannot be turned off, and the header names only providers that have a key.
 - "Reset" in Usage asks before it deletes the numbers. Enter in a key field checks the key.
 - The Sync tab is hidden in builds that cannot connect to GitHub.
-- "Ready" means that the key works: a new key has to be accepted first, and a key refused during a dictation shows as
+- "Ready" means that the key works: a new key has to be accepted first, also after a restart, and a key refused during a dictation shows as
   "Key refused".
 - Everything works behind a system proxy: "Check key", AI cleanup, Replicate and AssemblyAI did not.
 - Linux: a hotkey that is held down no longer starts and stops again and again. A second press counts after 0.7 s.

@@ -138,8 +138,12 @@ export interface AppSettings {
   aiServerKeyServer: string
   /** Who the user agreed to send the text of a day to, for a summary. */
   summaryRecipient: string
+  /** The same for sorting. */
+  sortRecipient: string
   aiModel: string
   anthropicApiKey: string
+  /** Providers whose key was pasted and not accepted yet. */
+  uncheckedKeys: string[]
   launchAtStartup: boolean
   allowUrlControl: boolean
   allowUrlStart: boolean
@@ -678,7 +682,7 @@ const dictationApi: DictationAPI = {
   reportError: (title: string, body: string) =>
     ipcRenderer.invoke('dictation:error', title, body),
   transcribe: (audioData: ArrayBuffer, filename: string, wavData?: ArrayBuffer | null, recordingId?: string | null) =>
-    ipcRenderer.invoke('dictation:transcribe', Buffer.from(audioData), filename, wavData ? Buffer.from(wavData) : null, kept === true)
+    ipcRenderer.invoke('dictation:transcribe', Buffer.from(audioData), filename, wavData ? Buffer.from(wavData) : null, recordingId)
 }
 
 const settingsApi: SettingsAPI = {

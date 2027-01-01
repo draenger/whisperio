@@ -56,7 +56,8 @@ export function CategoryPicker({ theme, button, categories, value, onPick, onCre
   const [sure, setSure] = useState(false)
   const current = categories.find((c) => c.id === value)
   const field: CSSProperties = {
-    background: theme.inputBg, border: `1px solid ${theme.inputBorder}`, borderRadius: 9, padding: '7px 10px', fontSize: 13,
+    // Not `background`: that would take away the arrow of the list.
+    backgroundColor: theme.inputBg, border: `1px solid ${theme.inputBorder}`, borderRadius: 9, padding: '7px 32px 7px 10px', fontSize: 13,
     color: theme.text, fontFamily: 'var(--wsp-font-sans)'
   }
   const create = (): void => {
@@ -64,7 +65,7 @@ export function CategoryPicker({ theme, button, categories, value, onPick, onCre
     setName(null)
   }
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 18px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '14px 0 18px' }}>
       <label htmlFor="recording-category" style={{ fontSize: 13, color: theme.textSecondary, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         {current && dot(current.color)}Category
       </label>

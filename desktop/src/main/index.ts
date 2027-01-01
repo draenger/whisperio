@@ -4,7 +4,7 @@ import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, sanitizeRecordingUpdate } from './ipcValidation'
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording } from './dictation'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
-import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener } from './keyStates'
+import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { reprocessRecording } from './reprocess'
@@ -14,6 +14,7 @@ import { sortDay, summarizeDay } from './daySummary'
 import { writeTemplate } from './templateWriter'
 import { deletePage, eraseNotepad, pageDays, readPage, sealNotepad, startNewNotepad, writePage } from './notepad'
 import { chosenProviders, enginesToPickFrom } from './stt/chosen'
+import { clockLooksRight } from './clockGuard'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -217,10 +218,29 @@ function announceRecovered(): void {
   notifyInfo('Recording recovered', 'It was interrupted before it was transcribed. You will find it in Recordings.')
 }
 
-/** As the user set it in Audio. At start and once a day, not at the click: a wrong choice can still be changed. */
+/**
+ * As the user set it in Audio. At start and then once a day, but never with a choice made since the start: a
+ * wrong one can still be changed. And never right after the clock jumped.
+ */
+const retentionChoice = (): string => { const s = loadSettings(); return `${s.deleteAfterDays} ${s.deleteAfterWhat}` }
+let retentionAtStart = ''
 async function deleteOldRecordings(): Promise<void> {
+  const clockIsFine = clockLooksRight(Date.now())
   const { deleteAfterDays, deleteAfterWhat } = loadSettings()
-  if (deleteAfterDays > 0 && (await deleteOlderThan(deleteAfterDays, deleteAfterWhat)) > 0) sendToAllWindows('recordings:changed')
+  if (!clockIsFine || deleteAfterDays <= 0 || retentionChoice() !== retentionAtStart) return
+  if ((await deleteOlderThan(deleteAfterDays, deleteAfterWhat)) > 0) sendToAllWindows('recordings:changed')
+}
+
+/** So that a wrong key is not "Ready" after the next start. */
+function storeUncheckedKeys(): void {
+  try {
+    const settings = getEffectiveSettings()
+    rememberKnownKeys(settings)
+    const now = uncheckedKeys(settings)
+    if (now.join() !== settings.uncheckedKeys.join()) saveSettings({ uncheckedKeys: now })
+  } catch (err) {
+    console.error('[Whisperio] It was not stored which keys are unchecked:', (err as Error).name)
+  }
 }
 
 /** What the last run could not finish: safety copies become recordings, "Processing..." becomes a retry. */
@@ -381,10 +401,13 @@ app.whenReady().then(() => {
     delete newSettings.encryptHistory
     // Who the user agreed to send a day to. Only the answer to that question may change it (daySummary.ts).
     delete newSettings.summaryRecipient
+    delete newSettings.sortRecipient
+    delete newSettings.uncheckedKeys
     const before = loadSettings()
     const prevChecks = before.checkForUpdates !== false
     const saved = saveSettingsWithKeys(newSettings)
     if (saved.saveRecordings === false) dropDictationDrafts()
+    storeUncheckedKeys()
     if ('allowUrlControl' in newSettings || 'allowUrlStart' in newSettings) {
       refreshUrlSettings()
       syncProtocolRegistration()
@@ -423,7 +446,10 @@ app.whenReady().then(() => {
     return answer
   }))
   ipcMain.handle('providers:keyStates', guard((_e, keys: unknown) => keyStates(keys)))
-  setKeyStateListener(() => sendToAllWindows('providers:key-states'))
+  setKeyStateListener(() => {
+    sendToAllWindows('providers:key-states')
+    storeUncheckedKeys()
+  })
   ipcMain.handle('providers:openKeyPage', guard(async (_e, provider: unknown) => {
     const url = keyPageUrl(provider)
     if (url) await shell.openExternal(url)
@@ -559,6 +585,7 @@ app.whenReady().then(() => {
   try { sweepShreddedOrphans() } catch { /* best-effort */ }
   void resumeAudioMigration()
   try { sealNotepad() } catch { /* the folder cannot be read; the next start tries again */ }
+  retentionAtStart = retentionChoice()
   void recoverLastRun()
   setInterval(() => { deleteOldRecordings().catch((err) => console.error('[Whisperio] Old recordings were not deleted:', (err as Error).name)) }, 86_400_000)
   ipcMain.handle('recordings:list', guard(() => getRecordings()))

@@ -142,9 +142,13 @@ export interface AppSettings {
   aiServerKeyServer: string
   /** Who the user agreed to send the text of a day to, for a summary (daySummary.ts). */
   summaryRecipient: string
+  /** The same for sorting: a yes to one is not a yes to the other. */
+  sortRecipient: string
   // Empty string = a sensible built-in default model for the selected provider.
   aiModel: string
   anthropicApiKey: string
+  /** Providers whose key was pasted and not accepted yet (keyStates.ts). Never the keys. */
+  uncheckedKeys: string[]
   launchAtStartup: boolean
   // Allow whisperio://toggle|start|stop|cancel|send links to drive dictation (default OFF, fail closed).
   allowUrlControl: boolean
@@ -320,8 +324,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   aiServerKey: '',
   aiServerKeyServer: '',
   summaryRecipient: '',
+  sortRecipient: '',
   aiModel: '',
   anthropicApiKey: '',
+  uncheckedKeys: [],
   launchAtStartup: true,
   allowUrlControl: false,
   allowUrlStart: false,
@@ -576,6 +582,7 @@ export function loadSettings(): AppSettings {
   // Anything that is not one of the choices means never: a typing error in the file must not delete a history.
   if (!DELETE_AFTER_DAYS.includes(merged.deleteAfterDays)) merged.deleteAfterDays = 0
   if (merged.deleteAfterWhat !== 'all') merged.deleteAfterWhat = 'audio'
+  if (!Array.isArray(merged.uncheckedKeys)) merged.uncheckedKeys = []
   merged.customCategories = sanitizeCategories(merged.customCategories)
   return merged
 }

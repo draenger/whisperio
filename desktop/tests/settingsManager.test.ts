@@ -81,8 +81,10 @@ const DEFAULT_SETTINGS = {
   aiServerKey: '',
   aiServerKeyServer: '',
   summaryRecipient: '',
+  sortRecipient: '',
   aiModel: '',
   anthropicApiKey: '',
+  uncheckedKeys: [],
   launchAtStartup: true,
   allowUrlControl: false,
   allowUrlStart: false,
@@ -784,7 +786,9 @@ describe('silenceGate defaults and threshold clamp', () => {
     expect(loadWith({ silenceGateThresholdDbfs: 0 }).silenceGateThresholdDbfs).toBe(-30)
     expect(loadWith({ silenceGateThresholdDbfs: 'loud' }).silenceGateThresholdDbfs).toBe(-50)
     expect(loadWith({ silenceGateThresholdDbfs: null }).silenceGateThresholdDbfs).toBe(-50)
-  })  it('deletes old recordings only for one of the offered ages, and only the audio unless told otherwise', () => {
+  })
+
+  it('deletes old recordings only for one of the offered ages, and only the audio unless told otherwise', () => {
     expect(loadWith({}).deleteAfterDays).toBe(0)
     expect(loadWith({ deleteAfterDays: 30, deleteAfterWhat: 'all' })).toMatchObject({ deleteAfterDays: 30, deleteAfterWhat: 'all' })
     for (const bad of [1, -7, '30', null]) expect(loadWith({ deleteAfterDays: bad }).deleteAfterDays).toBe(0)

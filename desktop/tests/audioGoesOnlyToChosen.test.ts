@@ -3,19 +3,20 @@ import { join } from 'path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** The promise of the README: "Audio goes only to the provider you picked". Every way audio can leave, with a key for everyone. */
-const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, hosts: [] as string[], entry: {} as Record<string, unknown>, noted: [] as string[] }))
+const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, hosts: [] as string[], entry: {} as Record<string, unknown>, noted: [] as string[], unknown: 0 }))
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => h.settings, getActiveVocabulary: () => '' }))
 vi.mock('../src/main/recordingStore', () => ({
   getRecording: () => h.entry,
   getRecordingAudio: () => Buffer.from('audio'),
   updateRecording: async (_id: string, u: object) => ({ ...h.entry, ...u }),
-  noteAudioWentTo: async (_id: string, place: string) => { h.noted.push(place) }
+  noteAudioWentTo: async (_id: string, place: string) => { await new Promise((r) => setImmediate(r)); h.noted.push(place) }
 }))
 vi.mock('../src/main/localServer', () => ({ getServerStatus: () => ({ port: 8178 }), ensureManagedServerForUrl: async () => {} }))
 vi.mock('active-win', () => ({ default: vi.fn() }))
 // Nothing leaves this test: every request is noted and refused.
 const refuse = (url: string): never => {
   h.hosts.push(new URL(url).hostname)
+  if (h.noted.length === 0) h.unknown++
   throw new Error('offline')
 }
 vi.mock('electron', () => ({
@@ -68,7 +69,7 @@ const sent = async (run: () => Promise<unknown>, over: object): Promise<string[]
   return [...new Set(h.hosts)]
 }
 
-beforeEach(() => { h.hosts = []; h.noted = [] })
+beforeEach(() => { h.hosts = []; h.noted = []; h.unknown = 0 })
 
 describe('audio goes only to a chosen provider', () => {
   for (const [way, run] of Object.entries(PLAIN)) {
@@ -124,6 +125,16 @@ describe('audio goes only to a chosen provider', () => {
     h.noted = []
     await sent(() => reprocessRecording('1'), { providerChain: ['groq'] })
     expect(h.noted).toEqual([])
+  })
+
+  it('is written down before the first byte leaves, so a crash cannot hide it', async () => {
+    h.entry = { id: '1', filename: 'a.webm', provider: 'openai' }
+    await sent(() => reprocessRecording('1', WAV), { providerChain: ['groq'] })
+    h.noted = []
+    h.entry = { id: '1', filename: 'a.webm', provider: 'conversation' }
+    await sent(() => reprocessRecording('1'), { providerChain: ['deepgram'] })
+    expect([...new Set(h.hosts)]).toEqual([HOST.groq, HOST.deepgram])
+    expect(h.unknown).toBe(0)
   })
 
   it('the menu lists only engines that are ready, and says which ones are turned off', () => {
