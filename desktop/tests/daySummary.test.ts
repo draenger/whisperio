@@ -119,6 +119,9 @@ describe('summarizeDay', () => {
     h.settings.summaryRecipient = 'OpenAI'
     h.answer = ''
     expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('OpenAI did not give a summary') })
+    expect((await summarizeDay(DAY) as { message: string }).message).not.toContain('a lot of text')
+    h.notes = [note('a', at(2, 9), 'x'.repeat(30_000))]
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('may be more than the model takes') })
     h.answer = 'Short.'
     h.keep = false
     expect(await summarizeDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('deleted meanwhile') })

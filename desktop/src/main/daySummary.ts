@@ -19,6 +19,8 @@ export type DaySummaryResult =
 
 /** About 50 000 tokens. More than that no model here takes, and a part of a day would pass for the whole. */
 const MAX_CHARS = 200_000
+/** About 5 000 tokens: a small model may refuse that much. */
+const LONG_CHARS = 20_000
 const TIMEOUT_MS = 120_000
 
 /** Who gets the text, by a name the user knows. `onDevice` = it does not leave this computer. */
@@ -72,7 +74,7 @@ export async function summarizeDay(day: unknown, agreed?: unknown): Promise<DayS
     const aiProvider = settings.aiProvider || 'openai'
     const provider = await selectProvider({ ...settings, aiProvider }, buildCleanupCandidates(settings))
     const result = await summarizeNotes(text, day, provider, AbortSignal.timeout(TIMEOUT_MS))
-    if (!provider || !result.ok) return error(`${to.onDevice ? 'The local model' : to.name} did not give a summary. ${hint(settings)}`)
+    if (!provider || !result.ok) return error(`${to.onDevice ? 'The local model' : to.name} did not give a summary. ${hint(settings)}${text.length > LONG_CHARS ? ' This day has a lot of text, which may be more than the model takes.' : ''}`)
     // The chosen one was away and the model on this computer answered.
     const by = provider.id === aiProvider ? to.name : 'this computer'
     const digest: DayDigest = { text: result.text, at: Date.now(), by, from: notes.map((r) => r.id) }
