@@ -554,6 +554,9 @@ describe('settingsManager', () => {
   it.each([
     [{ aiModel: 'gpt-4o-mini' }, 'gpt-6-luna'],
     [{ aiModel: 'gpt-4.1-2025-04-14', aiProvider: 'openai', aiBaseUrl: 'https://api.openai.com' }, 'gpt-6-luna'],
+    [{ aiModel: 'gpt-5-nano' }, 'gpt-6-luna'],
+    [{ aiModel: 'o3-mini' }, 'gpt-6-luna'],
+    [{ aiModel: 'gpt-5.4-nano' }, 'gpt-5.4-nano'],
     [{ aiModel: '' }, ''],
     [{ aiModel: 'gpt-4o-mine' }, 'gpt-4o-mine'],
     [{ aiModel: 'gpt-4o-mini', aiBaseUrl: 'http://192.168.1.5:1234' }, 'gpt-4o-mini'],
