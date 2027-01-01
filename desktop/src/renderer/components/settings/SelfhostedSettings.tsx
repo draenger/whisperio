@@ -157,23 +157,25 @@ export function SelfhostedSettings({
 
   return (
     <>
-      {/* Mode toggle */}
-      <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
-        <button aria-pressed={mode === 'managed'} onClick={() => setMode('managed')} style={{
-          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
-          background: mode === 'managed' ? theme.accent : theme.bgTertiary,
-          color: mode === 'managed' ? theme.accentInk : theme.textMuted,
-          border: `1px solid ${mode === 'managed' ? theme.accent : theme.border}`,
-          borderRadius: '5px 0 0 5px', cursor: 'pointer'
-        }}>Whisperio Server</button>
-        <button aria-pressed={mode === 'manual'} onClick={() => setMode('manual')} style={{
-          flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
-          background: mode === 'manual' ? theme.accent : theme.bgTertiary,
-          color: mode === 'manual' ? theme.accentInk : theme.textMuted,
-          border: `1px solid ${mode === 'manual' ? theme.accent : theme.border}`,
-          borderRadius: '0 5px 5px 0', cursor: 'pointer'
-        }}>Custom Server</button>
-      </div>
+      {/* Where the app cannot start a model, it offers none: it would only be a big file that nothing uses. */}
+      {startsModels() && (
+        <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
+          <button aria-pressed={mode === 'managed'} onClick={() => setMode('managed')} style={{
+            flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
+            background: mode === 'managed' ? theme.accent : theme.bgTertiary,
+            color: mode === 'managed' ? theme.accentInk : theme.textMuted,
+            border: `1px solid ${mode === 'managed' ? theme.accent : theme.border}`,
+            borderRadius: '5px 0 0 5px', cursor: 'pointer'
+          }}>Whisperio Server</button>
+          <button aria-pressed={mode === 'manual'} onClick={() => setMode('manual')} style={{
+            flex: 1, padding: '6px', fontSize: '11px', fontWeight: 600, fontFamily: 'var(--wsp-font-sans)',
+            background: mode === 'manual' ? theme.accent : theme.bgTertiary,
+            color: mode === 'manual' ? theme.accentInk : theme.textMuted,
+            border: `1px solid ${mode === 'manual' ? theme.accent : theme.border}`,
+            borderRadius: '0 5px 5px 0', cursor: 'pointer'
+          }}>Custom Server</button>
+        </div>
+      )}
 
       {mode === 'manual' ? (
         <>
@@ -250,12 +252,6 @@ export function SelfhostedSettings({
               )}
             </div>
           )}
-          {serverStatus.platform !== 'win32' && (
-            <span style={{ ...s.hint, display: 'block', marginBottom: '8px' }}>
-              Auto-start available on Windows only. Install whisper-server manually and use Custom Server mode.
-            </span>
-          )}
-
           {problem && <div role="alert" style={{ fontSize: '12px', color: theme.danger, marginBottom: '8px' }}>{problem}</div>}
 
           {/* Model list */}
