@@ -31,9 +31,18 @@
 !macroend
 
 !macro customInstall
-  ; After update, relaunch the app automatically
+  ; After an update the app starts again, as the person and not as the installer: one for all accounts runs as an
+  ; administrator, and whatever it starts with Exec does too. So the desktop is asked to start it, and where there is none
+  ; nothing is started, because without it the plugin would start the app as an administrator after all.
+  ; With /S and --force-run electron-builder starts it, in the same way.
   ${If} $R9 == "1"
-    Exec '"$INSTDIR\Whisperio.exe"'
+    ${IfNot} ${Silent}
+    ${OrIfNot} ${isForceRun}
+      FindWindow $0 "Shell_TrayWnd"
+      ${If} $0 <> 0
+        ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 !macroend
 
