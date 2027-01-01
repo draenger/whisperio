@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 import WhisperioKit
 
 /// What the user is told and asked after notes were deleted, on iPhone, iPad and Mac alike. Nothing
@@ -7,7 +10,11 @@ struct DeletionCare: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var recordings: RecordingsStore
     @EnvironmentObject private var digests: DigestStore
+    @EnvironmentObject private var settings: SettingsStore
     @State private var question: RecordingsStore.LeftoverAudio?
+    /// How many old notes the schedule is about to delete for the first time on this device.
+    @State private var oldNotes: Int?
+    @AppStorage("autodelete.agreed.days") private var agreedDays = 0
 
     func body(content: Content) -> some View {
         content
@@ -30,22 +37,65 @@ struct DeletionCare: ViewModifier {
                     Text(daysText)
                 }
             }
+            .background {
+                Color.clear.alert("Delete old notes?", isPresented: askingAboutOldNotes, presenting: oldNotes) { _ in
+                    Button("Delete", role: .destructive) {
+                        agreedDays = settings.settings.autoDeleteAfterDays
+                        oldNotes = nil
+                        look()
+                    }
+                    Button("Turn off auto-delete", role: .cancel) {
+                        settings.settings.autoDeleteEnabled = false
+                        oldNotes = nil
+                    }
+                } message: { count in
+                    Text(oldNotesText(count))
+                }
+            }
             .onAppear(perform: look)
+            .onChange(of: settings.settings.autoDeleteEnabled) { _, on in if !on { agreedDays = 0 } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { look() } }
             .onChange(of: recordings.lastImportAt) { _, _ in look() }
     }
 
     @MainActor private func look() {
-        guard scenePhase == .active, question == nil, digests.undecided.isEmpty else { return }
+        guard scenePhase == .active, question == nil, oldNotes == nil, digests.undecided.isEmpty else { return }
+        deleteOldNotes()
+        guard oldNotes == nil, digests.undecided.isEmpty else { return }
         question = recordings.leftoverAudioToAskAbout()
+    }
+
+    /// Auto-clean (Storage & data), on every foreground. Off by default.
+    @MainActor private func deleteOldNotes() {
+        let s = settings.settings
+        guard s.autoDeleteEnabled else { return }
+        let due = AutoDeleteRule.due(recordings.items, afterDays: s.autoDeleteAfterDays)
+        guard !due.isEmpty else { return }
+        if AutoDelete.asksFirst, AutoDeleteRule.mustAsk(agreedDays: agreedDays, days: s.autoDeleteAfterDays) {
+            oldNotes = due.count
+            return
+        }
+        for r in due { recordings.delete(r, quietly: true) }
+    }
+
+    @MainActor private func oldNotesText(_ count: Int) -> String {
+        let days = settings.settings.autoDeleteAfterDays
+        let notes = count == 1 ? "1 note is" : "\(count) notes are"
+        let age = days == 1 ? "1 day" : "\(days) days"
+        let others = recordings.isCloudBacked ? ", also from your other devices with iCloud sync" : ""
+        return "Auto-delete is on. \(notes) older than \(age) and will be deleted with the audio\(others). "
+            + "After that it happens without asking. This can’t be undone."
     }
 
     // The buttons answer; closing in another way leaves the question for later.
     private var asking: Binding<Bool> {
         Binding(get: { question != nil }, set: { if !$0 { question = nil } })
     }
+    private var askingAboutOldNotes: Binding<Bool> {
+        Binding(get: { oldNotes != nil }, set: { if !$0 { oldNotes = nil } })
+    }
     private var askingAboutDays: Binding<Bool> {
-        Binding(get: { question == nil && !digests.undecided.isEmpty }, set: { _ in })
+        Binding(get: { question == nil && oldNotes == nil && !digests.undecided.isEmpty }, set: { _ in })
     }
 
     @MainActor private var daysText: String {
@@ -77,5 +127,17 @@ struct DeletionCare: ViewModifier {
             .padding(.horizontal, 16).padding(.bottom, 48)
             .transition(.opacity)
             .allowsHitTesting(false)
+    }
+}
+
+/// Until now the schedule ran on the iPhone only, although iPad and Mac showed the switch. Notes that
+/// stayed there for months must not disappear at the first start after the update.
+enum AutoDelete {
+    @MainActor static var asksFirst: Bool {
+        #if os(iOS)
+        return UIDevice.current.userInterfaceIdiom != .phone
+        #else
+        return true
+        #endif
     }
 }

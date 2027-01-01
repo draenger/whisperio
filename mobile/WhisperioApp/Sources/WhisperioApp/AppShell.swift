@@ -158,7 +158,6 @@ struct WZPhoneView: View {
             SharedStore.recordAppHeartbeat()
             consumePending()
             runAutoJournaling()
-            runAutoClean()
             if let url = incomingURL { handle(url); incomingURL = nil }
             if scenePhase == .active { restartSyncNudgeTimer() }
         }
@@ -170,7 +169,6 @@ struct WZPhoneView: View {
             if phase == .active {
                 consumePending()
                 runAutoJournaling()
-                runAutoClean()
                 // A CloudKit import can land silently while backgrounded (or without a push at
                 // all, if remote-notification wasn't delivered) — re-check on every foreground so
                 // a stalled sync always has recourse beyond waiting for a push. Every mode except
@@ -364,17 +362,6 @@ struct WZPhoneView: View {
                           toast: showToast,
                           seed: digestSeed,
                           startInManual: digestStartInManual)
-        }
-    }
-
-    // Auto-clean (Storage & data): erase recordings older than the user's retention window.
-    // Runs off the same foreground hooks as consumePending() — opt-in, off by default.
-    private func runAutoClean() {
-        guard AutoDelete.runsHere, settings.settings.autoDeleteEnabled else { return }
-        let days = max(1, settings.settings.autoDeleteAfterDays)
-        let cutoff = Date().addingTimeInterval(-Double(days) * 24 * 3600)
-        for r in recordings.items where r.timestamp < cutoff {
-            recordings.delete(r, quietly: true)
         }
     }
 

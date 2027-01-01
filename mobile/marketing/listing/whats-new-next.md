@@ -12,6 +12,8 @@ Copy into `whatsNew` of `en-US.json` and `pl.json` when the version is prepared.
 - Deleting a note now deletes its audio too, on every device that gets the deletion over iCloud, and the day summary made
   from it. Before, the audio file stayed on the device. "Erase all data" also clears the keyboard and the widgets.
 - Audio left behind by older versions: the app shows how much there is and asks whether to delete it.
+- Auto-delete works on iPad and Mac too, where the switch did nothing before. The first time it says how many notes it
+  would delete and asks.
 - If a copy of a deleted note is on your GitHub, the app says that it stays there.
 - The agreement to cloud transcription names every provider it covers.
 
@@ -26,5 +28,7 @@ Copy into `whatsNew` of `en-US.json` and `pl.json` when the version is prepared.
   podsumowanie dnia, które z niej powstało. Wcześniej plik z dźwiękiem zostawał. „Erase all data” czyści też klawiaturę
   i widżety.
 - Dźwięk pozostawiony przez starsze wersje: aplikacja pokazuje, ile go jest, i pyta, czy skasować.
+- Automatyczne kasowanie działa też na iPadzie i Macu, gdzie przełącznik dotąd nic nie robił. Za pierwszym razem aplikacja
+  mówi, ile notatek skasuje, i pyta.
 - Jeśli kopia skasowanej notatki jest na Twoim GitHubie, aplikacja mówi, że tam zostaje.
 - Zgoda na transkrypcję w chmurze wymienia wszystkich dostawców, których obejmuje.

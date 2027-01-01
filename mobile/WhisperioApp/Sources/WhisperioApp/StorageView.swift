@@ -57,7 +57,7 @@ struct StorageView: View {
                         autoCleanGroup
                         cleanupGroup
                         dangerGroup
-                        Text((AutoDelete.runsHere ? "Auto-clean runs quietly when you open Whisperio. " : "")
+                        Text("Auto-clean runs when you open Whisperio. \(AutoDelete.asksFirst ? "The first time it asks. " : "")"
                              + "GitHub mirrors are never touched from here.")
                             .font(WZFont.ui(13.5)).foregroundStyle(t.muted).lineSpacing(4)
                             .fixedSize(horizontal: false, vertical: true)
@@ -168,13 +168,11 @@ struct StorageView: View {
 
     private var autoCleanGroup: some View {
         SettGroup(title: "Auto-clean") {
-            if AutoDelete.runsHere {
-                SettRow(icon: "trash", label: "Auto-delete transcripts",
-                        sub: "Erase notes & audio on a schedule") {
-                    WToggle(on: autoDeleteBinding)
-                }
+            SettRow(icon: "trash", label: "Auto-delete transcripts",
+                    sub: "Erase notes & audio on a schedule") {
+                WToggle(on: autoDeleteBinding)
             }
-            if AutoDelete.runsHere, settings.settings.autoDeleteEnabled {
+            if settings.settings.autoDeleteEnabled {
                 Segmented(value: afterDaysBinding,
                           options: [(id: "1d", label: "After 1 day"),
                                     (id: "7d", label: "7 days"),
@@ -358,17 +356,6 @@ struct StorageView: View {
         if mb < 0.1 { return String(format: "%.0f KB", max(1, Double(bytes) / 1024)) }
         if mb < 1000 { return String(format: mb < 10 ? "%.1f MB" : "%.0f MB", mb) }
         return String(format: "%.1f GB", mb / 1024)
-    }
-}
-
-/// Deleting old notes runs on the iPhone only. Elsewhere the switch did nothing, so it is not shown.
-enum AutoDelete {
-    @MainActor static var runsHere: Bool {
-        #if os(iOS)
-        return UIDevice.current.userInterfaceIdiom == .phone
-        #else
-        return false
-        #endif
     }
 }
 
