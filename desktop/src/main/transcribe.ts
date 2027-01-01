@@ -1260,6 +1260,10 @@ function openAITranscribeDiarized(
   parts.push(Buffer.from(
     `--${boundary}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\ndiarized_json\r\n`
   ))
+  // Without it OpenAI refuses everything longer than 30 seconds.
+  parts.push(Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="chunking_strategy"\r\n\r\nauto\r\n`
+  ))
 
   if (language && language !== 'auto') {
     parts.push(Buffer.from(
