@@ -177,6 +177,17 @@ describe('SelfhostedSettings — cancel an in-progress model download', () => {
   })
 })
 
+describe('SelfhostedSettings — a download that fails', () => {
+  it('says so and offers the model again', async () => {
+    mockModelsApi({ available: vi.fn().mockResolvedValue([{ id: 'base', name: 'Base', filename: 'base.bin', size: '1 MB', description: '' }]) })
+    window.api.models.download = vi.fn().mockRejectedValue(new Error('offline'))
+    render(createElement(SelfhostedSettings, selfhostedProps()))
+    fireEvent.click(await screen.findByText('Get'))
+    expect((await screen.findByRole('alert')).textContent).toContain('not downloaded')
+    expect(screen.getByText('Get')).toBeTruthy()
+  })
+})
+
 describe('SettingsForm — settings.load() failure handling', () => {
   function mockCoreApi(overrides: { load?: ReturnType<typeof vi.fn> } = {}): void {
     const load = overrides.load ?? vi.fn().mockResolvedValue({})
@@ -233,6 +244,33 @@ describe('SettingsForm — settings.load() failure handling', () => {
     load.mockResolvedValue({ providerChain: ['openai'], openaiApiKey: 'sk-old', unreadableKeys: [] })
     fireEvent.click(screen.getByText('Try again'))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('a local model that was just started stays set up when another setting is changed', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiBaseUrl: '' }) })
+    const none = (): (() => void) => () => {}
+    const model = { id: 'base', name: 'Base', filename: 'ggml-base.bin', size: '1 MB', description: '' }
+    const start = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValue({ status: 'running', model: 'ggml-base.bin', port: 8178, platform: 'win32' })
+    Object.assign(window.api, {
+      models: { available: async () => [model], local: async () => [{ ...model, downloaded: true }], onDownloadProgress: none },
+      server: { status: async () => ({ status: 'stopped', model: null, port: 8178, platform: 'win32' }), onStatusChanged: none, start }
+    })
+    const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Local Model' }))
+    const pick = await screen.findByLabelText('Start the local server with a model') as HTMLSelectElement
+    await waitFor(() => expect(pick.disabled).toBe(false))
+    fireEvent.change(pick, { target: { value: 'ggml-base.bin' } })
+    expect((await screen.findByRole('alert')).textContent).toContain('did not start')
+    fireEvent.change(pick, { target: { value: 'ggml-base.bin' } })
+    const working = { openaiBaseUrl: 'http://127.0.0.1:8178', whisperModel: 'ggml-base', providerChain: ['openai', 'selfhosted'] }
+    await waitFor(() => expect(save.mock.calls.at(-1)?.[0]).toMatchObject(working))
+    save.mockClear()
+    fireEvent.change(screen.getByPlaceholderText(/comma-separated terms/), { target: { value: 'Names' } })
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls.at(-1)![0]).toMatchObject(working)
   })
 
   it('"Try again" saves a typed key first, and keeps it in the field when it cannot be saved', async () => {

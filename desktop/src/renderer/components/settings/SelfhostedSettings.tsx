@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type ReactElement } from 'react'
+import { useState, useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
 import { serverOrigin } from '../../../shared/serverOrigin'
 import { ApiKeyField } from './ApiKeyField'
@@ -14,14 +14,18 @@ export interface SelfhostedSettingsProps {
   /** The server that key was entered for. */
   sttApiKeyServer: string
   setSttApiKey: (v: string) => void
+  /** The app's own server runs: dictation may use it from now on. */
+  onServerStarted?: () => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
 }
 
+const DOWNLOAD_FAILED = 'The model was not downloaded. Check your connection and the free space on your disk, then try again.'
+
 export function SelfhostedSettings({
   openaiBaseUrl, setOpenaiBaseUrl,
   whisperModel, setWhisperModel,
-  sttApiKey, sttApiKeyServer, setSttApiKey,
+  sttApiKey, sttApiKeyServer, setSttApiKey, onServerStarted,
   s, theme
 }: SelfhostedSettingsProps): ReactElement {
   const [mode, setMode] = useState<'managed' | 'manual'>(openaiBaseUrl && !openaiBaseUrl.includes('127.0.0.1:8178') ? 'manual' : 'managed')
@@ -36,6 +40,8 @@ export function SelfhostedSettings({
   // `downloading`/onDownloadProgress plumbing above, keyed by `custom:<filename>`.
   const [customUrl, setCustomUrl] = useState('')
   const [customFilename, setCustomFilename] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const cancelled = useRef(new Set<string>())
 
   const refresh = useCallback(async () => {
     const [avail, local, srv] = await Promise.all([
@@ -71,11 +77,13 @@ export function SelfhostedSettings({
     const finalFilename = filename.endsWith('.bin') ? filename : filename + '.bin'
     const customId = `custom:${finalFilename}`
     setDownloading((prev) => ({ ...prev, [customId]: 0 }))
+    setProblem(null)
     try {
       await window.api.models.downloadCustom(customUrl.trim(), finalFilename)
       setCustomUrl('')
       setCustomFilename('')
     } catch {
+      setProblem(DOWNLOAD_FAILED)
       setDownloading((prev) => {
         const next = { ...prev }
         delete next[customId]
@@ -83,6 +91,35 @@ export function SelfhostedSettings({
       })
     }
   }, [customUrl, customFilename])
+
+  const handleDownload = async (id: string): Promise<void> => {
+    setProblem(null)
+    cancelled.current.delete(id)
+    setDownloading((p) => ({ ...p, [id]: 0 }))
+    try {
+      await window.api.models.download(id)
+    } catch {
+      if (cancelled.current.has(id)) return
+      setProblem(DOWNLOAD_FAILED)
+      setDownloading((p) => { const n = { ...p }; delete n[id]; return n })
+    }
+  }
+
+  const handleStart = async (filename: string): Promise<void> => {
+    setProblem(null)
+    setServerStarting(true)
+    try {
+      const { port } = await window.api.server.start(filename)
+      // Through the form, which saves it. Saved past the form, its next save put the old, empty address back.
+      setOpenaiBaseUrl(`http://127.0.0.1:${port}`)
+      setWhisperModel(filename.replace('.bin', ''))
+      onServerStarted?.()
+    } catch {
+      setProblem('The local model did not start. Try again, or choose a smaller model.')
+    }
+    setServerStarting(false)
+    refresh()
+  }
 
   const server = serverOrigin(openaiBaseUrl)
   /** Saved for another server, so it is neither shown nor sent here. It is back when the old address is. */
@@ -157,23 +194,7 @@ export function SelfhostedSettings({
                   style={{ background: 'transparent', border: `1px solid ${theme.border}`, borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.danger, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)' }}>Stop</button>
               ) : (
                 <select aria-label="Start the local server with a model" disabled={serverStarting || downloaded.length === 0}
-                  onChange={async (e) => {
-                    if (!e.target.value) return
-                    setServerStarting(true)
-                    try {
-                      await window.api.server.start(e.target.value)
-                      const settings = await window.api.settings.load()
-                      const chain = settings.providerChain || ['openai']
-                      if (!chain.includes('selfhosted')) chain.push('selfhosted')
-                      await window.api.settings.save({
-                        openaiBaseUrl: `http://127.0.0.1:${serverStatus.port}`,
-                        whisperModel: e.target.value.replace('.bin', ''),
-                        providerChain: chain
-                      })
-                    } catch { setServerStarting(false) }
-                    refresh()
-                    e.target.value = ''
-                  }}
+                  onChange={(e) => { if (e.target.value) void handleStart(e.target.value); e.target.value = '' }}
                   style={{ ...s.select, width: 'auto', padding: '3px 8px', fontSize: '10px' }}>
                   <option value="">{serverStarting ? 'Starting...' : 'Start...'}</option>
                   {downloaded.map((m) => <option key={m.filename} value={m.filename}>{m.name}</option>)}
@@ -186,6 +207,8 @@ export function SelfhostedSettings({
               Auto-start available on Windows only. Install whisper-server manually and use Custom Server mode.
             </span>
           )}
+
+          {problem && <div role="alert" style={{ fontSize: '12px', color: theme.danger, marginBottom: '8px' }}>{problem}</div>}
 
           {/* Model list */}
           <div style={s.label}>Models</div>
@@ -218,6 +241,7 @@ export function SelfhostedSettings({
                       <span style={{ fontSize: '10px', color: theme.accent }}>{progress}%</span>
                       <button
                         onClick={async () => {
+                          cancelled.current.add(model.id)
                           const ok = await window.api.models.cancelDownload(model.id)
                           if (!ok) {
                             console.warn(`[SettingsForm] cancelDownload(${model.id}) reported no active download`)
@@ -228,7 +252,7 @@ export function SelfhostedSettings({
                       >Cancel</button>
                     </div>
                   ) : (
-                    <button aria-label={`Get ${model.name}`} onClick={() => { setDownloading((p) => ({ ...p, [model.id]: 0 })); window.api.models.download(model.id) }}
+                    <button aria-label={`Get ${model.name}`} onClick={() => void handleDownload(model.id)}
                       style={{ background: theme.accent, border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '10px', color: theme.accentInk, cursor: 'pointer', fontWeight: 500, fontFamily: 'var(--wsp-font-sans)' }}>Get</button>
                   )}
                 </div>

@@ -26,7 +26,7 @@
 <sub>Zrzuty z działającej aplikacji na komputer (następna wersja, Linux) z przykładowymi danymi. Aplikacja na komputer jest po angielsku.</sub>
 
 <!-- Usunąć przy wydaniu następnej wersji na komputer. -->
-> Ten opis dotyczy następnej wersji, która jeszcze nie wyszła. Do pobrania jest teraz 1.6.0, więc części opisanych tu rzeczy w niej nie ma.
+> Ten opis dotyczy następnej wersji, która jeszcze nie wyszła. Do pobrania jest teraz starsza, więc części opisanych tu rzeczy w niej nie ma.
 
 ## Co robi
 

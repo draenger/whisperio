@@ -26,7 +26,7 @@
 <sub>Screenshots of the running desktop app (next version, Linux) with sample data.</sub>
 
 <!-- Remove this note when the next desktop version is released. -->
-> This page describes the next version, which is not released yet. The version you can download now is 1.6.0, so some of what you read here is not in it.
+> This page describes the next version, which is not released yet. The version you can download now is older, so some of what you read here is not in it.
 
 ## What it does
 

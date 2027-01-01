@@ -1033,6 +1033,14 @@ describe('hotkeyManager', () => {
     expect(mockHandleCommandError).not.toHaveBeenCalled()
   })
 
+  it('registering again leaves no listener behind', () => {
+    const on = vi.mocked(mockIpcOn)
+    mod.registerHotkey()
+    const added = on.mock.calls.map((c) => c[0])
+    mod.unregisterHotkey()
+    expect(vi.mocked(mockIpcRemoveListener).mock.calls.map((c) => c[0]).sort()).toEqual(added.sort())
+  })
+
   it('Escape also ends a command that is still being transcribed, but not a dictation', async () => {
     mockSettings.commandHotkey = 'Ctrl+Shift+C'
     const held = new Set<string>()
@@ -1045,6 +1053,8 @@ describe('hotkeyManager', () => {
     await run('Ctrl+Shift+C')()
     await run('Ctrl+Shift+C')()
     expect(mod.getState()).toBe('transcribing')
+    expect(held.has('Escape')).toBe(true)
+    mod.reRegisterHotkeys() // a setting was saved in the meantime
     expect(held.has('Escape')).toBe(true)
     run('Escape')()
     expect(mod.getState()).toBe('idle')

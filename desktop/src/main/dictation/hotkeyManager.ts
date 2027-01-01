@@ -851,8 +851,9 @@ export function registerHotkey(): void {
     }
   }
 
-  // Saving the settings registers everything again; a dictation in progress still needs its Escape.
-  if (isCapturing(state) && !isConversation()) globalShortcut.register('Escape', cancel)
+  // Saving the settings registers everything again; a dictation in progress still needs its Escape,
+  // and so does a command until its answer is there.
+  if ((isCapturing(state) && !isConversation()) || (state === 'transcribing' && (activeSessionIsCommand || rewriting))) globalShortcut.register('Escape', cancel)
 
   ipcMain.on('dictation:cancel', guardedCancel)
   ipcMain.on('dictation:stop', guardedStop)
@@ -913,6 +914,7 @@ export function unregisterHotkey(): void {
   ipcMain.removeListener('dictation:bar-shown', guardedBarShown)
   ipcMain.removeListener('dictation:bar-ready', guardedBarReady)
   ipcMain.removeListener('dictation:bar-visible', guardedBarVisible)
+  ipcMain.removeListener('dictation:level', guardedLevel)
   ipcMain.removeHandler('dictation:result')
 }
 

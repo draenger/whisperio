@@ -65,7 +65,7 @@ export function ProvidersTab({
   providerChain: string[]
   /** Shown under the key once it can be tried. */
   tryIt?: ReactElement | null
-  setProviderChain: (v: string[]) => void
+  setProviderChain: (v: string[] | ((now: string[]) => string[])) => void
   apiKey: string
   setApiKey: (v: string) => void
   openaiBaseUrl: string
@@ -312,6 +312,7 @@ export function ProvidersTab({
                         sttApiKey={sttApiKey}
                         sttApiKeyServer={sttApiKeyServer}
                         setSttApiKey={setSttApiKey}
+                        onServerStarted={() => setProviderChain((now) => (now.includes('selfhosted') ? now : [...now, 'selfhosted']))}
                         s={s}
                         theme={theme}
                       />
