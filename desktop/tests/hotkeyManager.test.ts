@@ -168,6 +168,71 @@ describe('hotkeyManager', () => {
     vi.advanceTimersByTime(250)
   }
 
+  describe('Undo after Escape', () => {
+    const TARGET = { hwnd: 7, pid: 70 }
+    const on = (name: string): ((e: unknown, ...a: unknown[]) => unknown) => mockIpcOn.mock.calls.findLast((c) => c[0] === name)![1] as never
+    const sent = (name: string): unknown[][] => mockSendToPrimaryOverlay.mock.calls.filter((c) => c[0] === name)
+    const offered = (): unknown => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:undo-offer').at(-1)?.[1]
+    let press: () => Promise<void>
+    const record = async (ms: number): Promise<void> => {
+      await press()
+      on('dictation:mic-live')(OWN_FRAME, true)
+      vi.advanceTimersByTime(ms)
+    }
+    beforeEach(() => {
+      vi.useFakeTimers()
+      mockCaptureTargetWindow.mockReturnValue(TARGET)
+      mod.registerHotkey()
+      press = mockRegister.mock.calls[0][1] as () => Promise<void>
+    })
+    afterEach(() => { mockCaptureTargetWindow.mockReset() })
+
+    it('keeps the recording only in the window, and transcribes it after all for the window where it began', async () => {
+      await record(5000)
+      on('dictation:cancel')(OWN_FRAME)
+      expect(mod.getState()).toBe('idle')
+      expect(offered()).toBe(true)
+      expect(mockDropDraft).toHaveBeenCalled() // nothing stays on disk
+      expect(mockSendToPrimaryOverlay.mock.calls.map((c) => c[0]).indexOf('dictation:set-aside')).toBeLessThan(mockSendToPrimaryOverlay.mock.calls.map((c) => c[0]).indexOf('dictation:cancel'))
+
+      on('dictation:undo-cancel')(OWN_FRAME)
+      expect(mod.getState()).toBe('transcribing')
+      const id = sent('dictation:undo').at(-1)![1] as number
+      const result = mockIpcHandle.mock.calls.findLast((c) => c[0] === 'dictation:result')![1] as (e: unknown, t: string, id: number) => Promise<void>
+      await result(OWN_FRAME, 'Hello', id)
+      expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.objectContaining({ target: TARGET, onlyInTarget: true }))
+      on('dictation:undo-cancel')(OWN_FRAME)
+      expect(sent('dictation:undo')).toHaveLength(1)
+    })
+
+    it('after six seconds, or with the next dictation, it is gone', async () => {
+      await record(5000)
+      on('dictation:cancel')(OWN_FRAME)
+      vi.advanceTimersByTime(6100)
+      expect([offered(), sent('dictation:forget').length]).toEqual([false, 1])
+      on('dictation:undo-cancel')(OWN_FRAME)
+      expect(mod.getState()).toBe('idle')
+
+      vi.advanceTimersByTime(1000)
+      await record(5000)
+      on('dictation:cancel')(OWN_FRAME)
+      vi.advanceTimersByTime(1000)
+      await press()
+      expect([offered(), sent('dictation:forget').length]).toEqual([false, 2])
+    })
+
+    it('is not offered for a recording under two seconds, or once the text is being made', async () => {
+      await record(1500)
+      on('dictation:cancel')(OWN_FRAME)
+      expect(offered()).toBeUndefined()
+      vi.advanceTimersByTime(1000)
+      await record(5000)
+      await press()
+      on('dictation:cancel')(OWN_FRAME)
+      expect(offered()).toBeUndefined()
+    })
+  })
+
   describe('silence', () => {
     const stop = (why?: string): void => (mockIpcOn.mock.calls.findLast((c) => c[0] === 'dictation:stop') as unknown[] as [string, (e: unknown, why?: string) => void])[1](OWN_FRAME, why)
     const begin = async (): Promise<void> => {
@@ -338,6 +403,57 @@ describe('hotkeyManager', () => {
       expect(mockDropDraft).toHaveBeenCalledWith(lastSession()) // the part that is still on a full disk
       click('save')
       expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    describe('that is in the history', () => {
+      const saved = (): ReturnType<typeof clip> & { recordingId: string } => ({ ...clip(), recordingId: 'rec-1' })
+      const inHistory = (): unknown => mockBroadcastToOverlays.mock.calls.filter((c) => c[0] === 'dictation:waiting-saved').at(-1)?.[1]
+      const barShown = (): boolean => mockShowOverlay.mock.invocationCallOrder.at(-1)! > (mockHideOverlay.mock.invocationCallOrder.at(-1) ?? 0)
+
+      it('is offered too, for half a minute, and is never deleted or saved twice', async () => {
+        await dictateInVain(saved())
+        expect([waiting(), inHistory(), barShown()]).toEqual([1, true, true])
+        mockDropDraft.mockReset()
+        click('save')
+        expect(save).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(29_000)
+        expect(barShown()).toBe(true)
+        await vi.advanceTimersByTimeAsync(2000)
+        expect([waiting(), barShown()]).toEqual([0, false])
+
+        vi.advanceTimersByTime(1000)
+        await dictateInVain(saved())
+        click('discard')
+        expect(waiting()).toBe(0)
+        expect(mockDropDraft).not.toHaveBeenCalled()
+      })
+
+      it('"Try again" works the same, but not for one that was deleted there or has its text', async () => {
+        const outdated = vi.fn(() => false)
+        mod.setUnsavedActions({ transcribe, save, outdated })
+        await dictateInVain(saved())
+        transcribe.mockResolvedValue('Hello')
+        click('retry')
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(mockAutoPaste).toHaveBeenCalledWith('Hello', expect.objectContaining({ target: TARGET, onlyInTarget: true }))
+
+        transcribe.mockClear()
+        outdated.mockReturnValue(true)
+        await dictateInVain(saved())
+        click('retry')
+        expect(transcribe).not.toHaveBeenCalled()
+        expect(barShown()).toBe(false)
+      })
+
+      it('makes room for the next dictation; one that is not saved stays', async () => {
+        await dictateInVain()
+        vi.advanceTimersByTime(2000)
+        await dictateInVain(saved())
+        expect(waiting()).toBe(2)
+        vi.advanceTimersByTime(2000)
+        await press()
+        expect([waiting(), inHistory()]).toEqual([1, false])
+      })
     })
 
     it('a spoken command is not kept, and neither is the audio of an old session', async () => {

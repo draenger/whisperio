@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement } from 'react'
-import { render, waitFor, cleanup } from '@testing-library/react'
+import { act, fireEvent, render, waitFor, cleanup } from '@testing-library/react'
 import { ThemeProvider, useTheme } from '../src/renderer/ThemeContext'
 
 /**
@@ -92,6 +92,46 @@ describe('ThemeProvider data-theme/data-accent stamping', () => {
       expect(document.documentElement.dataset.theme).toBe('dark')
       expect(document.documentElement.dataset.accent).toBe('teal')
     })
+  })
+
+  it('"system" follows the system, also when it changes, and a chosen theme does not', async () => {
+    let changed = (): void => {}
+    const query = { matches: true, addEventListener: (_: string, fn: () => void) => { changed = fn }, removeEventListener: vi.fn() }
+    vi.stubGlobal('matchMedia', () => query)
+    try {
+      mockSettingsApi({ theme: 'system' })
+      renderProvider()
+      await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'))
+      query.matches = false
+      act(() => changed())
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      cleanup()
+      query.matches = true
+      const api = mockSettingsApi({ theme: 'dark', accentColor: 'blue' })
+      renderProvider()
+      await waitFor(() => expect(document.documentElement.dataset.accent).toBe('blue'))
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      expect(api.save).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('the text size comes from the settings, and Ctrl with +, - and 0 changes and saves it', async () => {
+    const api = mockSettingsApi({ textSize: 125 })
+    renderProvider()
+    const zoom = (): string => document.body.style.getPropertyValue('zoom')
+    await waitFor(() => expect(zoom()).toBe('1.25'))
+    fireEvent.keyDown(window, { key: '=', ctrlKey: true })
+    expect(zoom()).toBe('1.4')
+    fireEvent.keyDown(window, { key: '+', ctrlKey: true })
+    expect(zoom()).toBe('1.4') // the biggest
+    fireEvent.keyDown(window, { key: '-', ctrlKey: true })
+    expect(api.save).toHaveBeenLastCalledWith({ textSize: 125 })
+    fireEvent.keyDown(window, { key: '0', ctrlKey: true })
+    expect(zoom()).toBe('1')
+    fireEvent.keyDown(window, { key: '+' })
+    expect(zoom()).toBe('1')
   })
 
   it('falls back to dark when the persisted theme value is unrecognized', async () => {

@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({ netFetch: vi.fn(), starts: false }))
+vi.mock('../src/main/netFetch', () => ({ netFetch: h.netFetch }))
+vi.mock('../src/main/localServer', () => ({ managedServerCanStart: () => h.starts }))
+vi.mock('electron', () => ({ app: {}, net: {}, BrowserWindow: {} }))
+import { checkOwnServer } from '../src/main/serverCheck'
+import { fullAddress } from '../src/shared/serverOrigin'
+
+/** Path -> status, or what it throws. */
+const server = (paths: Record<string, number | Error>, type = 'application/json'): void => {
+  h.netFetch.mockImplementation(async (url: string) => {
+    const answer = paths[new URL(url).pathname] ?? 404
+    if (answer instanceof Error) throw answer
+    return new Response('{}', { status: answer, headers: { 'content-type': type } })
+  })
+}
+const urls = (): string[] => h.netFetch.mock.calls.map(([url]) => url as string)
+
+beforeEach(() => { h.netFetch.mockReset(); h.starts = false })
+
+describe('the address as it was meant', () => {
+  it.each([
+    ['localhost:8080', 'http://localhost:8080'], ['192.168.1.5:9000/v1', 'http://192.168.1.5:9000/v1'], ['nas:9000', 'http://nas:9000'],
+    ['box.lan/v1/', 'http://box.lan/v1'], ['stt.example.com/v1', 'https://stt.example.com/v1'], [' http://nas/v1/ ', 'http://nas/v1'],
+    ['http://nas:8080/inference', 'http://nas:8080'], ['https://a.example/v1/audio/transcriptions', 'https://a.example/v1'],
+    ['http://nas.local:9000/other', 'http://nas.local:9000/other'], ['', ''], ['not an address', 'not an address']
+  ])('%j -> %j', (typed, full) => expect(fullAddress(typed)).toBe(full))
+})
+
+describe('checking an own server', () => {
+  it('sends no audio and asks only the address that was entered', async () => {
+    server({ '/v1/audio/transcriptions': 400 })
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: true })
+    expect(urls()).toEqual(['http://nas:9000/v1/audio/transcriptions'])
+    const { body, headers } = h.netFetch.mock.calls[0][1]
+    expect(body).not.toContain('filename')
+    expect(body.length).toBeLessThan(200)
+    expect(headers).not.toHaveProperty('Authorization')
+  })
+
+  it('takes the key along only to the server it was entered for', async () => {
+    server({ '/inference': 200 })
+    await checkOwnServer('http://nas:9000', 'secret', 'http://nas:9000', '')
+    await checkOwnServer('http://nas:9001', 'secret', 'http://nas:9000', '')
+    expect(h.netFetch.mock.calls.map(([, init]) => init.headers.Authorization)).toEqual(['Bearer secret', undefined])
+  })
+
+  it.each([
+    ['', /Enter the address/], ['not an address', /not an address/], ['ftp://nas', /not an address/]
+  ])('%j: asks nobody', async (address, message) => {
+    expect(await checkOwnServer(address, 'k', '', '')).toMatchObject({ ok: false, message: expect.stringMatching(message) })
+    expect(h.netFetch).not.toHaveBeenCalled()
+  })
+
+  it('a half address is completed first, and http:// on the internet is not asked at all', async () => {
+    expect(await checkOwnServer('localhost:8080', '', '', '')).toMatchObject({ ok: false, suggestion: 'http://localhost:8080' })
+    expect(await checkOwnServer('http://stt.example.com/v1', 'k', 'http://stt.example.com', '')).toMatchObject({ ok: false, suggestion: 'https://stt.example.com/v1' })
+    expect(h.netFetch).not.toHaveBeenCalled()
+  })
+
+  it('a dead server says what to do', async () => {
+    server({ '/inference': new TypeError('net::ERR_CONNECTION_REFUSED') })
+    expect(await checkOwnServer('http://localhost:8080', '', '', '')).toEqual({ ok: false, message: 'No answer from localhost:8080. Start the server, and check the address and the port.' })
+    server({ '/inference': Object.assign(new Error('late'), { name: 'TimeoutError' }) })
+    expect((await checkOwnServer('http://localhost:8080', '', '', '')).message).toContain('did not answer in time')
+  })
+
+  it('a wrong path: offers the right one on the same server, or explains both', async () => {
+    server({ '/v1/audio/transcriptions': 422 })
+    expect(await checkOwnServer('http://nas:9000', '', '', '')).toMatchObject({ ok: false, suggestion: 'http://nas:9000/v1' })
+    server({ '/inference': 400 })
+    expect(await checkOwnServer('http://nas:9000/v1', '', '', '')).toMatchObject({ ok: false, suggestion: 'http://nas:9000' })
+    server({})
+    const neither = await checkOwnServer('http://nas:9000', '', '', '')
+    expect(neither).toMatchObject({ ok: false, message: expect.stringContaining('/v1') })
+    expect(neither.suggestion).toBeUndefined()
+    expect(new Set(urls().map((u) => new URL(u).origin))).toEqual(new Set(['http://nas:9000']))
+  })
+
+  it('a web page that answers everything is not a speech server', async () => {
+    server({ '/inference': 200, '/v1/audio/transcriptions': 200 }, 'text/html; charset=utf-8')
+    expect((await checkOwnServer('http://router.local', '', '', '')).ok).toBe(false)
+  })
+
+  it.each([[401, '', /needs a key/], [401, 'k', /does not accept this key/], [503, '', /model is loaded/]])('status %s with key %j', async (status, key, message) => {
+    server({ '/inference': status })
+    expect(await checkOwnServer('http://nas', key, 'http://nas', '')).toMatchObject({ ok: false, message: expect.stringMatching(message) })
+  })
+
+  it("the app's own server may be stopped: it starts by itself, so nobody is asked", async () => {
+    h.starts = true
+    expect((await checkOwnServer('http://127.0.0.1:8178', '', '', 'ggml-base')).ok).toBe(true)
+    expect(h.netFetch).not.toHaveBeenCalled()
+  })
+})

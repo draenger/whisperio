@@ -187,6 +187,7 @@ beforeEach(async () => {
     dictation: {
       onActivate: on('dictation:activate'), onActivateOutput: on('dictation:activate-output'),
       onActivateConversation: on('dictation:activate-conversation'), onDeactivate: on('dictation:deactivate'),
+      onSetAside: on('dictation:set-aside'), onUndo: on('dictation:undo'), onForget: on('dictation:forget'), onUndoOffer: on('dictation:undo-offer'), requestUndo: send('dictation:undo-cancel'),
       onPause: on('dictation:pause'), onCancel: on('dictation:cancel'), onStateChanged: on('dictation:state-changed'),
       onOverlayInfo: on('dictation:overlay-info'), onMicLive: on('dictation:mic-live'), onPasted: on('dictation:pasted'),
       sendResult: invoke('dictation:result'), requestStop: send('dictation:stop'), reportMicLive: send('dictation:mic-live'),
@@ -530,6 +531,22 @@ describe('the command hotkey during a dictation', () => {
     expect(drafts.recoverDraft).not.toHaveBeenCalled()
     expect(drafts.dropDraft).toHaveBeenCalledTimes(1)
   })
+})
+
+it('Undo after Escape: the microphone is closed the whole time, and the text comes after all', async () => {
+  paste.mockClear()
+  await EVENTS.dictate()
+  await flush(3000)
+  expect(open).toBe(1)
+  await EVENTS.escape()
+  await flush(1)
+  expect(open).toBe(0)
+  expect(bus.tray).toBe(false)
+  const undo = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!
+  await act(async () => { undo.click() })
+  await flush(500)
+  expect(open).toBe(0)
+  expect(paste as unknown as ReturnType<typeof vi.fn>).toHaveBeenCalledWith('two words', expect.objectContaining({ onlyInTarget: true }))
 })
 
 it('Escape still cancels after the settings were saved in the middle of a dictation', async () => {

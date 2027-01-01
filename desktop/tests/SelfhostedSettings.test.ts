@@ -61,3 +61,15 @@ it('asks for the address first', () => {
   address('http://nas')
   expect(keyField().disabled).toBe(false)
 })
+
+it.each([['Linux x86_64', false], ['MacIntel', false], ['Win32', true]])('on %s models to download are offered: %s', async (platform, offered) => {
+  Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
+  try {
+    show('')
+    expect(!!screen.queryByText('Whisperio Server')).toBe(offered)
+    expect(!!screen.queryByText('Custom model URL')).toBe(offered)
+    expect(!!screen.queryByLabelText('Server URL')).toBe(!offered)
+  } finally {
+    Reflect.deleteProperty(navigator, 'platform') // the one of jsdom is back
+  }
+})

@@ -133,6 +133,36 @@ describe('useDictation — the size of a conversation', () => {
   })
 })
 
+describe('useDictation: undo after a cancel', () => {
+  it('closes the microphone at once, and sends the recording only after "Undo"', async () => {
+    const { transcribe, save, sendResult, reportMicLive } = mockApi({ saveRecordings: true })
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startRecording(1) })
+    act(() => { result.current.setAside(); result.current.cancelRecording() })
+    expect(reportMicLive).toHaveBeenLastCalledWith(false)
+    expect(transcribe).not.toHaveBeenCalled()
+    await act(async () => { await result.current.undoCancel(5) })
+    expect(save.mock.calls[0][0].byteLength).toBe(2000)
+    expect(transcribe).toHaveBeenCalledTimes(1)
+    expect(sendResult).toHaveBeenCalledWith('hello world', 5)
+  })
+
+  it.each(['forget', 'start'])('nothing is left after %s', async (what) => {
+    const { transcribe, sendResult } = mockApi({ saveRecordings: true })
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startRecording(1) })
+    act(() => result.current.setAside())
+    if (what === 'forget') act(() => result.current.forgetRecording())
+    else {
+      await act(async () => { await result.current.startRecording(2) })
+      act(() => result.current.cancelRecording())
+    }
+    await act(async () => { await result.current.undoCancel(5) })
+    expect(transcribe).not.toHaveBeenCalled()
+    expect(sendResult).toHaveBeenCalledWith('', 5, 'empty')
+  })
+})
+
 describe('useDictation — saveRecordings gate', () => {
   it('does not call recordings.save when settings.saveRecordings is false', async () => {
     const { save, update, transcribe, sendResult } = mockApi({ saveRecordings: false })

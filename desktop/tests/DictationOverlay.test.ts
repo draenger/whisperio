@@ -15,6 +15,7 @@ const listeners: Record<string, (value?: unknown) => void> = {}
 const load = vi.fn()
 const requestCancel = vi.fn()
 const decideUnsaved = vi.fn()
+const requestUndo = vi.fn()
 
 beforeEach(() => {
   load.mockReset()
@@ -24,7 +25,7 @@ beforeEach(() => {
   // @ts-expect-error only what this component uses
   window.api = {
     settings: { load },
-    dictation: { requestCancel, decideUnsaved, ...Object.fromEntries(['onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
+    dictation: { requestCancel, decideUnsaved, requestUndo, ...Object.fromEntries(['onWaitingSaved', 'onUndoOffer', 'onUnsaved', 'onStateChanged', 'onOverlayInfo', 'onActivate', 'onActivateOutput', 'onDeactivate', 'onCancel', 'onMicLive', 'onPasted', 'onActivateConversation'].map((n) => [n, on(n)])) }
   }
 })
 afterEach(cleanup)
@@ -69,6 +70,28 @@ describe('the recording bar', () => {
     expect(requestCancel).toHaveBeenCalledTimes(1)
     tell('onOverlayInfo', { ...info, conversation: true })
     expect(screen.queryByText('Cancel')).toBeNull()
+  })
+
+  it('one that is in Recordings can be tried again or closed, and the bar does not say that it would be deleted', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onWaitingSaved', true)
+    tell('onUnsaved', 1)
+    expect(screen.getByText('Try again')).toBeTruthy()
+    expect(screen.queryByText('Save')).toBeNull()
+    expect(screen.queryByText('Discard')).toBeNull()
+    fireEvent.click(screen.getByText('Close'))
+    expect(decideUnsaved).toHaveBeenCalledWith('discard')
+  })
+
+  it('offers "Undo" after a cancel, and a new recording takes it away', () => {
+    load.mockResolvedValue({})
+    render(createElement(DictationOverlay))
+    tell('onUndoOffer', true)
+    fireEvent.click(screen.getByText('Undo'))
+    expect(requestUndo).toHaveBeenCalledTimes(1)
+    tell('onStateChanged', 'recording')
+    expect(screen.queryByText('Undo')).toBeNull()
   })
 
   it('offers what can be done with a recording that gave no text and is not saved', () => {

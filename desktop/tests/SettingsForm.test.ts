@@ -251,6 +251,22 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(await screen.findByText(/Windows will not start Whisperio/)).toBeTruthy()
   })
 
+  it.each([['Yes, start it', true], ['No', false]])('asks a new user once whether to start with the computer: %s', async (answer, launchAtStartup) => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: false, startupAsked: false }) })
+    render(createElement(SettingsForm))
+    expect(await screen.findByText('Start Whisperio when you log in?')).toBeTruthy()
+    fireEvent.click(screen.getByText(answer))
+    expect(screen.queryByText('Start Whisperio when you log in?')).toBeNull()
+    await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ launchAtStartup, startupAsked: true })))
+  })
+
+  it('does not ask somebody who updates', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: true, startupAsked: true }) })
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    expect(screen.queryByText('Start Whisperio when you log in?')).toBeNull()
+  })
+
   it('saving another setting does not touch a key that could not be read', async () => {
     const load = vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiApiKey: '', groqApiKey: 'gsk-old', restoreClipboard: true, unreadableKeys: ['openaiApiKey'] })
     mockCoreApi({ load })
@@ -270,6 +286,63 @@ describe('SettingsForm — settings.load() failure handling', () => {
     load.mockResolvedValue({ providerChain: ['openai'], openaiApiKey: 'sk-old', unreadableKeys: [] })
     fireEvent.click(screen.getByText('Try again'))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  describe('an own server', () => {
+    const address = 'http://nas:9000/v1'
+    const open = async (check: ReturnType<typeof vi.fn>, over: object = {}): Promise<void> => {
+      mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['selfhosted'], openaiBaseUrl: address, ...over }) })
+      const nothing = (): (() => void) => () => {}
+      Object.assign(window.api, {
+        server: { check, status: async () => ({ status: 'stopped', model: null, port: 8178, platform: 'win32' }), onStatusChanged: nothing },
+        models: { available: async () => [], local: async () => [], onDownloadProgress: nothing }
+      })
+      render(createElement(SettingsForm))
+      await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    }
+
+    it('is "Ready" only after it has answered', async () => {
+      let answer: (said: object) => void = () => {}
+      const check = vi.fn(() => new Promise((r) => { answer = r }))
+      await open(check)
+      expect(await screen.findByText('Checking server')).toBeTruthy()
+      expect(screen.queryByText('Ready')).toBeNull()
+      expect(screen.queryByText('Get started')).toBeNull()
+      expect(check).toHaveBeenCalledWith(address, '', 'http://nas:9000', '')
+      await act(async () => answer({ ok: true, message: 'ok' }))
+      expect(await screen.findByText('Ready')).toBeTruthy()
+      expect(screen.queryByText('Try it now')).toBeNull() // it was set up long ago
+    })
+
+    it('a dead one says what to do, and is asked again when the person comes back', async () => {
+      const check = vi.fn().mockResolvedValueOnce({ ok: false, message: 'No answer from nas:9000. Start the server.' }).mockResolvedValue({ ok: true, message: 'ok' })
+      await open(check)
+      const line = await screen.findByText('Server not ready')
+      expect(line.closest('button')!.title).toContain('Start the server')
+      act(() => { window.dispatchEvent(new Event('focus')) })
+      expect(await screen.findByText('Ready')).toBeTruthy()
+      act(() => { window.dispatchEvent(new Event('focus')) })
+      expect(check).toHaveBeenCalledTimes(2)
+    })
+
+    it('an address that is being typed is not asked; leaving the field completes it, and the button asks', async () => {
+      const check = vi.fn().mockResolvedValue({ ok: true, message: 'It answers.' })
+      await open(check)
+      await screen.findByText('Ready')
+      fireEvent.click(screen.getByText('Providers'))
+      if (!screen.queryByLabelText('Server URL')) fireEvent.click(screen.getByLabelText('Local Model settings'))
+      const field = await screen.findByLabelText('Server URL') as HTMLInputElement
+      fireEvent.change(field, { target: { value: 'localhost:9' } })
+      fireEvent.change(field, { target: { value: 'localhost:9090' } })
+      expect(screen.getByText('Server not checked')).toBeTruthy()
+      fireEvent.blur(field)
+      expect(field.value).toBe('http://localhost:9090')
+      expect(screen.getByText('Changed to http://localhost:9090')).toBeTruthy()
+      expect(check).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByText('Check server'))
+      expect(await screen.findByText('It answers.')).toBeTruthy()
+      expect(check).toHaveBeenLastCalledWith('http://localhost:9090', '', 'http://nas:9000', '')
+    })
   })
 
   it('a local model that was just started stays set up when another setting is changed', async () => {

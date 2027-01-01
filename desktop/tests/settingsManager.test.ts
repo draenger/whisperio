@@ -90,7 +90,8 @@ const DEFAULT_SETTINGS = {
   aiModel: '',
   anthropicApiKey: '',
   uncheckedKeys: [],
-  launchAtStartup: true,
+  launchAtStartup: false,
+  startupAsked: false,
   allowUrlControl: false,
   allowUrlStart: false,
   checkForUpdates: true,
@@ -99,7 +100,8 @@ const DEFAULT_SETTINGS = {
   dictateAndSendHotkey: '',
   commandHotkey: '',
   hotkeyMode: 'toggle',
-  theme: 'dark',
+  textSize: 100,
+  theme: 'system',
   accentColor: 'blue',
   inputDeviceId: '',
   outputDeviceId: '',
@@ -123,6 +125,9 @@ const DEFAULT_SETTINGS = {
   githubBranch: ''
 }
 
+/** What an older settings file that does not say it means: the app goes on as it was. */
+const AS_BEFORE = { commandHotkey: 'Ctrl+Shift+C', lockTargetWindow: false, theme: 'dark', launchAtStartup: true, startupAsked: true }
+
 const SETTINGS_PATH = join('/mock/userData', 'settings.json')
 
 describe('settingsManager', () => {
@@ -134,6 +139,15 @@ describe('settingsManager', () => {
   })
 
   describe('loadSettings', () => {
+    it('a new user gets the theme of the system and is asked about the start; a wrong text size is the usual one', () => {
+      mockExistsSync.mockReturnValue(false)
+      expect(loadSettings()).toMatchObject({ theme: 'system', launchAtStartup: false, startupAsked: false })
+      forgetSettingsForTests()
+      mockExistsSync.mockReturnValue(true)
+      mockReadFileSync.mockReturnValue(JSON.stringify({ textSize: 999 }))
+      expect(loadSettings()).toMatchObject({ ...AS_BEFORE, textSize: 100 })
+    })
+
     it.each([[{ theme: 'dark' }, false], [{ lockTargetWindow: true }, true], [{ lockTargetWindow: false }, false]])(
       'an update does not change where the text goes: %j', async (file, lock) => {
         mockExistsSync.mockReturnValue(true)
@@ -152,7 +166,7 @@ describe('settingsManager', () => {
       mockExistsSync.mockReturnValue(true)
       mockReadFileSync.mockReturnValue(JSON.stringify({ openaiApiKey: 'sk-test' }))
       const result = loadSettings()
-      expect(result).toEqual({ ...DEFAULT_SETTINGS, commandHotkey: 'Ctrl+Shift+C', lockTargetWindow: false, openaiApiKey: 'sk-test' })
+      expect(result).toEqual({ ...DEFAULT_SETTINGS, ...AS_BEFORE, openaiApiKey: 'sk-test' })
     })
 
     it('returns defaults on broken JSON', () => {
@@ -172,8 +186,7 @@ describe('settingsManager', () => {
 
       expect(result).toEqual({
         ...DEFAULT_SETTINGS,
-        commandHotkey: 'Ctrl+Shift+C',
-        lockTargetWindow: false,
+        ...AS_BEFORE,
         openaiApiKey: 'sk-old',
         transcriptionPrompt: 'New prompt'
       })
