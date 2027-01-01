@@ -24,6 +24,9 @@ struct StorageView: View {
     @State private var summariesDeletedBytes: Int64?
     @State private var transcriptsDeletedBytes: Int64?
     @State private var confirmDeleteAudio = false
+    /// Audio left by older versions, when there is any.
+    @State private var orphans: RecordingsStore.LeftoverAudio?
+    @State private var confirmDeleteOrphans = false
     @State private var confirmDeleteSummaries = false
     @State private var confirmDeleteTranscripts = false
 
@@ -84,6 +87,16 @@ struct StorageView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Removes every recorded audio file on this iPhone. Transcripts stay.")
+        }
+        .alert("Delete audio without a note?", isPresented: $confirmDeleteOrphans, presenting: orphans) { found in
+            Button("Delete", role: .destructive) {
+                recordings.answer(found, delete: true)
+                measure()
+                toast("Freed \(Self.format(found.bytes))")
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: { found in
+            Text(DeletionCare.text(found))
         }
         .alert("Delete all daily summaries?", isPresented: $confirmDeleteSummaries) {
             Button("Delete", role: .destructive) { deleteAllSummaries() }
@@ -184,6 +197,11 @@ struct StorageView: View {
                     onTap: clearedBytes == nil ? clearOldAudio : nil) {
                 if clearedBytes != nil { WIcon("check", size: 17).foregroundStyle(t.green) }
             }
+            if let orphans {
+                SettRow(icon: "trash", label: "Delete audio without a note",
+                        sub: "Left by older versions · \(orphans.names.count) · \(Self.format(orphans.bytes))",
+                        onTap: { confirmDeleteOrphans = true }) { EmptyView() }
+            }
             SettRow(icon: "trash",
                     label: audioDeletedBytes != nil ? "Delete audio recordings — deleted" : "Delete audio recordings",
                     sub: audioDeletedBytes.map { "Freed \(Self.format($0))" }
@@ -252,6 +270,7 @@ struct StorageView: View {
     private static func size(of url: URL) -> Int64 { AudioStore.size(of: url) }
 
     private func measure() {
+        orphans = recordings.orphanAudioForStorage()
         audioBytes = audioFiles().reduce(0) { $0 + Self.size(of: $1) }
         // Transcripts = every transcription + render currently in memory; Summaries = every
         // cached daily-digest summary — a fair proxy for both backends (JSON file on disk,

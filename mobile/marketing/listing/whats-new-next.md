@@ -11,6 +11,7 @@ Copy into `whatsNew` of `en-US.json` and `pl.json` when the version is prepared.
 - If you change the OpenAI address, the saved key is not sent to the new one. Enter the key for that address.
 - Deleting a note now deletes its audio too, on every device that gets the deletion over iCloud, and the day summary made
   from it. Before, the audio file stayed on the device. "Erase all data" also clears the keyboard and the widgets.
+- Audio left behind by older versions: the app shows how much there is and asks whether to delete it.
 - If a copy of a deleted note is on your GitHub, the app says that it stays there.
 - The agreement to cloud transcription names every provider it covers.
 
@@ -24,5 +25,6 @@ Copy into `whatsNew` of `en-US.json` and `pl.json` when the version is prepared.
 - Skasowanie notatki usuwa teraz także jej dźwięk, również na urządzeniach, do których kasowanie dociera przez iCloud, oraz
   podsumowanie dnia, które z niej powstało. Wcześniej plik z dźwiękiem zostawał. „Erase all data” czyści też klawiaturę
   i widżety.
+- Dźwięk pozostawiony przez starsze wersje: aplikacja pokazuje, ile go jest, i pyta, czy skasować.
 - Jeśli kopia skasowanej notatki jest na Twoim GitHubie, aplikacja mówi, że tam zostaje.
 - Zgoda na transkrypcję w chmurze wymienia wszystkich dostawców, których obejmuje.

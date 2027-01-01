@@ -55,7 +55,7 @@ struct DeletionCare: ViewModifier {
             + "deleted note or written by you. If you keep it, it may still repeat what the note said."
     }
 
-    @MainActor private static func text(_ q: RecordingsStore.LeftoverAudio) -> String {
+    @MainActor static func text(_ q: RecordingsStore.LeftoverAudio) -> String {
         let count = "\(q.names.count) recording\(q.names.count == 1 ? "" : "s") (\(StorageView.format(q.bytes)))"
         switch q.reason {
         case .goneFromICloud:

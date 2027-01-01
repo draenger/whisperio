@@ -499,12 +499,39 @@ final class RecordingsStore: ObservableObject {
             let files = AudioStore.listing().filter { held.contains($0.name) }
             if !files.isEmpty { return leftover(.goneFromICloud, files) }
         }
+        // Once, after the update. Versions from this one on leave none behind.
+        guard !UserDefaults.standard.bool(forKey: Self.orphansAskedKey), let found = orphanAudio() else { return nil }
+        let unasked = found.filter { !known.kept.contains($0.name) }
+        guard unasked.isEmpty else { return leftover(.olderVersion, unasked) }
+        UserDefaults.standard.set(true, forKey: Self.orphansAskedKey)
         return nil
+    }
+
+    private static let orphansAskedKey = "audio.orphans.asked.v1"
+
+    /// The same for Storage & data, where it stays after a "Keep".
+    func orphanAudioForStorage() -> LeftoverAudio? {
+        guard let found = orphanAudio(), !found.isEmpty else { return nil }
+        return leftover(.olderVersion, found)
+    }
+
+    /// Nil while it is not certain that the whole history is here: the database could not be read, the
+    /// fallback file is in use, or iCloud has not finished its first download since the start.
+    private func orphanAudio() -> [OrphanAudio.File]? {
+        guard case .sync(let store) = backend, store.hasLoaded, !iCloudResumeAvailable,
+              !store.isCloudBacked || (store.lastImportAt != nil && !store.isSyncing) else { return nil }
+        store.requestRefresh()   // with manual sync a downloaded note is there but not shown yet
+        guard !items.isEmpty else { return nil }
+        let used = Set(items.map(\.filename)).union(known.held.values)
+        return OrphanAudio.find(in: AudioStore.listing(), usedBy: used, historyIsEmpty: items.isEmpty)
     }
 
     func answer(_ question: LeftoverAudio, delete: Bool) {
         let held = known.held
-        if question.reason == .goneFromICloud { known.forget(held.keys) }
+        switch question.reason {
+        case .goneFromICloud: known.forget(held.keys)
+        case .olderVersion: UserDefaults.standard.set(true, forKey: Self.orphansAskedKey)
+        }
         if delete {
             // Checked again: a note may have come back while the question was open.
             let used = Set(items.map(\.filename))
