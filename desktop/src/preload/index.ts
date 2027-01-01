@@ -269,6 +269,8 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category. Empty in an update = none. */
   category?: string
+  /** The program took the audio by itself, to make room. */
+  audioRemoved?: 'space'
   /** What was transcribed, as long as the user's own version is shown. */
   originalText?: string
   editedAt?: number

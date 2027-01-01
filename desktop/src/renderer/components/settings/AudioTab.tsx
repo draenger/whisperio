@@ -1,6 +1,6 @@
 import { useState, useEffect, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
-import { DELETE_AFTER_DAYS, MAX_AUDIO_BYTES } from '../../../shared/retention'
+import { audioSpace, DELETE_AFTER_DAYS, MAX_AUDIO_BYTES } from '../../../shared/retention'
 import { STOP_AFTER_SILENCE } from '../../../shared/stopAfterSilence'
 import { formatSize } from '../recordings/recording'
 import { makeStyles } from './styles'
@@ -53,14 +53,12 @@ export function AudioTab({
   theme: Theme
 }): ReactElement {
   const [recordingCount, setRecordingCount] = useState<number | null>(null)
-  const [space, setSpace] = useState<{ dictations: number; conversations: number } | null>(null)
+  const [space, setSpace] = useState<ReturnType<typeof audioSpace> | null>(null)
 
   useEffect(() => {
     window.api.recordings.list().then((list) => {
       setRecordingCount(list.length)
-      const bytes = (conversations: boolean): number =>
-        list.filter((r) => (r.provider === 'conversation') === conversations).reduce((sum, r) => sum + (r.size || 0), 0)
-      setSpace({ dictations: bytes(false), conversations: bytes(true) })
+      setSpace(audioSpace(list))
     })
   }, [])
 
@@ -185,7 +183,13 @@ export function AudioTab({
         {space && space.dictations + space.conversations > 0 && (
           <span data-testid="audio-space" style={s.hint}>
             The audio takes {formatSize(space.dictations + space.conversations)}: dictations {formatSize(space.dictations)}, conversations {formatSize(space.conversations)}.
-            Above {MAX_AUDIO_BYTES / 1024 ** 3} GB Whisperio deletes the oldest recordings, with their text, to make room.
+            Above {MAX_AUDIO_BYTES / 1024 ** 3} GB Whisperio deletes the oldest audio to make room. The texts stay, and audio without a text is never deleted for this.
+          </span>
+        )}
+        {space?.crowded && (
+          <span role="status" style={{ ...s.hint, color: 'var(--wsp-warning)' }}>
+            Recordings without a text take {formatSize(space.waiting)}, so little room is left for the audio of the others.
+            Transcribe them again in Recordings, or delete those you do not need.
           </span>
         )}
         {recordingCount !== null && recordingCount > 0 && (

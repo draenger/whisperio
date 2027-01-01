@@ -245,7 +245,7 @@ export function RecordingDetail({
       />
 
       {audioGone && (
-        <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>{rec.filename ? 'The audio file is not on this computer, so it cannot be played or transcribed again.' : 'Only the text was kept. There is no audio to play or to transcribe again.'}</div>
+        <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>{rec.filename ? 'The audio file is not on this computer, so it cannot be played or transcribed again.' : rec.audioRemoved ? 'The audio was removed to save space. The text stays, but it cannot be played or transcribed again.' : 'Only the text was kept. There is no audio to play or to transcribe again.'}</div>
       )}
       {!failed && !audioGone && (
         <div style={s.playerCard}>

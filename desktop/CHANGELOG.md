@@ -9,7 +9,8 @@
   counts as silence depends on your voice and on the noise around you; in doubt the recording goes on.
 - A conversation can be paused and continued, on the bar and in Recordings. Nothing is recorded in between.
 - Say what the summary of a day or a week should contain (Settings, Providers, Summaries).
-- Settings, Audio shows how much space the recordings take, and says that above 2 GB the oldest are deleted.
+- When recordings take more than 2 GB, only the oldest audio is deleted to make room. Until now the whole recording went, with
+  its text. Audio that has no text yet is never deleted for this. Settings, Audio shows how much space is used.
 
 ### Clean up and Command Mode
 - Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the

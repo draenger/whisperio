@@ -1,4 +1,4 @@
-import { MAX_AUDIO_BYTES } from '../shared/retention'
+import { hasText, MAX_AUDIO_BYTES } from '../shared/retention'
 import { app } from 'electron'
 import {
   existsSync,
@@ -98,6 +98,8 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   /** Id of a category (shared/categories.ts). Absent = none. */
   category?: string
+  /** Why there is no audio any more, when the program took it by itself. */
+  audioRemoved?: 'space'
   /** What was transcribed, as long as the user's own version stands in `transcription`. */
   originalText?: string
   /** When the user last changed the text, and when `cleanedText` was made. */
@@ -198,20 +200,15 @@ function evictToQuota(index: RecordingIndex, protectId?: string): void {
 
   for (const entry of oldestFirst) {
     if (total <= target) break
-    if (entry.id === protectId) continue
-    // Only a text: deleting it would free nothing.
-    if (!entry.filename && !entry.deletedAt) continue
-
-    if (isInsideRecordingsDir(entry.filepath) && existsSync(entry.filepath)) {
-      try {
-        unlinkSync(entry.filepath)
-      } catch {
-        /* best-effort: still drop the index entry so the quota converges */
-      }
+    if (entry.id === protectId || entry.deletedAt || !entry.filename || !hasText(entry)) continue
+    const { size } = entry
+    try {
+      removeAudioFile(entry)
+    } catch {
+      continue // in use now: the next one, and this one another time
     }
-    const idx = index.recordings.findIndex((r) => r.id === entry.id)
-    if (idx !== -1) index.recordings.splice(idx, 1)
-    total -= entry.size || 0
+    Object.assign(entry, { audioRemoved: 'space', updatedAt: Date.now() })
+    total -= size || 0
   }
 }
 
@@ -736,7 +733,7 @@ export function deleteAudio(id: string): Promise<boolean> {
   return enqueue(() => {
     const index = loadIndexForWrite()
     const r = index.recordings.find((e) => e.id === id && !e.deletedAt)
-    if (!r?.transcription?.trim() || r.status !== 'completed') return false
+    if (!r || !hasText(r)) return false
     removeAudioFile(r)
     r.updatedAt = Date.now()
     saveIndex(index)
@@ -762,7 +759,7 @@ export function deleteOlderThan(days: number, what: 'audio' | 'all'): Promise<nu
       if (!Number.isFinite(r.timestamp) || r.timestamp <= 0) return r
       if (r.timestamp <= now) madeAfter = Math.max(madeAfter, r.timestamp)
       if (r.deletedAt || r.status === 'pending' || Math.max(r.timestamp, madeAfter) >= cutoff) return r
-      if (what === 'audio' && (!r.filename || r.status !== 'completed' || !r.transcription?.trim())) return r
+      if (what === 'audio' && (!r.filename || !hasText(r))) return r
       const copy = { ...r, updatedAt: now }
       try {
         removeAudioFile(copy)
