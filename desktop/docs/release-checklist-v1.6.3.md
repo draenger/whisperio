@@ -1,0 +1,70 @@
+# Release checklist: desktop v1.6.3
+
+Based on `docs/release-runbook.md` section 1. 1.6.3 is 1.6.2 plus the models that OpenAI and others switched off. It is
+**not** a continuation of 1.6.1: `main` and `release` already hold 1.6.1 code and are not ancestors of this line. Two
+runbook steps therefore change:
+
+- Do not run `git push origin main:release`. It would build 1.6.1 code. Build this branch with a manual run instead.
+- `npm run release:desktop` stops in preflight, because it accepts only `main` or `release`. Use the manual fallback
+  from runbook section 1.4.
+
+`v1.6.1` is a tag with an unpublished draft. Do not publish it. The next release from `main` needs a number above 1.6.3 and
+must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
+
+**Deadline:** AI cleanup with OpenAI stops in every older version on 2027-01-14, dictation with OpenAI on 2027-02-26.
+
+## What was checked, and on which commit
+
+- Last change to the program: `55c353790d5d4e5ff65a04ed8c6e2d197dabdc2b`. Later commits may change only `.md` files.
+- Typecheck, tests, build, click tests and the packaged program: **not run yet when this was written**. Put the results
+  here before step 1, or move the line above to the commit that was tested.
+- Needs a real key, so a person has to try it: dictation in Polish and **Clean up** with OpenAI, Command Mode with OpenAI,
+  a conversation with OpenAI (until 2027-02-26), and, if there is a key, **Clean up** with Anthropic and dictation with
+  Mistral and AssemblyAI.
+
+## Steps (all need a person)
+
+`SHA` is the commit that holds this version of the checklist. `BRANCH` is `fix/release-1.6.3`, moved forward to `SHA`.
+
+1. Review the diff from `v1.6.2` and accept it. Put the release day in `CHANGELOG.md` in place of "unreleased". Then
+   `git push origin SHA:fix/release-1.6.3`. Check that only texts changed after the tested commit; this must list only
+   `.md` files: `git diff --name-only 55c353790d5d4e5ff65a04ed8c6e2d197dabdc2b SHA`.
+2. Linux build: `gh workflow run build.yml --ref BRANCH`. A manual run tests and builds, and never creates a release.
+   The Windows runner is switched off on purpose, so the run as a whole does not finish. Wait until `test` and the Linux
+   job are green, then `gh run download RUN_ID -n Whisperio-linux-1.6.3 -D dist-linux`.
+3. Human smoke test of the package (runbook 1.2): hotkey, record, paste into another app, Settings, Recordings, tray
+   quit. Also: turn on Groq only, check that **New Conversation** is disabled and the hint is shown. Choose a local model
+   for AI cleanup, switch the model off, press **Clean up**: the text stays as it was and a short hint is shown.
+4. Create the draft (the tag appears only when it is published):
+   ```bash
+   gh release create v1.6.3 --draft --target SHA --title "Whisperio v1.6.3" \
+     --notes-file desktop/docs/release-notes-v1.6.3.md \
+     dist-linux/Whisperio-1.6.3.AppImage dist-linux/whisperio_1.6.3_amd64.deb dist-linux/latest-linux.yml
+   ```
+5. Windows, only on the PC that has the signing certificate, in `desktop/`, on a clean checkout of `SHA`:
+   ```powershell
+   npm ci; npm run typecheck; npm run test:coverage
+   npm run build:win:signed
+   npm run verify:signed -- dist\Whisperio-Setup-1.6.3.exe     # must print PASS
+   gh release upload v1.6.3 --clobber dist\Whisperio-Setup-1.6.3.exe dist\latest.yml
+   ```
+   Check that the sha512 in `latest.yml` is the one of the uploaded file.
+6. Antivirus check by hash, as in runbook 1.4. Do not start the copied program.
+7. Check that the draft holds five files: AppImage, deb, `latest-linux.yml`, Setup exe, `latest.yml`.
+8. Publish: `gh release edit v1.6.3 --draft=false --latest`.
+9. Check: `gh api repos/draenger/whisperio/releases/latest --jq .tag_name` prints `v1.6.3`, and an installed 1.6.0
+   offers 1.6.3 (Settings, check for updates). Windows downloads and installs it. Linux shows a link to Releases.
+10. Bring the model changes and the changelog entry to `main`.
+
+## macOS (separate)
+
+1.6.0 is the last published macOS version. It has the two privacy problems fixed in 1.6.2 and the models that go away.
+On a Mac, with the signing and notarization credentials, on `SHA`:
+
+1. `npm ci && npm run typecheck && npm test && npm run build:mac`
+2. Smoke test the dmg on a real Mac: microphone, paste, conversation, Settings.
+3. Upload both zips, both dmgs, their blockmaps and `latest-mac.yml` to the v1.6.3 release.
+
+## Rollback
+
+Mark v1.6.3 as a pre-release or delete its `latest*.yml` (runbook section 5), then ship a fix as 1.6.4.

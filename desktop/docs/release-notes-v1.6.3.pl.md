@@ -11,6 +11,8 @@ z OpenAI przestaną działać 14 stycznia 2027, a dyktowanie przez OpenAI 26 lut
 - **Rozmowy:** od 26 lutego OpenAI nie ma już modelu, który rozróżnia mówiące osoby. Włącz do nich w Providers ElevenLabs,
   Deepgram albo AssemblyAI. Whisperio nigdy sam nie wysyła rozmowy do innego dostawcy.
 
+Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastępują.
+
 ## Inni dostawcy
 
 - **Anthropic:** jeśli żaden model nie był wybrany, czyszczenie przez AI zostawiało tekst bez zmian, bo aplikacja prosiła
@@ -18,5 +20,4 @@ z OpenAI przestaną działać 14 stycznia 2027, a dyktowanie przez OpenAI 26 lut
 - **Mistral:** dyktowanie używa aktualnego modelu do transkrypcji.
 - **AssemblyAI:** przy automatycznym wykrywaniu języka języki, których nie zna najnowszy model, znów rozpoznaje starszy.
 
-Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastępują. Ustawienia, historia i klucze zostają bez
-zmian.
+Ustawienia, historia i klucze zostają bez zmian.
