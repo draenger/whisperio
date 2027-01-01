@@ -40,6 +40,7 @@ OpenAI lists lower prices for both new models than for the default ones they rep
 ## Hotkey
 
 - Pressing the hotkey while Whisperio was still transcribing threw the text away. Now it asks first, and a second press
-  cancels.
+  within three seconds cancels. A double tap, or a key held down, counts as one press.
+- After you cancelled, a text or a Command Mode answer could still be pasted. Now it is not.
 
 Your settings, history and keys stay as they are.

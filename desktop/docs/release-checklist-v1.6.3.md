@@ -15,9 +15,9 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 
 ## What was checked, and on which commit
 
-- Last change to the program: `01dbee1a0a1c1736a643ac9b5a5a8457798b501e`.
-- Last change to its tests: `b71c66b0b3996b6aabe787fff634d09bcc373c0a`. Later commits may change only `.md` files.
-- On Linux: typecheck, 2058 tests with coverage above the limits, build and 6 click tests passed. The tests include
+- Last change to the program: `05615d1c7c8b9011c7117147b1240ae05c20bd84`.
+- Last change to its tests: `8e790547b420e90a8f72eaea5c7e036e05f85c98`. Later commits may change only `.md` files.
+- On Linux: typecheck, 2097 tests with coverage above the limits, build and 6 click tests passed. The tests include
   stand-ins for OpenAI, Anthropic, Mistral and AssemblyAI that accept only documented fields, and the dates around
   2027-01-14 and 2027-02-26. A profile with encrypted history went from 1.6.0 and 1.6.2 to this version and back with
   its settings and history whole (tried again after the change to unknown settings).
@@ -34,6 +34,15 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
   kept every recording, and worked again after the lock was gone, without a restart.
 - 3000 random runs of the settings code on real files (locked, full disk, cut off, emptied, deleted, killed while writing):
   the chosen settings were never replaced by the defaults without the button **Use these settings**, and no key was lost.
+- The hotkey while a text is being made, on Linux with real key presses, repeats of a held key and a stand-in for the
+  provider: one, two and five presses, double taps, a key held down with repeats every 30, 100 and 200 ms, `--toggle`, and
+  a provider that never answers. 837 random runs of the started program: no text was lost after one press, and nothing was
+  pasted after a cancel. Hold-to-talk does not exist on Linux, so only its code was tried, with a stand-in for the key.
+- "on-device" was compared with the servers that the program really called, for 121 sets of providers, keys and addresses:
+  it was never shown when the audio could go to another computer.
+- Known limits of the hotkey: a second press counts only 0.7 to 3 seconds after the last one. In the last 0.3 seconds before
+  the paste it is too late to cancel with the hotkey. When the system waits 0.75 seconds or longer before it repeats a key
+  (slower than usual), one press that is held just that long can still cancel; the recording is kept, if saving is on.
 - Known limits: when the settings were locked at the start, the Settings window is dark after **Retry**, also for those who
   chose the light theme, until the window is opened again. In Recordings, the reason for a failed recording starts with a
   technical "Error invoking remote method", as in 1.6.2. The windows load fonts from Google, and Chromium may ask Google for
@@ -53,7 +62,7 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
 
 1. Review the diff from `v1.6.2` and accept it. Put the release day in `CHANGELOG.md` in place of "unreleased". Then
    `git push origin SHA:fix/release-1.6.3`. Check that only texts changed after the tested commit; this must list only
-   `.md` files: `git diff --name-only b71c66b0b3996b6aabe787fff634d09bcc373c0a SHA`.
+   `.md` files: `git diff --name-only 8e790547b420e90a8f72eaea5c7e036e05f85c98 SHA`.
 2. Linux build: `gh workflow run build.yml --ref BRANCH`. A manual run tests and builds, and never creates a release.
    The Windows runner is switched off on purpose, so the run as a whole does not finish. Wait until `test` and the Linux
    job are green, then `gh run download RUN_ID -n Whisperio-linux-1.6.3 -D dist-linux`.
@@ -61,7 +70,7 @@ must contain the two privacy fixes of 1.6.2 and the model changes of 1.6.3.
    quit. Also: turn on Groq only, check that **New Conversation** is disabled and the hint is shown. Choose a local model
    for AI cleanup, switch the model off, press **Clean up**: the text stays as it was and a short hint is shown.
    Dictate something long, stop, and press the hotkey once while it is transcribing: the bar asks, and the text is still
-   pasted. Do it again with two presses: nothing is pasted, and the recording is in Recordings. Hold the hotkey down for a
+   pasted. Do it again with two presses, a second apart: nothing is pasted, and the recording is in Recordings. Hold the hotkey down for a
    few seconds instead: nothing is cancelled. With a local model first and a cloud provider with a key behind it, the bar
    does not say "on-device"; with the local model alone it does.
 4. Create the draft (the tag appears only when it is published):

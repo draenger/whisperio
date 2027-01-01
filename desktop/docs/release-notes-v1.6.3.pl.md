@@ -39,6 +39,7 @@ Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastę
 ## Skrót
 
 - Skrót naciśnięty, gdy Whisperio jeszcze zamieniało mowę na tekst, kasował ten tekst. Teraz najpierw pyta, a dopiero
-  drugie naciśnięcie anuluje.
+  drugie naciśnięcie w ciągu trzech sekund anuluje. Podwójne stuknięcie i przytrzymany klawisz liczą się jako jedno.
+- Po anulowaniu tekst albo odpowiedź Command Mode mogły się jeszcze wkleić. Teraz się nie wklejają.
 
 Ustawienia, historia i klucze zostają bez zmian.

@@ -46,7 +46,10 @@ Settings that cannot be read:
 
 Recording bar:
 - A hotkey pressed while the app was still transcribing threw the text away without a word. Now the first press asks "Still
-  transcribing. Press again to cancel." and only a second one within three seconds cancels.
+  transcribing. Press again to cancel." and only a second one within three seconds cancels. A double tap, or a key held
+  down, counts as one press.
+- A cancel in the last moment before the paste did not stop it, and a cancelled Command Mode pasted its answer later and
+  could end the next recording. Now nothing is pasted after a cancel.
 - "on-device" was shown when the first provider was your own server, also one at another address, and although the audio
   could go to the next provider after a failure. Now it is shown only when every provider that could get the audio runs on
   this computer.
