@@ -20,6 +20,18 @@ swift build
 swift test
 ```
 
+Without a Mac (needs Docker, or Linux with Swift 6.1+):
+
+```bash
+./mobile/LinuxCheck/run.sh
+```
+
+It checks the syntax of every Swift file under `mobile/`, compiles WhisperioKit and the audio
+engines of the app against small stand-ins for Apple frameworks, and runs the tests, including
+`mobile/LinuxCheck/Tests/AppEngineTests` (which host gets the audio). Any syntax error, compile
+error or failed test makes it fail. It does not compile the screens, and it leaves out the code that
+needs SwiftData or CloudKit, so a Mac build is still needed before a release.
+
 Watch app unit/UI test targets (`mobile/WhisperioApp/WhisperioWatch Watch AppTests/`,
 `mobile/WhisperioApp/WhisperioWatch Watch AppUITests/`) run from Xcode.
 
@@ -85,6 +97,6 @@ drop by adding exclusions; add tests.
   `DictationOverlay.tsx`) have no component tests (excluded from coverage —
   `desktop/vitest.config.ts:16`), though testing-library deps are installed
   (`desktop/package.json:39`).
-- The iOS app layer (`mobile/WhisperioApp/Sources/WhisperioApp/Engine/`) has no unit tests;
-  only WhisperioKit is covered by `swift test`.
+- The iOS app layer (`mobile/WhisperioApp/Sources/WhisperioApp/`) has unit tests only for who gets
+  the audio (`mobile/LinuxCheck/Tests/AppEngineTests`); screens, recording and live dictation have none.
 - No tests for the GitHub Pages site (static HTML).
