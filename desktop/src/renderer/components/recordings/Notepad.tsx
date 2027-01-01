@@ -22,7 +22,7 @@ export function Notepad({ theme, button, recordings }: { theme: Theme; button: C
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <h2 id="notepad-title" style={{ flex: 1, margin: 0, fontSize: 14, fontWeight: 600, color: theme.text }}>Notepad</h2>
-        <select aria-label="Page" value={day} onChange={(e) => setDay(e.target.value)} style={{ ...button, padding: '4px 10px', fontSize: '12px' }}>
+        <select aria-label="Page" value={day} onChange={(e) => setDay(e.target.value)} style={{ ...button, background: undefined, backgroundColor: theme.bgSecondary /* not over the arrow */, padding: '4px 10px', fontSize: '12px' }}>
           {days.map((d) => <option key={d} value={d}>{dayName(d)}{written.includes(d) ? ' (written)' : ''}</option>)}
         </select>
       </div>

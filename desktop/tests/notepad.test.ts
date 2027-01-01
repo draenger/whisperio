@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -80,6 +80,21 @@ describe('the notepad', () => {
     expect(onDisk()).not.toContain('MINE')
     await encrypt(false)
     expect(onDisk()).toContain('MINE again')
+  })
+
+  it('what was replaced is overwritten, also when the page only changed', () => {
+    writePage(DAY, 'MINE and a secret', '')
+    const old = join(h.dir, 'second-name')
+    linkSync(join(h.dir, 'notepad.json'), old)
+    writePage('2020-01-03', 'x', '') // another name still holds it: only unlinked, never zeroed
+    expect(readFileSync(old, 'utf8')).toContain('a secret')
+    rmSync(old)
+    const fd = openSync(join(h.dir, 'notepad.json'), 'r')
+    writePage(DAY, 'MINE', 'MINE and a secret')
+    const was = Buffer.alloc(fstatSync(fd).size)
+    readSync(fd, was, 0, was.length, 0)
+    closeSync(fd)
+    expect(was.every((byte) => byte === 0)).toBe(true)
   })
 
   it('what is encrypted stays so while the history is not done yet', () => {
