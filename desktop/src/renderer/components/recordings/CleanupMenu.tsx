@@ -1,6 +1,9 @@
-import { useState, useEffect, useRef, type CSSProperties, type ReactElement } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import type { CleanupMode, CleanupTemplate, CleanupRequestOptions } from './recording'
+
+/** Space between the menu and the edge of the window. */
+const EDGE = 16
 
 /**
  * "Clean up" trigger + menu: plain full/light cleanup, the user's format-to-X
@@ -31,6 +34,16 @@ export function CleanupMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const items = (): HTMLElement[] => [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
   useEffect(() => { if (open) items()[0]?.focus() }, [open])
+  /** How far the menu starts from the left edge of the button, so that it ends inside the window. */
+  const [left, setLeft] = useState(0)
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    if (!open || !menu || !triggerRef.current) return
+    const at = triggerRef.current.getBoundingClientRect().left
+    const over = at + menu.offsetWidth + EDGE - window.innerWidth
+    setLeft(over > 0 ? -Math.min(over, at - EDGE) : 0)
+    menu.scrollIntoView?.({ block: 'nearest' })
+  }, [open, customOpen])
   const walk = (e: React.KeyboardEvent): void => {
     const all = items()
     const at = all.indexOf(document.activeElement as HTMLElement)
@@ -98,9 +111,13 @@ export function CleanupMenu({
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
-            left: 0,
+            left,
             zIndex: 20,
-            minWidth: 220,
+            width: 240,
+            boxSizing: 'border-box',
+            maxHeight: 320,
+            overflowY: 'auto',
+            overflowWrap: 'anywhere',
             background: theme.bgSecondary,
             border: `1px solid ${theme.border}`,
             borderRadius: 10,
