@@ -144,6 +144,8 @@ export interface AppSettings {
   aiServerKeyServer: string
   /** Who the user agreed to send the text of a day to, for a summary (daySummary.ts). */
   summaryRecipient: string
+  /** The same for sorting: a yes to one is not a yes to the other. */
+  sortRecipient: string
   // Empty string = a sensible built-in default model for the selected provider.
   aiModel: string
   anthropicApiKey: string
@@ -358,6 +360,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   aiServerKey: '',
   aiServerKeyServer: '',
   summaryRecipient: '',
+  sortRecipient: '',
   aiModel: '',
   anthropicApiKey: '',
   launchAtStartup: true,

@@ -853,7 +853,10 @@ describe('RecordingsPanel — conversation recording', () => {
   })
 
   it('shows the running recording with Stop, also when the window is opened in the middle of it', async () => {
-    mockApi({ conversation: { state: vi.fn().mockResolvedValue({ active: true, startedAt: Date.now() - 65_000 }) } })
+    mockApi({
+      recordings: { list: vi.fn().mockResolvedValue([]) },
+      conversation: { state: vi.fn().mockResolvedValue({ active: true, startedAt: Date.now() - 65_000 }) }
+    })
     render(createElement(RecordingsView))
     expect(await screen.findByText('Recording a conversation')).toBeTruthy()
     expect(screen.queryByText('No recordings yet')).toBeNull()

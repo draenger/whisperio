@@ -158,8 +158,30 @@ describe('sortDay', () => {
     expect([...h.filled!]).toEqual([['z', 'mine']])
   })
 
-  it('changes nothing when the answer cannot be read, or when there is nothing to sort', async () => {
+  it('a remembered yes to the summary is not a yes to the sorting, nor the other way round', async () => {
     h.settings.summaryRecipient = 'OpenAI'
+    expect(await sortDay(DAY)).toMatchObject({ status: 'confirm' })
+    expect(h.sent).toEqual([])
+    h.answer = '{"1":"Work"}'
+    expect(await sortDay(DAY, 'OpenAI')).toMatchObject({ status: 'done' })
+    expect(await sortDay(DAY)).toMatchObject({ status: 'done' }) // it does remember its own
+    h.settings.summaryRecipient = ''
+    h.sent = []
+    expect(await summarizeDay(DAY)).toMatchObject({ status: 'confirm' })
+    expect(h.sent).toEqual([])
+  })
+
+  it('does not bring back a category that was deleted while the model was thinking', async () => {
+    h.settings.sortRecipient = 'OpenAI'
+    h.answer = '{"1":"Shopping","2":"Work"}'
+    const going = sortDay(DAY)
+    h.settings = { ...h.settings, customCategories: [] }
+    await going
+    expect([...h.filled!]).toEqual([['b', 'work']])
+  })
+
+  it('changes nothing when the answer cannot be read, or when there is nothing to sort', async () => {
+    h.settings.sortRecipient = 'OpenAI'
     h.answer = 'Sure, here you go!'
     expect(await sortDay(DAY)).toMatchObject({ status: 'error', message: expect.stringContaining('Nothing was changed') })
     for (const n of h.notes) n.category = 'work'

@@ -63,13 +63,15 @@ function prepare(kind: 'summary' | 'sort', day: unknown, agreed: unknown, wanted
   const to = aiRecipient(settings)
   // The whole address, not the name on the button: https and http on one host are two recipients.
   const recipient = ownAiServer(settings) || to.name
-  if (!to.onDevice && settings.summaryRecipient !== recipient) {
+  // A yes to the summary is not a yes to the sorting: each has its own.
+  const agreedKey = kind === 'sort' ? 'sortRecipient' : 'summaryRecipient'
+  if (!to.onDevice && settings[agreedKey] !== recipient) {
     const question = `${kind} ${day}`
     const answered = asked.get(question) === recipient && agreed === to.name
     asked.set(question, recipient)
     if (!answered) return { status: 'confirm', recipient: to.name, count: notes.length }
     asked.delete(question)
-    saveSettings({ summaryRecipient: recipient })
+    saveSettings({ [agreedKey]: recipient })
   }
   return { settings, notes, to }
 }
@@ -126,7 +128,8 @@ export async function sortDay(day: unknown, agreed?: unknown): Promise<DaySortRe
     const provider = await chosenProvider(settings)
     const result = await sortNotes(text, categories.map((c) => c.label), provider, AbortSignal.timeout(TIMEOUT_MS))
     if (!provider || !result.ok) return noAnswer(job, 'answer')
-    const found = readSorting(result.text, notes.map((r) => r.id), settings.customCategories)
+    // As they are now: one may have been deleted while the model was thinking.
+    const found = readSorting(result.text, notes.map((r) => r.id), getEffectiveSettings().customCategories)
     if (!found) return error('The answer of the AI could not be read. Nothing was changed.')
     return { status: 'done', sorted: await fillCategories(found) }
   })

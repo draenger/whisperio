@@ -113,7 +113,7 @@ export function AudioTab({
         {deleteAfterDays > 0 && (
           <span style={s.hint}>
             {deleteAfterWhat === 'all' ? 'Recordings, conversations included,' : 'The audio of recordings that have a text, conversations included,'} will be deleted for good
-            when they are older than {deleteAfterDays} days. It starts the next time Whisperio starts, or within a day.
+            when they are older than {deleteAfterDays} days. It starts the next time Whisperio starts, so you can still change it.
           </span>
         )}
         <ToggleRow

@@ -60,7 +60,7 @@ async function transcribeConversationInner(
     throw err
   }
 
-  if (recordingId) void noteAudioWentTo(recordingId, placeOf(provider, settings))
+  if (recordingId) await noteAudioWentTo(recordingId, placeOf(provider, settings))
 
   const lang = settings.transcriptionLanguage?.trim() || 'auto'
 

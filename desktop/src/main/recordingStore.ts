@@ -12,7 +12,7 @@ import {
   readdirSync
 } from 'fs'
 import { join, resolve, sep, dirname, basename, isAbsolute } from 'path'
-import { addPlace, type AudioTrail } from '../shared/audioTrail'
+import { addPlace, THIS_COMPUTER, type AudioTrail } from '../shared/audioTrail'
 import type { SpeakerSegment } from './dictation/conversation'
 import { loadSettings, saveSettings } from './settingsManager'
 import {
@@ -99,6 +99,8 @@ export interface RecordingEntry {
   category?: string
   /** Who got the audio (shared/audioTrail.ts). Absent = not known. */
   audioWentTo?: AudioTrail
+  /** `updatedAt` when audioWentTo was last right. A version without the trail changes only `updatedAt`. */
+  trailAt?: number
 }
 
 /** The AI summary of a day. Kept in the index, so it is encrypted and erased together with the recordings. */
@@ -191,6 +193,8 @@ function evictToQuota(index: RecordingIndex, protectId?: string): void {
   for (const entry of oldestFirst) {
     if (total <= target) break
     if (entry.id === protectId) continue
+    // Only a text: deleting it would free nothing.
+    if (!entry.filename && !entry.deletedAt) continue
 
     if (isInsideRecordingsDir(entry.filepath) && existsSync(entry.filepath)) {
       try {
@@ -452,15 +456,28 @@ function readIndexState(): IndexState {
   return { index: { ...obj, recordings: valid }, sealedOnDisk: false, locked: false }
 }
 
+/** Places that could not be written down yet, by recording id: the disk was full, or the history locked. */
+const unwritten = new Map<string, string[]>()
+
+/** What is known for certain about where the audio went. "Stayed here" must never stand where nobody knows. */
+function withHonestTrails(index: RecordingIndex): RecordingIndex {
+  for (const r of index.recordings) {
+    // An older version worked on it meanwhile, and may have sent the audio without a note.
+    if (r.audioWentTo && r.trailAt !== r.updatedAt && r.audioWentTo.every((p) => p === THIS_COMPUTER)) delete r.audioWentTo
+    for (const place of unwritten.get(r.id) ?? []) r.audioWentTo = addPlace(r.audioWentTo, place)
+  }
+  return index
+}
+
 export function loadIndex(): RecordingIndex {
-  return readIndexState().index
+  return withHonestTrails(readIndexState().index)
 }
 
 /** Index for a read-modify-write: throws HistoryLockedError instead of a fake-empty index. */
 function loadIndexForWrite(): RecordingIndex {
   const st = readIndexState()
   if (st.locked) throw new HistoryLockedError()
-  return st.index
+  return withHonestTrails(st.index)
 }
 
 export function getHistoryEncryptionStatus(): HistoryEncryptionStatus {
@@ -517,7 +534,10 @@ const RENAME_RETRIES = 5
 export function saveIndex(toSave: RecordingIndex): void {
   // Here and not where recordings are deleted, so that no way of deleting can forget it.
   const digests = liveDigests(toSave)
-  const index: RecordingIndex = { ...toSave, digests }
+  const index: RecordingIndex = {
+    ...toSave, digests,
+    recordings: toSave.recordings.map((r) => (r.audioWentTo ? { ...r, trailAt: r.updatedAt } : r))
+  }
   if (Object.keys(digests).length === 0) delete index.digests
   // Never overwrite a sealed index we cannot open (would destroy the user's history).
   const st = readIndexState()
@@ -730,8 +750,12 @@ export function deleteOlderThan(days: number, what: 'audio' | 'all'): Promise<nu
     const cutoff = now - days * 86_400_000
     let changed = 0
     const gone = new Set<string>()
+    /** They are kept in the order they were made: one after a newer one is not older, its clock was wrong. */
+    let madeAfter = 0
     index.recordings = index.recordings.map((r) => {
-      if (r.deletedAt || r.status === 'pending' || !(r.timestamp < cutoff)) return r
+      if (!Number.isFinite(r.timestamp) || r.timestamp <= 0) return r
+      if (r.timestamp <= now) madeAfter = Math.max(madeAfter, r.timestamp)
+      if (r.deletedAt || r.status === 'pending' || Math.max(r.timestamp, madeAfter) >= cutoff) return r
       if (what === 'audio' && (!r.filename || r.status !== 'completed' || !r.transcription?.trim())) return r
       const copy = { ...r, updatedAt: now }
       try {
@@ -788,7 +812,10 @@ export function deleteDigest(day: string): Promise<void> {
   })
 }
 
-/** Writes down that the audio is being given to somebody. Never throws: the transcription goes on without it. */
+/**
+ * Writes down that the audio is being given to somebody. Wait for it before sending, so that a crash in between
+ * cannot leave a wrong "stayed here". Never throws: the transcription goes on without it.
+ */
 export function noteAudioWentTo(id: string, place: string): Promise<void> {
   return enqueue(() => {
     const index = loadIndexForWrite()
@@ -797,7 +824,10 @@ export function noteAudioWentTo(id: string, place: string): Promise<void> {
     if (!r || trail === r.audioWentTo) return
     Object.assign(r, { audioWentTo: trail, updatedAt: Date.now() })
     saveIndex(index)
-  }).catch((err) => console.error('[Whisperio] It was not written down where the audio went:', err instanceof Error ? err.name : 'Error'))
+  }).catch((err) => {
+    unwritten.set(id, [...(unwritten.get(id) ?? []), place])
+    console.error('[Whisperio] It was not written down where the audio went:', err instanceof Error ? err.name : 'Error')
+  })
 }
 
 /** Recording id -> category. Only for recordings that have none by now: what the user chose stays. Returns how many. */

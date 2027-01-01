@@ -59,7 +59,7 @@ export function DaySummary({ theme, button, digest, newer, state, onRun, onClose
         >
           <span id={question} style={{ fontSize: 13, lineHeight: 1.5, color: theme.text }}>
             The text of {state.count} recording{state.count !== 1 ? 's' : ''} from this day will be sent to <b>{state.recipient}</b>, the AI
-            provider from your settings. The audio is not sent. Next time it goes there without asking.
+            provider from your settings. The audio is not sent. Next time {state.job === 'sort' ? 'sorting' : 'a summary'} does not ask again.
           </span>
           <div style={row}>
             <button style={small} onClick={() => { box.current?.focus(); onRun(state.job, state.recipient) }}>Send to {state.recipient}</button>
