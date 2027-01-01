@@ -24,6 +24,7 @@ import { withCancel } from './stt/cancel'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, rebuildMenu, setTrayRecording } from './tray'
 import { loadSettings, saveSettings, removeUnfinishedSettings, writeForOlderVersions, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
+import { appId, removeOwnShortcut } from './appId'
 import { startsWithSystem, applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
   unreadableKeys,
@@ -126,7 +127,8 @@ import { getActiveContext } from './context'
 
 // Set app name and model ID so Windows notifications show "Whisperio"
 app.setName('Whisperio')
-app.setAppUserModelId('com.whisperio.app')
+app.setAppUserModelId(appId(app.isPackaged))
+if (!app.isPackaged) app.on('quit', () => removeOwnShortcut(app.getPath('appData'), process.execPath, process.platform, (file) => shell.readShortcutLink(file).target))
 
 // DEV/TEST ONLY: point Electron's userData dir at a disposable temp folder
 // instead of the real user's settings.json/recordings/usage.json. Read ONLY
