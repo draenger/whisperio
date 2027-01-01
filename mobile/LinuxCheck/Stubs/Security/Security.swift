@@ -19,6 +19,12 @@ public let errSecSuccess: OSStatus = 0
 public let errSecItemNotFound: OSStatus = -25300
 public let errSecDuplicateItem: OSStatus = -25299
 
+/// Lets a test see what the app had saved when a secret is written, or make that write fail.
+public enum KeychainStub {
+    nonisolated(unsafe) public static var refuseWrites = false
+    nonisolated(unsafe) public static var onAdd: (() -> Void)?
+}
+
 private final class Items: @unchecked Sendable {
     private let lock = NSLock()
     private var data: [String: Data] = [:]
@@ -33,7 +39,9 @@ private func name(_ q: CFDictionary) -> String {
 }
 
 public func SecItemAdd(_ q: CFDictionary, _ out: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus {
-    items.with {
+    KeychainStub.onAdd?()
+    return items.with {
+        if KeychainStub.refuseWrites { return errSecDuplicateItem }
         guard $0[name(q)] == nil else { return errSecDuplicateItem }
         $0[name(q)] = q[kSecValueData] as? Data
         return errSecSuccess
@@ -50,5 +58,5 @@ public func SecItemCopyMatching(_ q: CFDictionary, _ out: UnsafeMutablePointer<C
 
 @discardableResult
 public func SecItemDelete(_ q: CFDictionary) -> OSStatus {
-    items.with { $0.removeValue(forKey: name(q)) == nil ? errSecItemNotFound : errSecSuccess }
+    items.with { KeychainStub.refuseWrites ? errSecDuplicateItem : $0.removeValue(forKey: name(q)) == nil ? errSecItemNotFound : errSecSuccess }
 }

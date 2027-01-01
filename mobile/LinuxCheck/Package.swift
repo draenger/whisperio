@@ -24,7 +24,7 @@ let package = Package(
                 swiftSettings: implicitly("FoundationNetworking", "Combine") + [.swiftLanguageMode(.v5)]),
         .testTarget(name: "WhisperioKitTests", dependencies: ["WhisperioKit"],
                     swiftSettings: implicitly("FoundationNetworking")),
-        .testTarget(name: "AppEngineTests", dependencies: ["AppEngine", "WhisperioKit"],
+        .testTarget(name: "AppEngineTests", dependencies: ["AppEngine", "WhisperioKit", "Security"],
                     swiftSettings: implicitly("FoundationNetworking")),
     ]
 )

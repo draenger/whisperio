@@ -38,6 +38,9 @@ final class SettingsStore: ObservableObject {
         let legacyPlaintext = loaded.plaintextSecretLabels
         loaded.hydrateSecrets(read: Keychain.get)
         settings = loaded
+        savedServerKey = (loaded.selfHostedKey, loaded.selfHostedKeyServer)
+        // The keyboard shows it before anything is saved, for example right after an update.
+        SharedStore.setAudioPrivacy(dictationPrivacy)
 
         // Migrate + scrub: if the persisted blob carried a plaintext secret, move it into the
         // Keychain and rewrite the blob without it. (Property observers don't fire in init,
@@ -75,14 +78,56 @@ final class SettingsStore: ObservableObject {
         settings.preferredLanguages = []
     }
 
+    /// The settings as the chain sees them: with fallback on, it passes over a Whisper model that is
+    /// not downloaded, so the screens must not name that one.
+    private var runnable: WhisperioSettings {
+        let s = settings
+        guard s.fallbackEnabled else { return s }
+        var ready = s
+        ready.modelOrder.removeAll {
+            $0.provider == .localWhisper
+                && !LocalWhisperModelStore.isDownloaded(LocalWhisperModel(rawValue: s.resolvedModel(for: $0)) ?? .base)
+        }
+        return ready.modelOrder.isEmpty ? s : ready
+    }
+
+    // What the screens say about the next dictation.
+    var dictationPrivacy: AudioPrivacy { runnable.dictationPrivacy }
+    var dictationLabel: String { runnable.dictationLabel }
+    var dictationPrivacyNote: String { runnable.dictationPrivacyNote }
+    /// The slot that will be asked first.
+    var dictationSlot: ProviderSlot {
+        let s = runnable
+        let id = s.dictationEngines.first ?? .onDevice
+        return s.dictationSlots.first { $0.provider == id } ?? ProviderSlot(provider: id)
+    }
+
+    /// The key of the own server and the server it is for, as last saved.
+    private var savedServerKey: (key: String, server: String)
+
     private func save() {
         // The keyboard extension can't read the engine chain itself, so the app records for its
         // privacy chip where the audio may go (a no-op until the group container exists).
-        SharedStore.setAudioPrivacy(settings.dictationPrivacy)
+        SharedStore.setAudioPrivacy(dictationPrivacy)
+        // The key of the own server is in the Keychain and the server it is for is not. When either
+        // changes, the saved settings say "for no server" until the new key is really stored: an app
+        // killed in between, or a Keychain that refuses, must not leave a key with another server.
+        let serverKey = (key: settings.selfHostedKey, server: settings.selfHostedKeyServer)
+        let serverKeyChanged = serverKey != savedServerKey
+        if serverKeyChanged { persistBlob(serverKeyStored: false) }
+        var serverKeyStored = true
         // Secrets go to the Keychain only; everything else is persisted to UserDefaults with
         // the key fields blanked so no API secret is ever written in plaintext.
-        settings.persistSecrets { value, item in Keychain.set(value, for: item) }
-        let sanitized = settings.scrubbedOfSecrets()
+        settings.persistSecrets { value, item in
+            if !Keychain.set(value, for: item), item == .selfHostedKey { serverKeyStored = false }
+        }
+        if serverKeyStored { savedServerKey = serverKey }
+        persistBlob(serverKeyStored: serverKeyStored || !serverKeyChanged)
+    }
+
+    private func persistBlob(serverKeyStored: Bool) {
+        var sanitized = settings.scrubbedOfSecrets()
+        if !serverKeyStored { sanitized.forgetKeyServer() }
         if let data = try? JSONEncoder().encode(sanitized) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
@@ -333,7 +378,7 @@ extension SettingsStore {
         // every other provider's "validate then persist" contract without inventing a fake key).
         case .selfHosted: s.selfHostedURL = trimmed
         }
-        s.cloudConsentGranted = true
+        if s.needsCloudConsent(id) { s.cloudConsentGranted = true }
         s.setPrimaryProvider(id)
         settings = s
         return result
