@@ -1,4 +1,5 @@
 import Foundation
+import WhisperioKit
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
