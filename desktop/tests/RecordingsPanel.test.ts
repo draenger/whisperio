@@ -350,7 +350,13 @@ describe('RecordingsPanel — thousands of recordings', () => {
     expect(press('recording-r150', 'ArrowUp')).toBe('recording-r149')
     expect(press('recording-r149', 'Home')).toBe('recording-r0')
     expect(drawn()).toBe(100)
-    press('recording-r0', 'End')
+  })
+
+  it('shows newer recordings above the last ones', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('note 0')
+    fireEvent.keyDown(document.getElementById('recording-r0')!, { key: 'End' })
     fireEvent.click(screen.getByText('Show newer recordings'))
     expect(document.getElementById('recording-r50')).toBeTruthy()
   })

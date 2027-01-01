@@ -177,11 +177,15 @@
 - A hotkey pressed while the app was still transcribing threw the text away without a word. Now the first press asks "Still
   transcribing. Press again to cancel." and only a second one within three seconds cancels.
 - "Cancel" ends the request that is on its way. Before, the audio still went to the provider, and to the next one.
-- Your own server gets the name of the model and your vocabulary, like the cloud providers.
+- Your own server gets the name of the model and the terms you added. It does not get the built-in English terms: small
+  models put them into speech in other languages.
+- A local model (whisper.cpp) no longer breaks the line in the middle of a word, and "[BLANK_AUDIO]" or "[music]" is not
+  pasted when nobody spoke.
 - Conversations were given up after 45 seconds; they now get 15 minutes. In a dictation your own server gets twice the
   length of the recording on top of the 45 seconds, at most 5 minutes.
 - macOS and Linux: the first steps no longer offer a model download. The app can start a model only on Windows, and says so.
-- Linux: in the usual terminals the text is pasted with Ctrl+Shift+V. Ctrl+V does not paste there.
+- Linux: in terminals the text is pasted with the keys they know: Ctrl+Shift+V, or Shift+Insert in xterm and urxvt. Ctrl+V
+  does not paste there.
 - "End" in a long history draws only the last recordings, not everything before them.
 - Escape still cancels after the settings were changed during a dictation.
 - Starting the program a second time (its icon, or "Whisperio --toggle") no longer disturbs a recording in progress.

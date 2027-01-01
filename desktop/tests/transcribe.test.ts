@@ -370,7 +370,8 @@ describe('selfhosted (directUrl) provider', () => {
       sttProvider: 'selfhosted',
       openaiBaseUrl: 'http://localhost:8080',
       whisperModel: 'ggml-base',
-      transcriptionPrompt: 'ctx'
+      transcriptionPrompt: 'ctx',
+      customVocabulary: 'Kasztelan'
     })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'local text' }))
     mockNetRequest.mockReturnValue(mockReq)
@@ -389,9 +390,22 @@ describe('selfhosted (directUrl) provider', () => {
     expect(bodyStr).toContain('name="temperature"')
     // An own server may hold several models, and the vocabulary is for it too.
     expect(bodyStr).toContain('name="model"')
-    expect(bodyStr).toContain('name="prompt"')
+    expect(bodyStr).toMatch(/name="prompt"\r\n\r\nctx.*Kasztelan\r\n/)
+    expect(bodyStr).not.toContain('Kubernetes') // a small model puts the built-in terms into Polish speech
     // no Authorization header since apiKey is ''
     expect(mockReq.setHeader).not.toHaveBeenCalledWith('Authorization', expect.anything())
+  })
+
+  // Real answers of whisper-server 1.9.1 with the tiny model.
+  it.each([
+    [' Utrorano spoty kamisie, biur, i omanamel plana, sały ty\ndzień. Potem widzieć na obiot.\n', 'Utrorano spoty kamisie, biur, i omanamel plana, sały tydzień. Potem widzieć na obiot.'],
+    [' Please send it in voice to the customer today, before the\n office closes.\n Then call me back.\n', 'Please send it in voice to the customer today, before the office closes. Then call me back.'],
+    [' [BLANK_AUDIO]\n', ''], [' [MUZYKA]\n', ''], [' (water running)\n', ''], [' >> [BLANK_AUDIO]\n', ''],
+    [' Call me (today).\n', 'Call me (today).']
+  ])('whisper.cpp answers %j', async (answer, text) => {
+    mockLoadSettings.mockReturnValue({ sttProvider: 'selfhosted', openaiBaseUrl: 'http://localhost:8080' })
+    mockNetRequest.mockReturnValue(createMockNetRequest(200, JSON.stringify({ text: answer })))
+    expect(await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)).toBe(text)
   })
 
   it('uses /audio/transcriptions endpoint when base url contains /v1', async () => {

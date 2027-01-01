@@ -191,9 +191,9 @@ export function canTranscribe(): boolean {
  * drift between backends. ElevenLabs/Deepgram/AssemblyAI don't take a prompt;
  * they get the raw vocabulary as keyterms instead (see elevenLabsTranscribe).
  */
-function buildVocabPrompt(settings: AppSettings): string {
+function buildVocabPrompt(settings: AppSettings, onlyOwnWords = false): string {
   const basePrompt = settings.transcriptionPrompt || DEFAULT_PROMPT
-  const vocab = getActiveVocabulary(settings)
+  const vocab = onlyOwnWords ? settings.customVocabulary?.trim() : getActiveVocabulary(settings)
   return vocab
     ? `${basePrompt}\n\nTechnical terms that may appear (use these exact spellings): ${vocab}`
     : basePrompt
@@ -254,7 +254,8 @@ async function transcribeWithProvider(
       throw err
     }
     const model = settings.whisperModel?.trim() || SELFHOSTED_MODEL
-    const prompt = buildVocabPrompt(settings)
+    // Small models put the built-in English terms into Polish speech, so they get only the words the person added.
+    const prompt = buildVocabPrompt(settings, true)
     const lang = settings.transcriptionLanguage?.trim() || 'auto'
     // whisper.cpp uses /inference, OpenAI-compatible servers use /v1/audio/transcriptions
     const endpoint = baseUrl.includes('/v1') ? `${baseUrl}/audio/transcriptions` : `${baseUrl}/inference`

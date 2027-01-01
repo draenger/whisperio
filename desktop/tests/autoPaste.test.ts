@@ -92,13 +92,31 @@ describe('autoPaste (linux / xdotool)', () => {
     expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'], expect.anything(), expect.any(Function))
   })
 
-  it.each([['Gnome-terminal', 'ctrl+shift+v'], ['konsole\n', 'ctrl+shift+v'], ['kitty', 'ctrl+shift+v'], ['firefox', 'ctrl+v'], ['XTerm', 'ctrl+v']])(
-    'in %j the text is pasted with %s', async (windowClass, keys) => {
-      h.execFile.mockImplementation((_cmd: string, args: string[], _o: unknown, cb: (e: null, o: string, s: string) => void) => cb(null, args[0] === 'getactivewindow' ? windowClass : '', ''))
-      const m = await load('linux')
-      await run(m.autoPaste('hello'))
-      expect(h.execFile.mock.calls.filter((c) => c[1][0] === 'key').map((c) => c[1])).toEqual([['key', keys]])
-    })
+  /** xdotool 3.20160805 of Ubuntu 24.04: it has no getwindowclassname. Window 7 is in front. */
+  const desktop = (windowClass: string) => (_cmd: string, args: string[], _o: unknown, cb: (e: Error | null, o: string, s: string) => void): void => {
+    if (args[0] === 'search') return new RegExp(args[2], 'i').test(windowClass) ? cb(null, '5\n7\n', '') : cb(new Error('none'), '', '')
+    if (args.length === 1 && args[0] === 'getactivewindow') return cb(null, '7\n', '')
+    return args[0] === 'key' ? cb(null, '', '') : cb(new Error('Unknown command'), '', '')
+  }
+  it.each([
+    ['Gnome-terminal', 'ctrl+shift+v'], ['konsole', 'ctrl+shift+v'], ['kitty', 'ctrl+shift+v'], ['org.gnome.Console', 'ctrl+shift+v'],
+    ['firefox', 'ctrl+v'], ['kitty-notes', 'ctrl+v'], ['orgxgnome.Console', 'ctrl+v'], ['XTerm', 'shift+Insert'], ['URxvt', 'shift+Insert']
+  ])('in %j the text is pasted with %s', async (windowClass, keys) => {
+    h.execFile.mockImplementation(desktop(windowClass))
+    const m = await load('linux')
+    await run(m.autoPaste('hello'))
+    expect(h.execFile.mock.calls.filter((c) => c[1][0] === 'key').map((c) => c[1])).toEqual([['key', keys]])
+    // xterm pastes the selection, so the text has to be there as well.
+    expect(h.clipboard.writeText.mock.calls.filter((c: unknown[]) => c[1] === 'selection')).toEqual(keys === 'shift+Insert' ? [['hello', 'selection']] : [])
+  })
+
+  it('a terminal somewhere behind changes nothing', async () => {
+    h.execFile.mockImplementation((cmd: string, args: string[], o: unknown, cb: (e: null, o: string, s: string) => void) =>
+      args[0] === 'search' ? cb(null, '5\n77\n', '') : desktop('firefox')(cmd, args, o, cb as never))
+    const m = await load('linux')
+    await run(m.autoPaste('hello'))
+    expect(h.execFile.mock.calls.at(-1)![1]).toEqual(['key', 'ctrl+v'])
+  })
 
   it('sendEnter fires Return via xdotool', async () => {
     const m = await load('linux')

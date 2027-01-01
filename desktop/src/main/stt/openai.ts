@@ -10,6 +10,15 @@ import { isModelMissing, OPENAI_SPEAKERS, OPENAI_STT_MODEL, OPENAI_STT_OLD } fro
 
 /** OpenAI, and self-hosted servers that speak its language or whisper.cpp's. */
 
+/**
+ * whisper.cpp ends a line after about 60 characters, also inside a word, and the spaces stay: pasted into a terminal,
+ * each line would be run. When nobody speaks it answers "[BLANK_AUDIO]" or "(music)", which nobody said.
+ */
+function tidyWhisperCpp(text: string): string {
+  const oneLine = text.replace(/\r?\n/g, '').trim()
+  return /^(\s*(>>|\[[^\]]*\]|\([^)]*\)))+$/.test(oneLine) ? '' : oneLine
+}
+
 export const DEFAULT_OPENAI_BASE = 'https://api.openai.com/v1'
 
 export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename: string, prompt: string, baseUrl: string, model: string, directUrl = false, language = 'auto', timeoutMs = STT_TIMEOUT_MS): Promise<string> {
@@ -132,7 +141,7 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
             return
           }
           if (isDev()) console.log(`[Whisperio] Transcribed text: "${data.text.substring(0, 100)}"`)
-          settle(resolve)(data.text)
+          settle(resolve)(targetUrl.endsWith('/inference') ? tidyWhisperCpp(data.text) : data.text)
         } catch {
           const err = new Error(`Failed to parse transcription response (HTTP ${response.statusCode})`)
           recordTranscriptionError(err, errProvider)

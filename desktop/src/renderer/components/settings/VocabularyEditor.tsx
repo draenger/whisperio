@@ -72,7 +72,7 @@ export function VocabularyEditor({
         </div>
       )}
       <Fold title="Default terms" note={`${activeDefaults.length} technical words`} theme={theme}>
-      <span style={s.hint}>Built-in terms for better recognition. Remove any you don&apos;t need — they can be restored anytime.</span>
+      <span style={s.hint}>Built-in terms for better recognition. Remove any you don&apos;t need — they can be restored anytime. Your own server gets only Your Terms.</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
         {activeDefaults.map((term) => chip({ key: `d-${term}`, label: term, onAction: () => softDeleteDefault(term), symbol: '×', title: `Remove "${term}"` }))}
         {activeDefaults.length === 0 && <span style={s.hint}>All default terms removed.</span>}

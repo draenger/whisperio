@@ -36,20 +36,29 @@ function isMac(): boolean {
 // xdotool normally returns at once; never let a stuck X server block dictation.
 const XDOTOOL_TIMEOUT_MS = 3000
 
-/** Terminals where Ctrl+V is a control character and Ctrl+Shift+V pastes, by window class. (xterm and urxvt know neither.) */
-const TERMINALS = new Set([
+/** Terminals where Ctrl+V is a control character and Ctrl+Shift+V pastes, by window class. */
+const TERMINALS = [
   'gnome-terminal', 'gnome-terminal-server', 'kgx', 'org.gnome.console', 'org.gnome.ptyxis', 'konsole', 'org.kde.konsole', 'yakuake',
   'xfce4-terminal', 'mate-terminal', 'lxterminal', 'qterminal', 'io.elementary.terminal', 'deepin-terminal', 'tilix', 'terminator',
-  'guake', 'tilda', 'kitty', 'alacritty', 'org.wezfurlong.wezterm', 'com.mitchellh.ghostty'
-])
+  'guake', 'tilda', 'kitty', 'alacritty', 'org.wezfurlong.wezterm', 'com.mitchellh.ghostty', 'st-256color'
+]
+/** These know only Shift+Insert, and it pastes the text that was selected last, not the clipboard. */
+const OLD_TERMINALS = ['xterm', 'uxterm', 'urxvt', 'rxvt']
 
-/** Linux: whether the window in front is such a terminal. False when xdotool is missing or too old to say. */
-function isTerminalInFront(): Promise<boolean> {
-  return new Promise((resolve) => {
-    execFile('xdotool', ['getactivewindow', 'getwindowclassname'], { timeout: XDOTOOL_TIMEOUT_MS }, (err, stdout) => {
-      resolve(!err && TERMINALS.has(String(stdout).trim().toLowerCase()))
-    })
+const askXdotool = (...args: string[]): Promise<string[]> =>
+  new Promise((resolve) => {
+    execFile('xdotool', args, { timeout: XDOTOOL_TIMEOUT_MS }, (err, stdout) => resolve(err ? [] : String(stdout).split(/\s+/)))
   })
+
+/** Linux: the keys that paste in the window in front. Ctrl+V when xdotool cannot say. */
+async function pasteKeys(): Promise<{ keys: string; byHand: string }> {
+  // Not "getwindowclassname": the xdotool of Ubuntu 24.04 and Debian 12 does not know it.
+  const [front] = await askXdotool('getactivewindow')
+  const isOneOf = async (classes: string[]): Promise<boolean> =>
+    !!front && (await askXdotool('search', '--class', `^(${classes.join('|').replace(/\./g, '\\.')})$`)).includes(front)
+  if (await isOneOf(TERMINALS)) return { keys: 'ctrl+shift+v', byHand: 'Ctrl+Shift+V' }
+  if (await isOneOf(OLD_TERMINALS)) return { keys: 'shift+Insert', byHand: 'Shift+Insert' }
+  return { keys: 'ctrl+v', byHand: 'Ctrl+V' }
 }
 
 // Platform-specific keystroke simulation
@@ -98,11 +107,10 @@ if (isWindows()) {
 } else {
   // Linux — xdotool
   sendKeystroke = async (vk) => {
-    const terminal = vk === 'paste' && (await isTerminalInFront())
-    const key = vk !== 'paste' ? 'Return' : terminal ? 'ctrl+shift+v' : 'ctrl+v'
-    const byHand = terminal ? 'Ctrl+Shift+V' : 'Ctrl+V'
+    const { keys, byHand } = vk === 'paste' ? await pasteKeys() : { keys: 'Return', byHand: '' }
+    if (keys === 'shift+Insert') clipboard.writeText(clipboard.readText(), 'selection')
     return new Promise<boolean>((resolve) => {
-      execFile('xdotool', ['key', key], { timeout: XDOTOOL_TIMEOUT_MS }, (err) => {
+      execFile('xdotool', ['key', keys], { timeout: XDOTOOL_TIMEOUT_MS }, (err) => {
         if (err) {
           const missing = (err as NodeJS.ErrnoException).code === 'ENOENT'
           console.error(`[Whisperio] xdotool failed: ${missing ? 'not installed' : err.message}`)
