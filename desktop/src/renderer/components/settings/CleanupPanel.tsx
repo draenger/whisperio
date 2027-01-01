@@ -3,6 +3,7 @@ import type { Theme } from '../../theme'
 import { ToggleRow, Segmented, SectionHeader } from './controls'
 import { ModelPicker } from './ModelPicker'
 import { ApiKeyField } from './ApiKeyField'
+import { aiServerKeyFor, hostOf, ownAiServer, undecidedAiServer } from '../../../shared/aiServer'
 import { isOnDeviceBaseUrl, isPrivateBaseUrl } from '../../../shared/onDevice'
 
 /*
@@ -47,6 +48,7 @@ export interface CleanupTemplate {
  * styles object is passed in structurally, no extra coupling needed for its type. */
 interface SettingsStyles {
   card: CSSProperties
+  button: CSSProperties
   cardTitle: CSSProperties
   label: CSSProperties
   input: CSSProperties
@@ -136,6 +138,12 @@ export interface CleanupPanelProps {
   setAiProvider: (v: AiProvider) => void
   aiBaseUrl: string
   setAiBaseUrl: (v: string) => void
+  /** Whether there is an OpenAI key, which another server must not get by itself. */
+  openaiApiKey: string
+  aiServerKey: string
+  aiServerKeyServer: string
+  /** Ties the key to the server at aiBaseUrl; an empty one means "without a key". */
+  setAiServerKey: (key: string) => void
   aiModel: string
   setAiModel: (v: string) => void
   anthropicApiKey: string
@@ -176,12 +184,16 @@ export function CleanupPanel({
   cleanupTemplates = [], setCleanupTemplates,
   aiProvider, setAiProvider,
   aiBaseUrl, setAiBaseUrl,
+  openaiApiKey, aiServerKey, aiServerKeyServer, setAiServerKey,
   aiModel, setAiModel,
   anthropicApiKey, setAnthropicApiKey,
   replicateApiKey, setReplicateApiKey,
   s, theme
 }: CleanupPanelProps): ReactElement {
   const onDevice = useMemo(() => isOnDeviceBaseUrl(aiBaseUrl), [aiBaseUrl])
+  const ai = { aiProvider, aiBaseUrl, openaiApiKey, aiServerKey, aiServerKeyServer }
+  const ownServer = ownAiServer(ai)
+  const undecided = undecidedAiServer(ai)
 
   return (
     <div style={s.card}>
@@ -260,6 +272,29 @@ export function CleanupPanel({
                 <span style={s.hint}>
                   For Ollama on this computer: http://127.0.0.1:11434. A server on the internet needs an https:// address.
                 </span>
+                {ownServer && (
+                  <ApiKeyField
+                    label="Server key (optional)"
+                    provider="AI server"
+                    value={aiServerKeyFor(ai)}
+                    onChange={setAiServerKey}
+                    placeholder="Only if this server needs one"
+                    hint={aiServerKey && !aiServerKeyFor(ai) ? `The saved key is for ${hostOf(aiServerKeyServer) || 'another server'} and is not sent here.` : undefined}
+                    first={false}
+                    s={s}
+                  />
+                )}
+                {undecided && (
+                  <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '8px', border: `1px solid ${theme.border}`, background: theme.bgTertiary }}>
+                    <span style={{ fontSize: '13px', lineHeight: 1.5, color: theme.text }}>
+                      Nothing is sent to {hostOf(undecided)} until you choose: your OpenAI key is meant for OpenAI only.
+                    </span>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button type="button" onClick={() => setAiServerKey(openaiApiKey)} style={s.button}>Use this key also for {hostOf(undecided)}</button>
+                      <button type="button" onClick={() => setAiServerKey('')} style={s.button}>Use it without a key</button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
 

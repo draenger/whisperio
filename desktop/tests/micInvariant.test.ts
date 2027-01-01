@@ -410,6 +410,7 @@ describe('a full-screen program covers the bar', () => {
     await EVENTS.dictate()
     await flush(300)
     expect(bus.cues).toEqual(['start'])
+    await flush(800) // a second press that is sooner counts as the same key held down
     cover()
     expect(bus.cues).toEqual(['start'])
     await EVENTS.dictate()

@@ -64,7 +64,8 @@ describe('keyAccessor', () => {
           'deepgramApiKey',
           'assemblyaiApiKey',
           'mistralApiKey',
-          'sttApiKey'
+          'sttApiKey',
+          'aiServerKey'
         ].sort()
       )
     })

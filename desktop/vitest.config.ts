@@ -3,6 +3,7 @@ import { defineConfig, configDefaults } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
+    setupFiles: ['tests/setup.ts'],
     // Playwright's click-test harness lives in desktop/e2e/*.spec.ts, run via
     // its own `playwright.config.ts` (testDir 'e2e') — NOT vitest. Without this
     // exclude, vitest's default include glob (`**/*.{test,spec}.*`) would also

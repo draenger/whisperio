@@ -49,6 +49,7 @@ export function ProvidersTab({
   cleanupTemplates, setCleanupTemplates,
   aiProvider, setAiProvider,
   aiBaseUrl, setAiBaseUrl,
+  aiServerKey, aiServerKeyServer, setAiServerKey,
   aiModel, setAiModel,
   anthropicApiKey, setAnthropicApiKey,
   contextAwareTone, setContextAwareTone,
@@ -108,6 +109,9 @@ export function ProvidersTab({
   aiProvider: AiProvider
   setAiProvider: (v: AiProvider) => void
   aiBaseUrl: string
+  aiServerKey: string
+  aiServerKeyServer: string
+  setAiServerKey: (key: string) => void
   setAiBaseUrl: (v: string) => void
   aiModel: string
   setAiModel: (v: string) => void
@@ -357,6 +361,10 @@ export function ProvidersTab({
         aiProvider={aiProvider}
         setAiProvider={setAiProvider}
         aiBaseUrl={aiBaseUrl}
+        openaiApiKey={apiKey}
+        aiServerKey={aiServerKey}
+        aiServerKeyServer={aiServerKeyServer}
+        setAiServerKey={setAiServerKey}
         setAiBaseUrl={setAiBaseUrl}
         aiModel={aiModel}
         setAiModel={setAiModel}

@@ -1,3 +1,5 @@
+import { aiServerKeyFor, hostOf, ownAiServer, undecidedAiServer } from '../shared/aiServer'
+import { notifyError } from './errorHandler'
 import { AppSettings, getActiveVocabulary, type CleanupMode } from './settingsManager'
 import { getEffectiveSettings } from './secure/keyAccessor'
 import { OpenAICompatibleProvider, AnthropicProvider, ReplicateProvider, selectProvider, type LLMProvider } from './llm/provider'
@@ -46,6 +48,8 @@ function candidateFingerprint(settings: AppSettings): string {
     aiBaseUrl: settings.aiBaseUrl?.trim() || '',
     aiModel: settings.aiModel?.trim() || '',
     openaiApiKey: settings.openaiApiKey || '',
+    aiServerKey: settings.aiServerKey || '',
+    aiServerKeyServer: settings.aiServerKeyServer || '',
     anthropicApiKey: settings.anthropicApiKey || '',
     replicateApiKey: settings.replicateApiKey || '',
     // The local candidate's baseUrl depends on the local model server's
@@ -94,12 +98,16 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
   const baseUrl = settings.aiBaseUrl?.trim() || ''
   const model = settings.aiModel?.trim() || ''
 
-  if (settings.openaiApiKey || settings.aiProvider === 'openai') {
+  // The OpenAI key goes to OpenAI only. Another server has a key of its own, and an address left from another
+  // choice of provider is not used here at all.
+  const ownServer = !settings.aiProvider || settings.aiProvider === 'openai' ? ownAiServer(settings) : ''
+  if ((settings.openaiApiKey || settings.aiProvider === 'openai') && !undecidedAiServer(settings)) {
+    const typed = !settings.aiProvider || settings.aiProvider === 'openai' ? baseUrl : ''
     pushCandidate(candidates, () =>
       new OpenAICompatibleProvider({
         id: 'openai',
-        baseUrl: baseUrl || 'https://api.openai.com',
-        apiKey: settings.openaiApiKey || undefined,
+        baseUrl: typed || 'https://api.openai.com',
+        apiKey: (ownServer ? aiServerKeyFor(settings) : settings.openaiApiKey) || undefined,
         model: model || DEFAULT_CLEANUP_MODEL
       })
     )
@@ -139,6 +147,7 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
     new OpenAICompatibleProvider({
       id: 'local',
       baseUrl: localBaseUrl,
+      apiKey: (settings.aiProvider === 'local' && aiServerKeyFor(settings)) || undefined,
       model: model || DEFAULT_LOCAL_CLEANUP_MODEL
     })
     )
@@ -157,6 +166,7 @@ export function buildCleanupCandidates(settings: AppSettings): LLMProvider[] {
 export function __resetCleanupCandidatesCacheForTests(): void {
   cachedCandidates = null
   cachedCandidatesFingerprint = null
+  toldAboutServer = ''
 }
 
 // Tied to the dictation cycle, NOT to any single transcribeAudio() call: a
@@ -188,8 +198,19 @@ function resolveToneDescription(settings: AppSettings, context: DictationContext
 // could in principle have cleanupAuto on with mode 'off', though the
 // settings UI doesn't offer that combination) so a stray 'off' mode can never
 // reach the provider.
+let toldAboutServer = ''
+/** Says once per server and start of the app why there is no cleanup. True = nothing may be sent. */
+function waitsForDecision(settings: AppSettings): boolean {
+  const server = undecidedAiServer(settings)
+  if (server && server !== toldAboutServer) {
+    toldAboutServer = server
+    notifyError('AI cleanup is waiting for you', `Nothing is sent to ${hostOf(server)} until you choose which key it gets. Click to choose.`)
+  }
+  return !!server
+}
+
 export async function applyCleanup(settings: AppSettings, raw: string, context: DictationContext | null): Promise<string> {
-  if (!settings.cleanupAuto || settings.cleanupMode === 'off') {
+  if (!settings.cleanupAuto || settings.cleanupMode === 'off' || waitsForDecision(settings)) {
     return raw
   }
 
@@ -257,6 +278,8 @@ export async function rewriteClipboardForCommand(
   spokenCommand: string
 ): Promise<CleanupResult> {
   const settings = getEffectiveSettings()
+  const server = undecidedAiServer(settings)
+  if (server) throw new NotConfiguredError(`Choose in Settings, Providers, which key ${hostOf(server)} gets. Until then nothing is sent there.`)
   const provider = await selectProvider(settings, buildCleanupCandidates(settings))
   if (!provider) {
     throw new NotConfiguredError(
@@ -316,6 +339,7 @@ export async function cleanupOnDemand(
   if (!settings.cleanupEnabled) {
     return { text: raw, ok: false, cleanedWith: 'cleanup disabled' }
   }
+  if (waitsForDecision(settings)) return { text: raw, ok: false, cleanedWith: 'server key not chosen' }
 
   // Resolve WHAT to do (and validate it) before touching selectProvider —
   // selectProvider's availability checks hit the network, so a stale/unknown

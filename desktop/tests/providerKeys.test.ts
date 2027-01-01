@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const netFetch = vi.hoisted(() => vi.fn())
-vi.mock('electron', () => ({ net: { fetch: netFetch } }))
+vi.mock('../src/main/netFetch', () => ({ netFetch }))
 import { checkProviderKey, keyPageUrl } from '../src/main/providerKeys'
 
 const answer = (status: number, body = ''): void => { netFetch.mockResolvedValue(new Response(body, { status })) }
@@ -16,8 +16,6 @@ describe('provider keys', () => {
     const [url, init] = netFetch.mock.calls[0]
     expect(new URL(url).hostname).toBe('api.groq.com')
     expect(init.headers).toEqual({ Authorization: 'Bearer abc' })
-    // A key never follows a redirect.
-    expect(init.redirect).toBe('error')
   })
 
   it.each([['selfhosted', 'k'], ['__proto__', 'k'], ['constructor', 'k'], [null, 'k'], ['openai', ''], ['openai', 5]])('asks nobody for %s / "%s"', async (provider, key) => {

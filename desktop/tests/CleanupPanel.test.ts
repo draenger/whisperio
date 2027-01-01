@@ -51,6 +51,10 @@ function makeProps(overrides: Partial<CleanupPanelProps> = {}): CleanupPanelProp
     aiProvider: 'openai' as AiProvider,
     setAiProvider: vi.fn(),
     aiBaseUrl: '',
+    openaiApiKey: '',
+    aiServerKey: '',
+    aiServerKeyServer: '',
+    setAiServerKey: vi.fn(),
     setAiBaseUrl: vi.fn(),
     aiModel: '',
     setAiModel: vi.fn(),
@@ -195,6 +199,31 @@ describe('CleanupPanel', () => {
     'asks for a server address only where it is used: %s "%s"', (aiProvider, aiBaseUrl, shown) => {
       render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, aiProvider, aiBaseUrl })))
       expect(!!screen.queryByLabelText('Server address')).toBe(shown)
+    })
+
+  it('asks which key another server gets, with the name of the server', () => {
+    const setAiServerKey = vi.fn()
+    const props = { cleanupEnabled: true, aiProvider: 'openai', aiBaseUrl: 'https://proxy.example.com/v1', openaiApiKey: 'sk-openai', setAiServerKey } as const
+    const { rerender } = render(createElement(CleanupPanel, makeProps(props)))
+    expect(screen.getByRole('alert').textContent).toContain('Nothing is sent to proxy.example.com until you choose')
+    fireEvent.click(screen.getByText('Use this key also for proxy.example.com'))
+    fireEvent.click(screen.getByText('Use it without a key'))
+    expect(setAiServerKey.mock.calls).toEqual([['sk-openai'], ['']])
+    const field = (): HTMLInputElement => screen.getByLabelText<HTMLInputElement>('AI server Server key (optional)')
+    rerender(createElement(CleanupPanel, makeProps({ ...props, aiServerKey: 'own', aiServerKeyServer: 'https://proxy.example.com' })))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(field().value).toBe('own')
+    // Another address: the key stays where it belongs, and the question is back.
+    rerender(createElement(CleanupPanel, makeProps({ ...props, aiBaseUrl: 'https://other.example.com', aiServerKey: 'own', aiServerKeyServer: 'https://proxy.example.com' })))
+    expect(field().value).toBe('')
+    expect(screen.getByText('The saved key is for proxy.example.com and is not sent here.')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('other.example.com')
+  })
+
+  it.each([['openai', ''], ['openai', 'https://api.openai.com/v1'], ['anthropic', 'https://proxy.example.com'], ['local', 'http://127.0.0.1:11434']] as const)(
+    'has nothing to ask for %s with "%s"', (aiProvider, aiBaseUrl) => {
+      render(createElement(CleanupPanel, makeProps({ cleanupEnabled: true, aiProvider, aiBaseUrl, openaiApiKey: 'sk-openai' })))
+      expect(screen.queryByRole('alert')).toBeNull()
     })
 
   it('renders the model picker as free text when aiBaseUrl is on-device, even for a hosted provider', () => {

@@ -19,6 +19,8 @@ const mockIpcRemoveHandler = vi.fn()
 
 const mockClipboardReadText = vi.fn(() => '')
 
+// Presses follow each other at once here; keyRepeat.test.ts looks at a held key.
+vi.mock('../src/main/dictation/keyRepeat', () => ({ withoutKeyRepeat: (action: unknown) => action }))
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn(() => '/mock/userData')

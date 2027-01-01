@@ -1,6 +1,7 @@
 import { apiError } from '../apiError'
 import { recordTranscriptionError } from '../errorHandler'
 import { audioMimeFromFilename } from '../llm/audioMime'
+import { netFetch } from '../netFetch'
 import { isDev } from './common'
 
 /** Speech-to-text models on Replicate. */
@@ -34,11 +35,8 @@ function extractReplicateTranscription(output: unknown): string | null {
 }
 
 /**
- * STT+ (v1.5): Replicate-hosted Whisper. Uses `fetch` (not electron's `net`,
- * unlike the other STT providers in this file) — Replicate's API is plain
- * JSON, not multipart, so there's no benefit to net.request's streaming body
- * builder, and this keeps the call shape consistent with llm/provider.ts's
- * fetch-based providers for the same reasons (testability, AbortSignal).
+ * STT+ (v1.5): Replicate-hosted Whisper. Uses fetch
+ * (netFetch.ts), because Replicate's API is plain JSON, not multipart.
  *
  * Audio is sent as a base64 data URI in `input.audio` (dictations are short,
  * comfortably under Replicate's data-URI size guidance) to
@@ -68,7 +66,7 @@ export async function replicateTranscribe(
 
   let response: Response
   try {
-    response = await fetch(`${REPLICATE_API_BASE}/models/${model}/predictions`, {
+    response = await netFetch(`${REPLICATE_API_BASE}/models/${model}/predictions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -76,8 +74,7 @@ export async function replicateTranscribe(
         Prefer: 'wait'
       },
       body: JSON.stringify({ input }),
-      signal: controller.signal,
-      redirect: 'error'
+      signal: controller.signal
     })
   } catch (err) {
     // Our own timeout aborts the fetch ("This operation was aborted"): say what happened,

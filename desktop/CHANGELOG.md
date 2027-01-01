@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Security
+- The OpenAI key goes to OpenAI only. Before, AI cleanup sent it to whatever stood in "Server address", even without a
+  word when a local model did not answer. Another server has a key of its own now. **If you use OpenAI through another
+  address, AI cleanup waits until you choose its key** in Settings, Providers; one click brings the old way back.
 - The key of your own server is sent only to the server it was entered for. Before, changing the address, also by a
   typing mistake, sent the old key to the new address.
 - Conversations are sent only to a provider that is turned on in Providers. Before, a stored key was enough: a
@@ -46,7 +49,8 @@
 ### Fixes
 - "Ready" means that the key works: a new key has to be accepted first, and a key refused during a dictation shows as
   "Key refused".
-- "Check key" works behind a system proxy, as the dictation does.
+- Everything works behind a system proxy: "Check key", AI cleanup, Replicate and AssemblyAI did not.
+- Linux: a hotkey that is held down no longer starts and stops again and again. A second press counts after 0.7 s.
 - A busy provider (errors 429 and 5xx) gets one more try, after the time it asks for, if no other provider is behind it.
 - The notification about a failed transcription says that the recording is kept.
 - Hotkeys: a combination that another program uses gets a message instead of silence. "Hold to talk" is no longer

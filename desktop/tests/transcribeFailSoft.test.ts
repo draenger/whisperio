@@ -478,7 +478,8 @@ describe('buildCleanupCandidates edges', () => {
   it('skips (fail-soft) a candidate whose base URL is insecure instead of throwing', () => {
     const c = buildCleanupCandidates({
       openaiApiKey: 'sk',
-      aiBaseUrl: 'http://public.example.com'
+      aiBaseUrl: 'http://public.example.com',
+      aiServerKeyServer: 'http://public.example.com'
     } as never)
     expect(c.map((p) => p.id)).not.toContain('openai')
     expect(console.warn).toHaveBeenCalledWith('[Whisperio] Skipping LLM cleanup provider:', expect.any(String))

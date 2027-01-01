@@ -1,4 +1,4 @@
-import { net } from 'electron'
+import { netFetch } from './netFetch'
 import { friendlyError } from '../shared/errorText'
 
 /**
@@ -61,10 +61,7 @@ export async function checkProviderKey(provider: unknown, key: unknown): Promise
   if (!trimmed) return { ok: false, message: 'Paste a key first.' }
   const { name, check, headers } = PROVIDERS[provider]
   try {
-    // Chromium's network, like the dictation itself: it knows the system's proxy and certificates.
-    const response = await net.fetch(check, {
-      method: 'GET', headers: headers(trimmed), redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(TIMEOUT_MS)
-    })
+    const response = await netFetch(check, { method: 'GET', headers: headers(trimmed), signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (response.ok) return { ok: true, message: `${name} accepts this key.` }
     // A restricted ElevenLabs key may not read the account, but it was recognised.
     if (provider === 'elevenlabs' && (await response.text().catch(() => '')).includes('missing_permissions')) {

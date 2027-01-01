@@ -2,12 +2,12 @@
 //
 // Cloud transcription via AssemblyAI (BYO key). Universal models — a
 // three-step async flow: upload the raw audio, create a transcript job, then
-// poll until it completes. Uses plain `fetch` (not electron's `net`) since
-// this is a multi-call JSON flow, not a single multipart upload — same
-// rationale as transcribe.ts's replicateTranscribe(). Mirrors
+// poll until it completes. Uses fetch (netFetch.ts), because
+// this is a multi-call JSON flow, not a single multipart upload. Mirrors
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/AssemblyAIProvider.swift.
 import { app } from 'electron'
 import { recordTranscriptionError } from '../errorHandler'
+import { netFetch } from '../netFetch'
 import { markRetryable } from '../stt/retry'
 import { assemblyAISegments, type SpeakerSegment, type AssemblyAIUtterance } from '../dictation/conversation'
 
@@ -51,7 +51,7 @@ async function assemblyRequest(url: string, init: RequestInit, step: string): Pr
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let response: Response
   try {
-    response = await fetch(url, { ...init, signal: controller.signal, redirect: 'error' })
+    response = await netFetch(url, { ...init, signal: controller.signal })
   } catch (err) {
     const error = err instanceof Error ? err : new Error(String(err))
     recordTranscriptionError(error, 'assemblyai')

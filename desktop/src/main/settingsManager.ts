@@ -135,6 +135,9 @@ export interface AppSettings {
   aiProvider: AiProvider
   // Empty string = provider-appropriate default (e.g. api.openai.com for 'openai').
   aiBaseUrl: string
+  /** The key for the server at aiBaseUrl, and the server it was entered for (shared/aiServer.ts). */
+  aiServerKey: string
+  aiServerKeyServer: string
   // Empty string = a sensible built-in default model for the selected provider.
   aiModel: string
   anthropicApiKey: string
@@ -340,6 +343,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   snippets: [],
   aiProvider: 'openai',
   aiBaseUrl: '',
+  aiServerKey: '',
+  aiServerKeyServer: '',
   aiModel: '',
   anthropicApiKey: '',
   launchAtStartup: true,

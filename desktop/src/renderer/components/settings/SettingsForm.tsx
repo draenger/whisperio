@@ -7,6 +7,7 @@ import { type ToneProfileId } from './ContextTonePanel'
 import { type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
+import { undecidedAiServer } from '../../../shared/aiServer'
 import { serverOrigin } from '../../../shared/serverOrigin'
 import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
@@ -62,6 +63,8 @@ interface CleanupSettings {
   cleanupMode: CleanupMode
   aiProvider: AiProvider
   aiBaseUrl: string
+  aiServerKey: string
+  aiServerKeyServer: string
   aiModel: string
   anthropicApiKey: string
 }
@@ -191,6 +194,8 @@ export function SettingsForm(): ReactElement {
   const [cleanupTemplates, setCleanupTemplates] = useState<CleanupTemplate[]>([])
   const [aiProvider, setAiProvider] = useState<AiProvider>('openai')
   const [aiBaseUrl, setAiBaseUrl] = useState('')
+  const [aiServerKey, setAiServerKey] = useState('')
+  const [aiServerKeyServer, setAiServerKeyServer] = useState('')
   const [aiModel, setAiModel] = useState('')
   const [anthropicApiKey, setAnthropicApiKey] = useState('')
 
@@ -274,6 +279,8 @@ export function SettingsForm(): ReactElement {
       setCleanupTemplates(settings.cleanupTemplates ?? [])
       setAiProvider(settings.aiProvider ?? 'openai')
       setAiBaseUrl(settings.aiBaseUrl ?? '')
+      setAiServerKey(settings.aiServerKey ?? '')
+      setAiServerKeyServer(settings.aiServerKeyServer ?? '')
       setAiModel(settings.aiModel ?? '')
       setAnthropicApiKey(settings.anthropicApiKey ?? '')
       setContextAwareTone(settings.contextAwareTone ?? false)
@@ -378,6 +385,8 @@ export function SettingsForm(): ReactElement {
       cleanupTemplates,
       aiProvider,
       aiBaseUrl,
+      aiServerKey,
+      aiServerKeyServer,
       aiModel,
       anthropicApiKey,
       contextAwareTone,
@@ -412,7 +421,7 @@ export function SettingsForm(): ReactElement {
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
     dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
-    aiProvider, aiBaseUrl, aiModel, anthropicApiKey,
+    aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
   ])
 
@@ -478,7 +487,7 @@ export function SettingsForm(): ReactElement {
         ? { label: workingHotkey ? 'Check hotkey' : 'No hotkey', detail: `${trouble} Open Hotkeys.`, tab: 'hotkeys' }
         : null
   // Same rule as applyCleanup() in main/transcribe.ts: only then is every dictation cleaned up.
-  const cleansUp = ready && cleanupAuto && cleanupMode !== 'off' && (aiProvider === 'local' || [apiKey, anthropicApiKey, replicateApiKey].some((k) => !!k.trim()))
+  const cleansUp = ready && cleanupAuto && cleanupMode !== 'off' && !undecidedAiServer({ aiProvider, aiBaseUrl, openaiApiKey: apiKey, aiServerKeyServer }) && (aiProvider === 'local' || [apiKey, anthropicApiKey, replicateApiKey].some((k) => !!k.trim()))
   // The first provider was set up just now, not in an earlier session.
   const [tryIt, setTryIt] = useState(false)
   const readyBefore = useRef<boolean | null>(null)
@@ -713,6 +722,9 @@ export function SettingsForm(): ReactElement {
                       aiProvider={aiProvider}
                       setAiProvider={setAiProvider}
                       aiBaseUrl={aiBaseUrl}
+                      aiServerKey={aiServerKey}
+                      aiServerKeyServer={aiServerKeyServer}
+                      setAiServerKey={(key) => { setAiServerKey(key); setAiServerKeyServer(serverOrigin(aiBaseUrl)) }}
                       setAiBaseUrl={setAiBaseUrl}
                       aiModel={aiModel}
                       setAiModel={setAiModel}

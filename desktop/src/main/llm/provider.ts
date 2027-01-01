@@ -1,3 +1,5 @@
+import { netFetch } from '../netFetch'
+
 // LLM provider abstraction (v1.4 STEP1).
 //
 // Every AI text-completion call in the app (transcript cleanup, future
@@ -154,10 +156,10 @@ export function isRedirectFetchError(err: unknown): boolean {
   return /redirect/i.test(`${e?.message ?? ''} ${e?.cause?.message ?? ''}`)
 }
 
-/** fetch with redirect:'error' that logs a clear, actionable message when the failure was a redirect. */
+/** netFetch that logs a clear, actionable message when the failure was a redirect. */
 export async function fetchNoRedirect(url: string, init: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, { ...init, redirect: 'error' })
+    return await netFetch(url, init)
   } catch (err) {
     if (isRedirectFetchError(err)) {
       console.error(

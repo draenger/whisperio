@@ -13,6 +13,7 @@ import {
 import { autoPaste, captureTargetWindow, restoreTargetWindow, sendEnter } from './autoPaste'
 import type { PasteTarget } from './pasteTarget'
 import { loadSettings } from '../settingsManager'
+import { withoutKeyRepeat } from './keyRepeat'
 import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // COMMAND mode (v1.7): rewrite the clipboard per a spoken instruction instead
 // of inserting the spoken words — reuses the same LLM candidate chain as
@@ -727,6 +728,12 @@ export function setHotkeyListener(listener: (s: HotkeyStatus) => void): void {
   onHotkeysChanged = listener
 }
 
+// A held key must not start and stop again and again.
+const onDictate = withoutKeyRepeat(activate)
+const onSend = withoutKeyRepeat(activateAndSend)
+const onOutput = withoutKeyRepeat(activateOutput)
+const onCommand = withoutKeyRepeat(activateCommand)
+
 let toldAboutTypingKeys = false
 /** Older versions let a single letter become a hotkey, and nobody could type it anywhere. It stays off until changed. */
 function withoutTypingKeys(settings: ReturnType<typeof loadSettings>): ReturnType<typeof loadSettings> {
@@ -755,7 +762,7 @@ export function registerHotkey(): void {
   if (settings.dictationHotkey) {
     // User configured a custom hotkey — try it first, fall back to candidates
     try {
-      const registered = globalShortcut.register(settings.dictationHotkey, activate)
+      const registered = globalShortcut.register(settings.dictationHotkey, onDictate)
       if (registered) {
         activeHotkey = settings.dictationHotkey
         console.log(`[Whisperio] Custom dictation hotkey ${activeHotkey} registered`)
@@ -774,7 +781,7 @@ export function registerHotkey(): void {
   // Register dictate-and-send hotkey
   if (settings.dictateAndSendHotkey) {
     try {
-      const registered = globalShortcut.register(settings.dictateAndSendHotkey, activateAndSend)
+      const registered = globalShortcut.register(settings.dictateAndSendHotkey, onSend)
       if (registered) {
         activeSendHotkey = settings.dictateAndSendHotkey
         console.log(`[Whisperio] Dictate-and-send hotkey ${activeSendHotkey} registered`)
@@ -789,7 +796,7 @@ export function registerHotkey(): void {
   // Register output recording hotkey
   if (settings.outputRecordingHotkey) {
     try {
-      const registered = globalShortcut.register(settings.outputRecordingHotkey, activateOutput)
+      const registered = globalShortcut.register(settings.outputRecordingHotkey, onOutput)
       if (registered) {
         activeOutputHotkey = settings.outputRecordingHotkey
         console.log(`[Whisperio] Output recording hotkey ${activeOutputHotkey} registered`)
@@ -804,7 +811,7 @@ export function registerHotkey(): void {
   // Register COMMAND-mode hotkey (none by default; the user picks one)
   if (settings.commandHotkey) {
     try {
-      const registered = globalShortcut.register(settings.commandHotkey, activateCommand)
+      const registered = globalShortcut.register(settings.commandHotkey, onCommand)
       if (registered) {
         activeCommandHotkey = settings.commandHotkey
         console.log(`[Whisperio] Command hotkey ${activeCommandHotkey} registered`)
@@ -833,7 +840,7 @@ export function registerHotkey(): void {
 
 function registerFromCandidates(): void {
   for (const hotkey of HOTKEY_CANDIDATES) {
-    const registered = globalShortcut.register(hotkey, activate)
+    const registered = globalShortcut.register(hotkey, onDictate)
     if (registered) {
       activeHotkey = hotkey
       console.log(`[Whisperio] Global shortcut ${hotkey} registered successfully`)
@@ -895,10 +902,10 @@ export function pauseHotkeys(): void {
 }
 
 export function resumeHotkeys(): void {
-  if (activeHotkey) globalShortcut.register(activeHotkey, activate)
-  if (activeSendHotkey) globalShortcut.register(activeSendHotkey, activateAndSend)
-  if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, activateOutput)
-  if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, activateCommand)
+  if (activeHotkey) globalShortcut.register(activeHotkey, onDictate)
+  if (activeSendHotkey) globalShortcut.register(activeSendHotkey, onSend)
+  if (activeOutputHotkey) globalShortcut.register(activeOutputHotkey, onOutput)
+  if (activeCommandHotkey) globalShortcut.register(activeCommandHotkey, onCommand)
   console.log('[Whisperio] Hotkeys resumed')
 }
 

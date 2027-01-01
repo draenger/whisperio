@@ -27,7 +27,8 @@ export const PROVIDER_KEY_FIELDS = [
   'deepgramApiKey',
   'assemblyaiApiKey',
   'mistralApiKey',
-  'sttApiKey'
+  'sttApiKey',
+  'aiServerKey'
 ] as const satisfies readonly (keyof AppSettings)[]
 
 export type ProviderKeyField = (typeof PROVIDER_KEY_FIELDS)[number]

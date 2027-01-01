@@ -77,6 +77,8 @@ const DEFAULT_SETTINGS = {
   snippets: [],
   aiProvider: 'openai',
   aiBaseUrl: '',
+  aiServerKey: '',
+  aiServerKeyServer: '',
   aiModel: '',
   anthropicApiKey: '',
   launchAtStartup: true,

@@ -132,6 +132,9 @@ export interface AppSettings {
   snippets: { trigger: string; text: string }[]
   aiProvider: 'openai' | 'anthropic' | 'replicate' | 'local'
   aiBaseUrl: string
+  /** The key for the server at aiBaseUrl, and the server it was entered for. */
+  aiServerKey: string
+  aiServerKeyServer: string
   aiModel: string
   anthropicApiKey: string
   launchAtStartup: boolean
