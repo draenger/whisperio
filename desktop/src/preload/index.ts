@@ -188,6 +188,8 @@ export interface AppSettings {
   silenceGate: boolean
   silenceGateThresholdDbfs: number
   trimSilence: boolean
+  /** What the summary of a day or a week should say. Empty = the built-in instruction. */
+  summaryWish: string
   /** Seconds of silence after which a dictation ends by itself. 0 = never. */
   stopAfterSilence: number
   outputRecordingHotkey: string

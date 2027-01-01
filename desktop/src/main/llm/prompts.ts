@@ -174,13 +174,15 @@ export function buildCommandMessages({ command, selection }: CommandPromptInput)
 }
 
 /** The summary of a day, or of the week that starts on it. `notes` is every note of that time, each with its time in front. */
-export function buildDaySummaryMessages({ notes, day, period }: { notes: string; day: string; period: 'day' | 'week' }): LLMMessage[] {
+export function buildDaySummaryMessages({ notes, day, period, wish = '' }: { notes: string; day: string; period: 'day' | 'week'; /** What the user wants in it, in place of the usual content. */ wish?: string }): LLMMessage[] {
   return [
     {
       role: 'system',
       content:
         `You write a short summary of a person's voice notes from ${period === 'week' ? `the week that starts on ${day}` : day}. Each note starts with its ${period === 'week' ? 'date and ' : ''}time in brackets.\n` +
-        `Say what the ${period} was about, the decisions, and what is left to do. ${period === 'week' ? 'Leave out what was finished later in the week. ' : ''}Put tasks in a list with "- " in front. ` +
+        (wish.trim()
+          ? `The person wants it like this: ${wish.trim()}\n`
+          : `Say what the ${period} was about, the decisions, and what is left to do. ${period === 'week' ? 'Leave out what was finished later in the week. ' : ''}Put tasks in a list with "- " in front. `) +
         'Use only what the notes say: never add or guess. Leave out a part that has nothing in it. ' +
         'Write in the language most of the notes are in. Plain text, no headings with # and no bold. ' +
         `Return ONLY the summary.\n${DATA_RULE}`

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Since 1.7.0
+- Correct the text of a recording: "Edit text" in its details. What was transcribed is kept and one click away, "Undo" takes
+  back the last change, and transcribing again asks before it replaces your version. A conversation cannot be edited yet.
+- "End a dictation after silence" (Settings, Audio), after 3, 5, 10 or 30 seconds. It is off until you choose it. What
+  counts as silence depends on your voice and on the noise around you; in doubt the recording goes on.
+- A conversation can be paused and continued, on the bar and in Recordings. Nothing is recorded in between.
+- Say what the summary of a day or a week should contain (Settings, Providers, Summaries).
+- Settings, Audio shows how much space the recordings take, and says that above 2 GB the oldest are deleted.
+
 ### Clean up and Command Mode
 - Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the
   AI works. Cancel and Escape work from the first moment until the answer is there. What was cleaned up before stays.

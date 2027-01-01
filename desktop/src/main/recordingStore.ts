@@ -1,3 +1,4 @@
+import { MAX_AUDIO_BYTES } from '../shared/retention'
 import { app } from 'electron'
 import {
   existsSync,
@@ -172,7 +173,7 @@ export function isInsideRecordingsDir(filepath: unknown): boolean {
 // pushes the tracked total over `maxDiskBytes`, evict the oldest recordings
 // (delete file + index entry) down to ~90% of the cap (hysteresis so we don't
 // re-evict on the very next save). The newly-saved entry is always protected.
-const DEFAULT_MAX_DISK_BYTES = 2 * 1024 * 1024 * 1024 // 2 GiB
+const DEFAULT_MAX_DISK_BYTES = MAX_AUDIO_BYTES
 let maxDiskBytes = DEFAULT_MAX_DISK_BYTES
 
 /** Override the total on-disk recordings quota (bytes). */

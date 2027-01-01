@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
-import { ToggleRow, Segmented, SectionHeader } from './controls'
+import { Fold, ToggleRow, Segmented, SectionHeader } from './controls'
 import { ModelPicker } from './ModelPicker'
 import { ApiKeyField } from './ApiKeyField'
 import type { CleanupTemplate } from '../../../shared/cleanupTemplates'
@@ -128,6 +128,9 @@ export interface CleanupPanelProps {
    * editable here. Same optional/defaulted handoff as cleanupAuto above. */
   cleanupTemplates?: CleanupTemplate[]
   setCleanupTemplates?: (v: CleanupTemplate[]) => void
+  /** What the summary of a day or a week should say. Empty = the built-in instruction. */
+  summaryWish?: string
+  setSummaryWish?: (v: string) => void
   aiProvider: AiProvider
   setAiProvider: (v: AiProvider) => void
   aiBaseUrl: string
@@ -176,6 +179,7 @@ export function CleanupPanel({
   cleanupMode, setCleanupMode,
   cleanupAuto = false, setCleanupAuto,
   cleanupTemplates = [], setCleanupTemplates,
+  summaryWish = '', setSummaryWish,
   aiProvider, setAiProvider,
   aiBaseUrl, setAiBaseUrl,
   openaiApiKey, aiServerKey, aiServerKeyServer, setAiServerKey,
@@ -228,6 +232,21 @@ export function CleanupPanel({
             s={s}
             theme={theme}
           />
+
+          <Fold title="Summaries" note={summaryWish.trim() ? 'your own instruction' : 'the built-in instruction'} theme={theme}>
+            <label htmlFor="summary-wish" style={s.label}>What should the summary of a day or a week say?</label>
+            <textarea
+              id="summary-wish"
+              value={summaryWish}
+              onChange={(e) => setSummaryWish?.(e.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="What it was about, the decisions, and what is left to do, as a list."
+              style={{ ...s.input, resize: 'vertical', fontFamily: 'inherit' }}
+            />
+            <span style={s.hint}>Leave it empty for the built-in instruction. It goes to your AI provider together with the text.</span>
+            {summaryWish && <button type="button" onClick={() => setSummaryWish?.('')} style={{ ...s.button, alignSelf: 'flex-start' }}>Use the built-in instruction</button>}
+          </Fold>
 
           <div
             style={{
