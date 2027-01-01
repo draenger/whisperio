@@ -75,7 +75,7 @@ import {
 import { shredDataKey, getDataKeyForEncrypt } from '../src/main/dataVault'
 import { encryptWithKeyAad, serializeEnvelope } from '../src/main/secretCrypto'
 import { encryptAudio, AudioVaultError } from '../src/main/audioVault'
-import { loadSettings } from '../src/main/settingsManager'
+import { loadSettings, forgetSettingsForTests } from '../src/main/settingsManager'
 
 const DIR = join(testDir, 'recordings')
 const INDEX = join(DIR, 'index.json')
@@ -111,6 +111,7 @@ function webms(): string[] {
 }
 
 beforeEach(() => {
+  forgetSettingsForTests() // the folder is a new one
   clock += 10_000_000
   vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1500))
   vi.spyOn(console, 'error').mockImplementation(() => undefined)

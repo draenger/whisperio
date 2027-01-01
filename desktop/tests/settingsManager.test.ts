@@ -18,6 +18,10 @@ const mockUnlinkSync = vi.fn()
 
 vi.mock('fs', () => ({
   existsSync: (...args: unknown[]) => mockExistsSync(...args),
+  statSync: (...args: unknown[]) => {
+    if (!mockExistsSync(...args)) throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+  },
+  readdirSync: () => [],
   readFileSync: (...args: unknown[]) => mockReadFileSync(...args),
   writeFileSync: (...args: unknown[]) => mockWriteFileSync(...args),
   renameSync: (...args: unknown[]) => mockRenameSync(...args),

@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings, areSettingsUnavailable, type AppSettings } from '../settingsManager'
+import { loadSettings, saveSettings, areSettingsUnavailable, type AppSettings, type LoadedSettings } from '../settingsManager'
 import {
   getKey,
   setKey,
@@ -74,7 +74,7 @@ const SETTINGS_DAMAGED = 'The settings file was damaged, so nothing was sent. Op
  * documented fallback for keys that were already on disk; new keys entered
  * while storage is unavailable are session-only (see saveSettingsWithKeys).
  */
-export function getEffectiveSettings(use: 'send' | 'show' = 'send'): AppSettings {
+export function getEffectiveSettings(use: 'send' | 'show' = 'send'): LoadedSettings {
   const settings = loadSettings()
   // Everything that sends something asks here first, so this is where it stops. Settings may show the new ones after a damage.
   if (settings.settingsUnknown === 'unreadable') throw new Error(SETTINGS_UNREADABLE)
@@ -157,7 +157,7 @@ function writeKeyField(field: ProviderKeyField, value: string): boolean {
  * it always has (AppSettings' shape is unchanged); only the value's resting
  * place on disk changes.
  */
-export function saveSettingsWithKeys(partial: Partial<AppSettings>): AppSettings {
+export function saveSettingsWithKeys(partial: Partial<LoadedSettings>): LoadedSettings {
   // Refuse BEFORE touching the key store: if settings.json is locked the save below would be
   // refused, and keys written to the store now would be out of sync with the file.
   loadSettings()
@@ -166,7 +166,7 @@ export function saveSettingsWithKeys(partial: Partial<AppSettings>): AppSettings
   }
   // What the store refused earlier, a new key or a removal, is in memory only. Settings do not send it again, so try it here.
   if (isEncryptionAvailable()) partial = { ...Object.fromEntries(sessionKeys), ...partial }
-  const jsonPatch: Partial<AppSettings> = { ...partial }
+  const jsonPatch: Partial<LoadedSettings> = { ...partial }
   if (isEncryptionAvailable()) {
     let sessionOnly = false
     let notDeleted = false

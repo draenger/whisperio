@@ -84,7 +84,7 @@ export function setTrayRecording(onStop: (() => void) | null): void {
   rebuildMenu()
 }
 
-function rebuildMenu(): void {
+export function rebuildMenu(): void {
   if (!tray || tray.isDestroyed()) return
   const items = buildTrayMenuTemplate({
     platform: process.platform,

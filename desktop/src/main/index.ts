@@ -16,8 +16,8 @@ import { deletePage, eraseNotepad, pageDays, readPage, sealNotepad, startNewNote
 import { chosenProviders, enginesToPickFrom } from './stt/chosen'
 import { clockLooksRight } from './clockGuard'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
-import { createTray, destroyTray, setTrayRecording } from './tray'
-import { loadSettings, saveSettings } from './settingsManager'
+import { createTray, destroyTray, rebuildMenu, setTrayRecording } from './tray'
+import { loadSettings, saveSettings, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
 import { startsWithSystem, applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
   unreadableKeys,
@@ -410,8 +410,8 @@ app.whenReady().then(() => {
     delete newSettings.summaryRecipient
     delete newSettings.sortRecipient
     delete newSettings.uncheckedKeys
-    const before = loadSettings()
-    const prevChecks = !before.settingsUnknown && before.checkForUpdates !== false
+    const checksOn = (s: LoadedSettings): boolean => !s.settingsUnknown && s.checkForUpdates !== false
+    const prevChecks = checksOn(loadSettings())
     const saved = saveSettingsWithKeys(newSettings)
     if (saved.saveRecordings === false) dropDictationDrafts()
     storeUncheckedKeys()
@@ -421,8 +421,8 @@ app.whenReady().then(() => {
     }
     // Only touch the update schedule when the flag actually changed (a settings save for any
     // other reason that merely carries the field must not restart the timers).
-    if ('checkForUpdates' in newSettings && (saved.checkForUpdates !== false) !== prevChecks) {
-      setUpdateChecksEnabled(saved.checkForUpdates !== false)
+    if ('checkForUpdates' in newSettings && checksOn(saved) !== prevChecks) {
+      setUpdateChecksEnabled(checksOn(saved))
     }
     if ('launchAtStartup' in newSettings && isPackaged) {
       app.setLoginItemSettings({
@@ -845,6 +845,21 @@ app.whenReady().then(() => {
   // Auto-update from GitHub releases
   const atStart = loadSettings()
   initAutoUpdater(!atStart.settingsUnknown && atStart.checkForUpdates !== false)
+
+  // Another program held the settings at the start: what was set up without them is done again once they are free.
+  if (wereSettingsUnreadable()) {
+    const timer = setInterval(() => {
+      if (!canReadSettingsNow()) return
+      const settings = loadSettings()
+      if (settings.settingsUnknown === 'unreadable') return
+      clearInterval(timer)
+      refreshUrlSettings()
+      syncProtocolRegistration()
+      reRegisterHotkeys()
+      rebuildMenu()
+      setUpdateChecksEnabled(!settings.settingsUnknown && settings.checkForUpdates !== false)
+    }, 2000)
+  }
 
   console.log('[Whisperio] Ready — press hotkey to dictate')
 }).catch((err) => {

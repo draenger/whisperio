@@ -65,7 +65,7 @@ import {
   getEncryptionProgress,
   migrateAudio
 } from '../src/main/recordingStore'
-import { loadSettings } from '../src/main/settingsManager'
+import { loadSettings, forgetSettingsForTests } from '../src/main/settingsManager'
 import { shredDataKey } from '../src/main/dataVault'
 import { writeFileSync, unlinkSync } from 'fs'
 
@@ -87,6 +87,7 @@ async function seed(): Promise<void> {
 
 describe('recordingStore - erase = crypto-shred, locked reset, progress (D3)', () => {
   beforeEach(() => {
+    forgetSettingsForTests() // the folder is a new one
     setEncryptHistoryReader(null)
     if (existsSync(testDir)) rmSync(testDir, { recursive: true })
     mkdirSync(testDir, { recursive: true })

@@ -280,7 +280,8 @@ export async function pushSecrets(opts: PushOptions = {}): Promise<SyncResult> {
  */
 export async function pullSecrets(): Promise<SyncResult> {
   const token = requireToken()
-  const settings = loadSettings()
+  // Says so when the settings cannot be read, instead of "No repository selected".
+  const settings = getEffectiveSettings('show')
   const repo = settings.githubRepo
   if (!repo) throw new Error('No repository selected')
   const branch = settings.githubBranch || undefined

@@ -53,6 +53,7 @@ vi.mock('fs', async (importOriginal) => {
   }
 })
 
+import { forgetSettingsForTests } from '../src/main/settingsManager'
 import { mkdirSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync, openSync, readSync, closeSync } from 'fs'
 import {
   saveRecording,
@@ -88,6 +89,7 @@ const zeroedNames = (): string[] => h.zeroed.map((p) => p.split(/[\\/]/).pop()!)
 
 describe('recordingStore - secure deletion of migrated plaintext (L4) + sealed backups (L5)', () => {
   beforeEach(() => {
+    forgetSettingsForTests() // the folder is a new one
     setEncryptHistoryReader(null)
     if (existsSync(testDir)) rmSync(testDir, { recursive: true })
     mkdirSync(testDir, { recursive: true })
