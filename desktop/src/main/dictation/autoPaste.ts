@@ -208,7 +208,7 @@ export async function autoPaste(
     target?: PasteTarget | null
     /** Only there, whatever the settings say. Where the system does not name windows, the text goes to the clipboard. */
     onlyInTarget?: boolean
-    /** Nothing is brought to the front: when the person is in another window by now, nothing is pasted, and nothing said. */
+    /** Nothing is brought to the front: when the person is in another window by now, nothing is pasted. Nothing is said either: the text comes once more at the end. */
     stayInFront?: boolean
     /** Whether the text is in the history. Asked only when it was not pasted, for the message. */
     inHistory?: () => boolean
@@ -231,7 +231,7 @@ export async function autoPaste(
   else if (!(await putOnClipboard(clipboard, text))) {
     console.warn('[Whisperio] The clipboard is held by another program')
     if (handle) coordinator.cancel(handle)
-    new Notification({
+    if (!opts.stayInFront) new Notification({
       title: 'Not pasted',
       body: `Another program is using the clipboard.${opts.inHistory?.() ? ' Your text is in Recordings.' : ' Please try again.'}`
     }).show()
@@ -279,7 +279,7 @@ export async function autoPaste(
       // Better nowhere than in the wrong place.
       console.warn(`[Whisperio] Not pasted: ${reached.problem}`)
       if (handle) coordinator.cancel(handle)
-      new Notification({ title: 'Not pasted', body: notPastedText(reached.problem, opts.inHistory?.() === true) }).show()
+      if (!opts.stayInFront) new Notification({ title: 'Not pasted', body: notPastedText(reached.problem, opts.inHistory?.() === true) }).show()
       return false
     }
     pastedInto = reached.hwnd
