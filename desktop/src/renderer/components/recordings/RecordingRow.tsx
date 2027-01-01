@@ -56,6 +56,7 @@ export function RecordingRow({
           <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
           {/* The badge below says "Conversation" already. */}
           {!(rec.provider === 'conversation' && rec.segments?.length) && <span style={s.recordingMeta}>{providerName(rec.provider)}</span>}
+          {rec.audioRemoved && <span style={s.recordingMeta}>audio removed to save space</span>}
           {category && <CategoryTag category={category} style={s.recordingMeta} />}
           {rec.segments && rec.segments.length > 0 && (
             <span

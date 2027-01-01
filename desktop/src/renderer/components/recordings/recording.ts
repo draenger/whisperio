@@ -32,6 +32,7 @@ export interface RecordingEntry {
   speakerNames?: Record<string, string>
   category?: string
   audioWentTo?: string[]
+  audioRemoved?: 'space'
   originalText?: string
   editedAt?: number
   cleanedAt?: number
