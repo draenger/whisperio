@@ -30,7 +30,7 @@ import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
 import { dropDraft, notePaused, recoverDraft, releaseDraft, startDraft } from '../recordingDrafts'
-import { holdAudio, keepWaiting, putBackUnsaved, releaseAudio, takeUnsaved, unsavedCount, type UnsavedAudio } from './unsaved'
+import { firstIsSaved, forgetSaved, holdAudio, keepWaiting, putBackUnsaved, releaseAudio, takeUnsaved, unsavedCount, type UnsavedAudio } from './unsaved'
 
 setKeyHoldNotifier((title, body) => notifyInfo(title, body))
 
@@ -135,7 +135,7 @@ const transcribeWatchdog = createWatchdog({
     setState('idle')
     hideBar()
     restoreTargetWindow()
-    notifyInfo('Whisperio', `Transcription took too long and was cancelled${waits ? '. The recording is not saved. Choose Try again or Save on the bar.' : ''}`)
+    notifyInfo('Whisperio', `Transcription took too long and was cancelled${waits === 'unsaved' ? '. The recording is not saved. Choose Try again or Save on the bar.' : waits ? '. The recording is kept in Recordings.' : ''}`)
   }
 })
 onTranscriptionActivity(() => {
@@ -264,8 +264,8 @@ export function holdUnsavedAudio(sessionId: number, clip: UnsavedAudio): boolean
   return true
 }
 
-/** No text. After a cancel the session is over, and with it the audio: that is what was asked for. True when it waits now. */
-export function audioFailed(sessionId: number): boolean {
+/** No text. After a cancel the session is over, and with it the audio: that is what was asked for. Says whether it waits now, and whether the history has it. */
+export function audioFailed(sessionId: number): ReturnType<typeof keepWaiting> {
   if (sessionId !== currentSessionId || !capture) {
     releaseAudio(sessionId)
     return false
@@ -281,17 +281,29 @@ export interface UnsavedActions {
   transcribe: (clip: UnsavedAudio, sessionId: number) => Promise<string>
   /** Puts it into the history. False when that did not work. */
   save: (clip: UnsavedAudio) => Promise<boolean>
+  /** One from the history that was deleted there, or has a text by now. */
+  outdated?: (clip: UnsavedAudio) => boolean
 }
 let unsavedActions: UnsavedActions | null = null
 export function setUnsavedActions(actions: UnsavedActions): void {
   unsavedActions = actions
 }
 
-const tellUnsaved = (): void => broadcastToOverlays('dictation:unsaved', unsavedCount())
+function tellUnsaved(): void {
+  broadcastToOverlays('dictation:waiting-saved', firstIsSaved())
+  broadcastToOverlays('dictation:unsaved', unsavedCount())
+}
+
+/** How long the bar offers a second try for a recording that is in the history anyway. */
+const SAVED_WAITS_MS = 30_000
+let savedTimer: ReturnType<typeof setTimeout> | null = null
 
 /** The bar goes away, unless a dictation without text still waits there for a decision. */
 function hideBar(): void {
+  if (savedTimer) clearTimeout(savedTimer)
+  savedTimer = null
   if (state !== 'idle' || unsavedCount() === 0) return hideOverlay()
+  if (firstIsSaved()) savedTimer = setTimeout(() => { if (forgetSaved()) refreshUnsaved() }, SAVED_WAITS_MS)
   tellUnsaved()
   showOverlay()
 }
@@ -302,6 +314,7 @@ let secondTry = -1
 async function retryUnsaved(): Promise<void> {
   const clip = unsavedActions && state === 'idle' ? takeUnsaved() : undefined
   if (!clip) return
+  if (clip.recordingId && unsavedActions!.outdated?.(clip)) return refreshUnsaved()
   const sessionId = startSession()
   secondTry = sessionId
   // Enter is never pressed here: a while has passed since it was asked for.
@@ -322,7 +335,7 @@ async function retryUnsaved(): Promise<void> {
 }
 
 async function saveUnsaved(): Promise<void> {
-  const clip = unsavedActions ? takeUnsaved() : undefined
+  const clip = unsavedActions && !firstIsSaved() ? takeUnsaved() : undefined
   if (!clip) return
   if (await unsavedActions!.save(clip).catch(() => false)) dropDraft(clip.recordedIn!)
   else putBackUnsaved(clip)
@@ -340,7 +353,7 @@ const guardedUnsaved = guardOn((_event, action: unknown) => {
   else if (action === 'save') void saveUnsaved()
   else if (action === 'discard') {
     const clip = takeUnsaved()
-    if (clip) dropDraft(clip.recordedIn!)
+    if (clip && !clip.recordingId) dropDraft(clip.recordedIn!)
     refreshUnsaved()
   }
 })
@@ -413,6 +426,7 @@ async function beginCapture(
   // A second press while the overlay was getting ready: the first one owns the microphone.
   if (state !== 'idle') return false
   const sessionId = startSession()
+  if (forgetSaved()) tellUnsaved()
   const settings = loadSettings()
   const alwaysSend = kind === 'dictation' && byHotkey && !!target && settings.dictateAlwaysSends === true
   capture = { kind, sessionId, startedAt: Date.now(), target, alwaysSend }
@@ -739,7 +753,10 @@ const guardedMicLive = guardOn((_event, live: unknown, name: unknown) => {
 
 /** A bar page has just loaded, maybe in the middle of a session: tell it what is going on. */
 const guardedOverlayReady = guardOn((event) => {
-  if (unsavedCount() > 0) event.sender.send('dictation:unsaved', unsavedCount())
+  if (unsavedCount() > 0) {
+    event.sender.send('dictation:waiting-saved', firstIsSaved())
+    event.sender.send('dictation:unsaved', unsavedCount())
+  }
   if (state === 'idle') return unsavedCount() > 0 ? showOverlay() : undefined
   event.sender.send('dictation:state-changed', state)
   if (overlayInfo) event.sender.send('dictation:overlay-info', overlayInfo)

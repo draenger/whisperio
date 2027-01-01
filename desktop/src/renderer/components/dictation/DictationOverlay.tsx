@@ -97,6 +97,7 @@ export function DictationOverlay(): JSX.Element {
   const [doneWordCount, setDoneWordCount] = useState<number | null>(null)
   /** Dictations without a text and without a copy in the history. */
   const [unsaved, setUnsaved] = useState(0)
+  const [waitingSaved, setWaitingSaved] = useState(false)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
   const { startRecording, startOutputRecording, startConversation, stopAndTranscribe, cancelRecording, pauseRecording } =
@@ -120,6 +121,7 @@ export function DictationOverlay(): JSX.Element {
   // After a paste, main shows the bar once more for a moment with the word count.
   useEffect(() => window.api.dictation.onPasted(setDoneWordCount), [])
 
+  useEffect(() => window.api.dictation.onWaitingSaved?.(setWaitingSaved), [])
   useEffect(() => window.api.dictation.onUnsaved?.((count) => {
     setUnsaved(count)
     setIsLocalProvider(false) // a second try may go elsewhere, and only a new session asks
@@ -226,7 +228,7 @@ export function DictationOverlay(): JSX.Element {
   }, [capturing, sessionId])
 
   if (mainState === 'idle' && doneWordCount === null) {
-    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} /> : <div />
+    return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} /> : <div />
   }
 
   // 'armed' = session started but the mic isn't live yet — a real, brief window
@@ -387,8 +389,8 @@ export function DictationOverlay(): JSX.Element {
   )
 }
 
-/** No text came, and the recording exists only in memory. It stays until the person decides. */
-function UnsavedBar({ count }: { count: number }): JSX.Element {
+/** No text came. A recording that exists only in memory stays until the person decides; a saved one is in Recordings anyway. */
+function UnsavedBar({ count, saved }: { count: number; saved: boolean }): JSX.Element {
   const [sure, setSure] = useState(false)
   const decide = window.api.dictation.decideUnsaved
   return (
@@ -400,8 +402,9 @@ function UnsavedBar({ count }: { count: number }): JSX.Element {
         <div style={styles.row}>
           <span style={styles.text} role="status">{count > 1 ? `${count} not transcribed` : 'Not transcribed'}</span>
           <button type="button" onClick={() => decide('retry')} style={styles.button}>Try again</button>
-          <button type="button" title="Save the recording in Recordings" onClick={() => decide('save')} style={styles.button}>Save</button>
-          <button
+          {saved && <button type="button" title="It stays in Recordings" onClick={() => decide('discard')} style={styles.button}>Close</button>}
+          {!saved && <button type="button" title="Save the recording in Recordings" onClick={() => decide('save')} style={styles.button}>Save</button>}
+          {!saved && <button
             type="button"
             title="Delete the recording"
             onClick={() => { if (sure) decide('discard'); else setSure(true) }}
@@ -409,7 +412,7 @@ function UnsavedBar({ count }: { count: number }): JSX.Element {
             style={styles.button}
           >
             {sure ? 'Really?' : 'Discard'}
-          </button>
+          </button>}
         </div>
       </div>
     </div>

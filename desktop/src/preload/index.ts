@@ -49,6 +49,8 @@ export interface DictationAPI {
   requestCancel: () => void
   /** How many dictations without a text wait for a decision; they are in memory only. */
   onUnsaved: (callback: (count: number) => void) => () => void
+  /** Whether the one on the bar is in the history. */
+  onWaitingSaved: (callback: (saved: boolean) => void) => () => void
   decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
@@ -670,6 +672,7 @@ const dictationApi: DictationAPI = {
   requestStop: (why) => ipcRenderer.send('dictation:stop', why),
   requestCancel: () => ipcRenderer.send('dictation:cancel'),
   onPause: (callback) => listen('dictation:pause', callback),
+  onWaitingSaved: (callback) => listen('dictation:waiting-saved', callback),
   onUnsaved: (callback) => listen('dictation:unsaved', callback),
   decideUnsaved: (action) => ipcRenderer.send('dictation:unsaved-action', action),
   appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),

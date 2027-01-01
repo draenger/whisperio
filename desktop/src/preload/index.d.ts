@@ -47,6 +47,8 @@ export interface DictationAPI {
   requestCancel: () => void
   /** How many dictations without a text wait for a decision; they are in memory only. */
   onUnsaved: (callback: (count: number) => void) => () => void
+  /** Whether the one on the bar is in the history. */
+  onWaitingSaved: (callback: (saved: boolean) => void) => () => void
   decideUnsaved: (action: 'retry' | 'save' | 'discard') => void
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>

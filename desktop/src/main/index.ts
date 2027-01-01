@@ -550,8 +550,32 @@ app.whenReady().then(() => {
       throw err
     }
   }
+  /** One that is in the history. The window that recorded it notes there how the first try ended. */
+  const transcribeSaved = async (clip: UnsavedAudio, session: number | undefined): Promise<string> => {
+    if (session !== undefined) holdUnsavedAudio(session, clip)
+    try {
+      const text = await withCancel(session, () => transcribeAudio(clip.audio.buffer, clip.audio.filename, clip.context, clip.wav, { fromDictation: true, kept: true, recordingId: clip.recordingId }))
+      if (session !== undefined) releaseAudio(session)
+      return text
+    } catch (err) {
+      if (session !== undefined) audioFailed(session)
+      throw err
+    }
+  }
   setUnsavedActions({
-    transcribe: transcribeUnsaved,
+    transcribe: async (clip, session) => {
+      if (!clip.recordingId) return transcribeUnsaved(clip, session)
+      const text = await transcribeSaved(clip, session)
+      const heard = !!text.trim()
+      await updateRecording(clip.recordingId, { status: 'completed', transcription: heard ? text : '', error: heard ? undefined : 'No speech was recognised' })
+        .catch((err) => console.error('[Whisperio] The text was not added to the recording:', err instanceof Error ? err.name : 'Error'))
+      sendToAllWindows('recordings:changed')
+      return text
+    },
+    outdated: (clip) => {
+      const entry = getRecording(clip.recordingId!)
+      return !entry || entry.status === 'completed'
+    },
     // Only after a click on Save.
     save: async (clip) => {
       try {
@@ -593,10 +617,8 @@ app.whenReady().then(() => {
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
     const session = typeof sessionId === 'number' ? sessionId : undefined
-    if (typeof recordingId === 'string') {
-      return withCancel(session, () => transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: true, recordingId }))
-    }
-    return transcribeUnsaved({ audio: { buffer: audioBuffer, filename }, wav, context, at: Date.now(), seconds: 0, wentTo: [] }, session)
+    const clip: UnsavedAudio = { audio: { buffer: audioBuffer, filename }, wav, context, at: Date.now(), seconds: 0, wentTo: [] }
+    return typeof recordingId === 'string' ? transcribeSaved({ ...clip, recordingId }, session) : transcribeUnsaved(clip, session)
   }))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
