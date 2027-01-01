@@ -381,7 +381,7 @@ export function recordSTT(opts: RecordSTTOptions): Promise<void> {
 const WAV_HEADER_BYTES = 44
 const WAV_BYTES_PER_SECOND = 32_000 // 16000 Hz * 1 channel * 2 bytes/sample
 /** About what a second of recording takes at the usual rate of the recorder. */
-export const WEBM_BYTES_PER_SECOND = 13_000
+const WEBM_BYTES_PER_SECOND = 13_000
 
 /** Length in seconds of a recorded dictation. Never throws; an empty/missing buffer is 0 seconds. */
 export function estimateAudioSeconds(audioBuffer: Buffer, filename: string): number {
