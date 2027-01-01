@@ -4,7 +4,7 @@ import { recordTranscriptionError } from '../errorHandler'
 import { guardRedirects, GUARDED_REDIRECT } from '../llm/redirectGuard'
 import { audioMimeFromFilename } from '../llm/audioMime'
 import { openAISegments, type OpenAIDiarizedSegment } from '../dictation/conversation'
-import { isDev, sanitizeMultipartField, STT_TIMEOUT_MS, type TranscribeResult, type DiarizedResult } from './common'
+import { isDev, sanitizeMultipartField, PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS, type TranscribeResult, type DiarizedResult } from './common'
 import { isModelMissing, OPENAI_SPEAKERS, OPENAI_STT_MODEL, OPENAI_STT_OLD } from '../../shared/openaiModels'
 
 /** OpenAI, and self-hosted servers that speak its language or whisper.cpp's. */
@@ -251,11 +251,11 @@ export function openAITranscribeDiarized(
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error('OpenAI transcription request timed out after 45s')
+        const err = new Error(`OpenAI transcription request timed out after ${PATIENT_TIMEOUT_MS / 1000}s`)
         recordTranscriptionError(err, 'openai')
         reject(err)
       }
-    }, 45_000)
+    }, PATIENT_TIMEOUT_MS)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {

@@ -31,6 +31,8 @@ export function sanitizeMultipartField(value: string): string {
 }
 
 export const STT_TIMEOUT_MS = 45_000
+/** For what nobody waits in front of: a conversation, which can last an hour, and "Re-transcribe". */
+export const PATIENT_TIMEOUT_MS = 15 * 60_000
 
 export interface TranscribeResult {
   text: string

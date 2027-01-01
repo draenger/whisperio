@@ -8,6 +8,7 @@
 import { apiError } from '../apiError'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
+import { PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from '../stt/common'
 import { recordTranscriptionError } from '../errorHandler'
 import { deepgramSegments, type SpeakerSegment, type DeepgramUtterance } from '../dictation/conversation'
 
@@ -36,18 +37,18 @@ function isDev(): boolean {
   }
 }
 
-function deepgramRequest(url: string, apiKey: string, audioBuffer: Buffer): Promise<DeepgramResponse> {
+function deepgramRequest(url: string, apiKey: string, audioBuffer: Buffer, timeoutMs = STT_TIMEOUT_MS): Promise<DeepgramResponse> {
   return new Promise<DeepgramResponse>((resolve, reject) => {
     let settled = false
     const timeout = setTimeout(() => {
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error('Deepgram transcription request timed out after 45s')
+        const err = new Error(`Deepgram transcription request timed out after ${timeoutMs / 1000}s`)
         recordTranscriptionError(err, 'deepgram')
         reject(err)
       }
-    }, 45_000)
+    }, timeoutMs)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {
@@ -149,7 +150,7 @@ export async function deepgramTranscribeDiarized(
   if (language && language !== 'auto') params.set('language', language)
   const url = `${DEEPGRAM_LISTEN_URL}?${params.toString()}`
 
-  const data = await deepgramRequest(url, apiKey, audioBuffer)
+  const data = await deepgramRequest(url, apiKey, audioBuffer, PATIENT_TIMEOUT_MS)
   const utterances = data.results?.utterances ?? []
   const segments = deepgramSegments(utterances)
   const fallbackText = data.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? ''

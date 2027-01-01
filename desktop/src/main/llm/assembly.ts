@@ -8,6 +8,7 @@
 import { app } from 'electron'
 import { recordTranscriptionError } from '../errorHandler'
 import { netFetch } from '../netFetch'
+import { PATIENT_TIMEOUT_MS } from '../stt/common'
 import { markRetryable } from '../stt/retry'
 import { assemblyAISegments, type SpeakerSegment, type AssemblyAIUtterance } from '../dictation/conversation'
 
@@ -25,9 +26,10 @@ export const DEFAULT_ASSEMBLYAI_MODELS = ['assemblyai-stt-3-7', 'universal-2']
 /** Old names, and models that go away in February and March 2027. */
 const OLD_MODELS = new Set(['', 'best', 'nano', 'universal', 'slam-1', 'universal-3-pro', 'universal-3-5-pro'])
 // Poll every 2s, up to ~5 minutes, before giving up on a stuck job — same
-// budget as the mobile provider.
+// budget as the mobile provider. A conversation can last an hour: it gets three times as long, and its upload too.
 const POLL_INTERVAL_MS = 2_000
 const MAX_POLLS = 150
+const MAX_POLLS_CONVERSATION = 450
 const REQUEST_TIMEOUT_MS = 30_000
 
 interface UploadResponse {
@@ -52,9 +54,9 @@ function isDev(): boolean {
   }
 }
 
-async function assemblyRequest(url: string, init: RequestInit, step: string): Promise<Record<string, unknown>> {
+async function assemblyRequest(url: string, init: RequestInit, step: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   let response: Response
   try {
     response = await netFetch(url, { ...init, signal: controller.signal })
@@ -102,7 +104,8 @@ async function assemblyAIRun(
       headers: { authorization: apiKey, 'Content-Type': 'application/octet-stream' },
       body: audioBuffer
     },
-    'upload'
+    'upload',
+    speakerLabels ? PATIENT_TIMEOUT_MS : REQUEST_TIMEOUT_MS
   )) as UploadResponse
   const audioUrl = uploaded.upload_url
   if (!audioUrl) {
@@ -136,7 +139,7 @@ async function assemblyAIRun(
   }
 
   // 3. Poll until the job settles.
-  for (let i = 0; i < MAX_POLLS; i++) {
+  for (let i = 0; i < (speakerLabels ? MAX_POLLS_CONVERSATION : MAX_POLLS); i++) {
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
     const state = (await assemblyRequest(
       `${ASSEMBLYAI_BASE}/transcript/${job.id}`,

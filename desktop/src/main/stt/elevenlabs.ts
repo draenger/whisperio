@@ -4,7 +4,7 @@ import { recordTranscriptionError } from '../errorHandler'
 import { guardRedirects, GUARDED_REDIRECT } from '../llm/redirectGuard'
 import { audioMimeFromFilename } from '../llm/audioMime'
 import { buildSpeakerSegments, type DiarizedWord } from '../dictation/conversation'
-import { isDev, sanitizeMultipartField, type TranscribeResult, type DiarizedResult } from './common'
+import { isDev, sanitizeMultipartField, type TranscribeResult, type DiarizedResult, PATIENT_TIMEOUT_MS } from './common'
 
 /** ElevenLabs Scribe. */
 
@@ -202,11 +202,11 @@ export function elevenLabsTranscribeDiarized(
       if (!settled) {
         settled = true
         request.abort()
-        const err = new Error('ElevenLabs transcription request timed out after 45s')
+        const err = new Error(`ElevenLabs transcription request timed out after ${PATIENT_TIMEOUT_MS / 1000}s`)
         recordTranscriptionError(err, 'elevenlabs')
         reject(err)
       }
-    }, 45_000)
+    }, PATIENT_TIMEOUT_MS)
 
     const settle = <T>(fn: (val: T) => void) => (val: T) => {
       if (!settled) {

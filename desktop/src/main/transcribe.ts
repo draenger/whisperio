@@ -17,7 +17,7 @@ import { placeOf } from '../shared/audioTrail'
 import { serverOrigin } from '../shared/serverOrigin'
 import { noteAudioWentTo } from './recordingStore'
 import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
-import { isDev, STT_TIMEOUT_MS } from './stt/common'
+import { isDev, PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from './stt/common'
 import { withOneRetry } from './stt/retry'
 import { noteTranscriptionAnswer } from './keyStates'
 import { lastOpenAiSttModel, openAiTranscribe, whisperTranscribe } from './stt/openai'
@@ -40,8 +40,11 @@ const SELFHOSTED_MODEL = 'whisper-1'
 // shape via its docs. Used only when the user hasn't set `sttReplicateModel`.
 const DEFAULT_REPLICATE_MODEL = 'openai/whisper'
 
-/** Re-transcribing blocks nothing, and a model on the user's own computer may need minutes. */
-export const PATIENT_TIMEOUT_MS = 15 * 60_000
+/** A model on the user's own computer may need longer than the recording. Less than the watchdog allows in all. */
+const OWN_SERVER_MAX_MS = 5 * 60_000
+const ownServerTimeout = (seconds: number): number => Math.min(OWN_SERVER_MAX_MS, STT_TIMEOUT_MS + Math.floor(seconds) * 2000)
+/** Often enough for the watchdog, which gives up after a minute without a sign. */
+const STILL_RUNNING_MS = 20_000
 
 export async function transcribeAudio(
   audioBuffer: Buffer,
@@ -263,7 +266,13 @@ async function transcribeWithProvider(
     } catch (err) {
       if (isDev()) console.warn('[Whisperio] Could not ensure local whisper server:', err)
     }
-    return whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, patient ? PATIENT_TIMEOUT_MS : STT_TIMEOUT_MS)
+    const stillRunning = setInterval(() => onActivity?.(), STILL_RUNNING_MS)
+    try {
+      const timeout = patient ? PATIENT_TIMEOUT_MS : ownServerTimeout(estimateAudioSeconds(audioBuffer, filename))
+      return await whisperTranscribe(sttApiKey, audioBuffer, filename, prompt, endpoint, model, true, lang, timeout)
+    } finally {
+      clearInterval(stillRunning)
+    }
   }
 
   if (provider === 'replicate') {
