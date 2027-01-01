@@ -54,7 +54,7 @@ export function RecordingDetail({
   copied: boolean
   onDeleteAudio: () => void
   /** False when it was not saved. */
-  onEditText: (text: string, base: string) => Promise<boolean>
+  onEditText: (text: string, base: string, turn?: number) => Promise<boolean>
   categories: Category[]
   onCategory: (id: string) => void
   onNewCategory: (label: string) => void
@@ -88,7 +88,7 @@ export function RecordingDetail({
   const [audioConfirm, setAudioConfirm] = useState(false)
   /** Transcribing again would replace what the user wrote: what to do once they say yes. */
   const [replace, setReplace] = useState<{ go: () => void } | null>(null)
-  const askFirst = (go: () => void): void => { if (rec.originalText === undefined) go(); else setReplace({ go }) }
+  const askFirst = (go: () => void): void => { if (rec.originalText === undefined && !rec.segments?.some((t) => t.originalText !== undefined)) go(); else setReplace({ go }) }
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const failed = rec.status === 'failed'
@@ -287,9 +287,9 @@ export function RecordingDetail({
         {failed ? 'What happened' : rec.segments && rec.segments.length > 0 ? 'What They Said' : 'Transcription'}
       </div>
       {!failed && rec.segments && rec.segments.length > 0 ? (
-        <ConversationSegments theme={theme} rec={rec} />
+        <ConversationSegments key={rec.id} theme={theme} button={ghostBtn} rec={rec} onSave={onEditText} />
       ) : rec.status === 'completed' && rec.transcription ? (
-        <NoteText key={rec.id} theme={theme} button={ghostBtn} rec={rec} onSave={onEditText} />
+        <NoteText key={rec.id} theme={theme} button={ghostBtn} text={rec.transcription} originalText={rec.originalText} onSave={onEditText} />
       ) : (
         <div style={{ fontSize: 14.5, color: failed ? theme.danger : !rec.transcription && rec.error ? theme.textMuted : theme.text, lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>
           {failed ? friendlyError(rec.error || 'Transcription failed.') : rec.transcription || rec.error || 'No transcription available.'}

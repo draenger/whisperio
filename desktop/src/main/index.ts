@@ -674,9 +674,9 @@ app.whenReady().then(() => {
     // filename, id, size, timestamps, segments etc. are dropped (finding #10).
     updateRecording(String(id), sanitizeRecordingUpdate(updates)).finally(() => sendToAllWindows('recordings:changed'))
   ))
-  ipcMain.handle('recordings:editText', guard((_e, id: unknown, text: unknown, base: unknown) => {
+  ipcMain.handle('recordings:editText', guard((_e, id: unknown, text: unknown, base: unknown, turn?: unknown) => {
     if (typeof text !== 'string' || text.length > MAX_TRANSCRIPTION) return null
-    return editText(String(id), text, String(base)).finally(() => sendToAllWindows('recordings:changed'))
+    return editText(String(id), text, String(base), turn === undefined ? undefined : Number(turn)).finally(() => sendToAllWindows('recordings:changed'))
   }))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
   ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))

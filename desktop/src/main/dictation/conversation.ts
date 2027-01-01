@@ -18,6 +18,8 @@ export interface SpeakerSegment {
   start: number
   end: number
   text: string
+  /** What was transcribed, as long as the user's own version stands in `text`. */
+  originalText?: string
 }
 
 /**

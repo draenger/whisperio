@@ -1,6 +1,7 @@
-import { useState, useEffect, type ReactElement } from 'react'
+import { useState, useEffect, type CSSProperties, type ReactElement } from 'react'
 import type { Theme } from '../../theme'
 import { type RecordingEntry, speakerOrderOf, speakerDisplayName } from './recording'
+import { NoteText } from './NoteText'
 
 /**
  * Group-conversation mode's "WHAT THEY SAID" section (see DetailView.swift on
@@ -10,8 +11,17 @@ import { type RecordingEntry, speakerOrderOf, speakerDisplayName } from './recor
  * process recomputes rec.transcription from the untouched segments), and the
  * local speakerNames override is applied immediately so the rename doesn't
  * wait on a full recordings reload.
+ *
+ * "Correct the text" puts an Edit button under every turn; without it a long conversation is only text to read.
  */
-export function ConversationSegments({ theme, rec }: { theme: Theme; rec: RecordingEntry }): ReactElement {
+export function ConversationSegments({ theme, button, rec, onSave }: {
+  theme: Theme
+  button: CSSProperties
+  rec: RecordingEntry
+  /** False when it was not saved. */
+  onSave: (text: string, base: string, turn: number) => Promise<boolean>
+}): ReactElement {
+  const [correcting, setCorrecting] = useState(false)
   const segments = rec.segments ?? []
   const [names, setNames] = useState<Record<string, string>>(rec.speakerNames ?? {})
   const [editingSpeaker, setEditingSpeaker] = useState<string | null>(null)
@@ -38,6 +48,11 @@ export function ConversationSegments({ theme, rec }: { theme: Theme; rec: Record
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="conversation-segments">
+      {rec.status === 'completed' && (
+        <button style={{ ...button, alignSelf: 'flex-start', padding: '5px 11px', fontSize: 12 }} onClick={() => setCorrecting(!correcting)}>
+          {correcting ? 'Done' : 'Correct the text'}
+        </button>
+      )}
       {segments.map((seg, i) => {
         const label = speakerDisplayName(seg.speaker, names, order)
         const isEditing = editingSpeaker === seg.speaker
@@ -90,9 +105,7 @@ export function ConversationSegments({ theme, rec }: { theme: Theme; rec: Record
                 {label}
               </button>
             )}
-            <div style={{ fontSize: 14.5, color: theme.text, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-              {seg.text}
-            </div>
+            <NoteText theme={theme} button={button} text={seg.text} originalText={seg.originalText} turnOf={label} canEdit={correcting} onSave={(text, base) => onSave(text, base, i)} />
           </div>
         )
       })}
