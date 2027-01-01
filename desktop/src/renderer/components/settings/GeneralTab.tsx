@@ -137,7 +137,14 @@ export function GeneralTab({
           onChange={setLaunchAtStartup}
           theme={theme}
         />
-        {notStarted && <span role="alert" style={{ ...s.hint, color: theme.danger }}>Windows will not start Whisperio. Check Startup apps in the Windows settings.</span>}
+        {notStarted && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingBottom: 10 }}>
+            <span role="alert" style={{ ...s.hint, color: theme.danger }}>
+              The automatic start is switched off in Windows, so Whisperio does not start when you log in. Only you can switch it on there.
+            </span>
+            <button onClick={() => { void window.api.settings.openStartupApps() }} style={s.button}>Open Windows settings</button>
+          </div>
+        )}
         <ToggleRow
           label="Check for updates"
           description="Asks GitHub from time to time whether there is a newer version."

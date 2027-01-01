@@ -267,6 +267,8 @@ export function HotkeysTab({
       if (key === 'ScrollLock') return 'ScrollLock'
       if (key === 'Pause') return 'Pause'
       if (key === 'NumLock') return 'numlk'
+      if (key === 'MediaTrackNext') return 'MediaNextTrack'
+      if (key === 'MediaTrackPrevious') return 'MediaPreviousTrack'
       if (key.length === 1) return key.toUpperCase()
       return key
     }
@@ -335,11 +337,17 @@ export function HotkeysTab({
 
     // The window lost focus: the releases will never arrive.
     const forget = (): void => { pressed.clear(); bestCombo = ''; setLiveKeys('') } // the hint about the modifiers may still come
+    const stopMedia = window.api.settings.onMediaKey?.((key) => {
+      const problem = hotkeyProblem(key, othersRef.current(recordingField))
+      if (problem) setRefused(problem)
+      else stopRecording(key)
+    })
     window.addEventListener('blur', forget)
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('keyup', handleKeyUp, true)
     return () => {
       clearTimeout(waiting)
+      stopMedia?.()
       window.removeEventListener('blur', forget)
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
@@ -365,6 +373,11 @@ export function HotkeysTab({
           theme={theme}
           first
         />
+        {status?.dictation.backup && (
+          <span style={s.hint}>
+            {status.dictation.backup} does the same. Some headsets stop sending their button while their microphone is on.
+          </span>
+        )}
 
         <div style={{ marginTop: '10px', marginBottom: '6px' }}>
           {HOLD_WORKS ? (

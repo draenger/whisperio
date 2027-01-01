@@ -1653,6 +1653,71 @@ describe('hotkeyManager', () => {
     expect(mockNotifyError.mock.calls[0]).toEqual(['Hotkey switched off', expect.stringContaining('A and Shift+B'), 'hotkeys'])
   })
 
+  describe('a media key as the dictation hotkey', () => {
+    const press = (key: string): Promise<void> => (mockRegister.mock.calls.findLast((c) => c[0] === key)![1] as () => Promise<void>)()
+
+    it('has one from the keyboard beside it, and that one ends the recording when the headset is silent', async () => {
+      mockSettings = { dictationHotkey: 'MediaPlayPause', dictateAndSendHotkey: '', outputRecordingHotkey: '', commandHotkey: '' }
+      mod.registerHotkey()
+      expect(mod.getHotkeyStatus().dictation).toEqual({ wanted: 'MediaPlayPause', active: 'MediaPlayPause', backup: 'Ctrl+Shift+Space' })
+      expect(mockNotifyError).not.toHaveBeenCalled()
+      await press('MediaPlayPause')
+      expect(mod.getState()).toBe('recording')
+      const info = mockBroadcastToOverlays.mock.calls.findLast((c) => c[0] === 'dictation:overlay-info')![1]
+      expect(info).toMatchObject({ stopHotkey: 'Ctrl+Shift+Space' }) // the one that surely works
+      await press('Ctrl+Shift+Space')
+      expect(mod.getState()).toBe('transcribing')
+    })
+
+    it('is a press to start and a press to stop also with "Hold to talk"', async () => {
+      mockSettings = { dictationHotkey: 'MediaPlayPause', dictateAndSendHotkey: '', outputRecordingHotkey: '', commandHotkey: '', hotkeyMode: 'hold' } as never
+      mod.registerHotkey()
+      await press('MediaPlayPause')
+      expect(mockBroadcastToOverlays.mock.calls.findLast((c) => c[0] === 'dictation:overlay-info')![1]).toMatchObject({ hold: false })
+      expect(mod.getState()).toBe('recording')
+    })
+
+    it('is heard while a hotkey is being chosen, and not any more after that', () => {
+      mockSettings = { dictationHotkey: 'F9', dictateAndSendHotkey: '', outputRecordingHotkey: '', commandHotkey: '' }
+      mod.registerHotkey()
+      mod.pauseHotkeys()
+      const pressed = vi.fn()
+      mod.listenForMediaKeys(pressed)
+      void press('MediaPlayPause')
+      expect(pressed).toHaveBeenCalledWith('MediaPlayPause')
+      mockUnregister.mockClear()
+      mod.resumeHotkeys()
+      expect(mockUnregister).toHaveBeenCalledWith('MediaPlayPause')
+    })
+
+    it('works with the other hotkeys of an earlier build, also when one of them was never valid', () => {
+      mockSettings = { dictationHotkey: 'MediaPlayPause', dictateAndSendHotkey: 'Ctrl+Shift+CapsLock', outputRecordingHotkey: 'Ctrl+Alt+Shift', commandHotkey: 'Ctrl+Shift+C' }
+      mockRegister.mockImplementation((key: string) => {
+        if (key === 'Ctrl+Alt+Shift') throw new TypeError('conversion failure')
+        return true
+      })
+      mod.registerHotkey()
+      expect(mod.getHotkeyStatus()).toMatchObject({
+        dictation: { active: 'MediaPlayPause', backup: 'Ctrl+Shift+Space' }, send: { active: 'Ctrl+Shift+CapsLock' }, command: { active: 'Ctrl+Shift+C' }, output: { active: null }
+      })
+      expect(mockNotifyError).not.toHaveBeenCalled()
+    })
+
+    it('pausing and resuming takes both along, and another hotkey has none beside it', () => {
+      mockSettings = { dictationHotkey: 'MediaPlayPause', dictateAndSendHotkey: '', outputRecordingHotkey: '', commandHotkey: '' }
+      mod.registerHotkey()
+      mockUnregister.mockClear()
+      mod.pauseHotkeys()
+      expect(mockUnregister.mock.calls.flat()).toEqual(expect.arrayContaining(['MediaPlayPause', 'Ctrl+Shift+Space']))
+      mockRegister.mockClear()
+      mod.resumeHotkeys()
+      expect(mockRegister.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(['MediaPlayPause', 'Ctrl+Shift+Space']))
+      mockSettings = { ...mockSettings, dictationHotkey: 'F9' }
+      mod.reRegisterHotkeys()
+      expect(mod.getHotkeyStatus().dictation).toEqual({ wanted: 'F9', active: 'F9' })
+    })
+  })
+
   it('pauseHotkeys unregisters all active hotkeys', () => {
     mockSettings.dictationHotkey = 'F6'
     mockSettings.dictateAndSendHotkey = 'F7'

@@ -2,6 +2,22 @@ import { loadSettings, areSettingsUnavailable } from './settingsManager'
 
 interface LoginItemApp {
   setLoginItemSettings(settings: { openAtLogin: boolean; path: string }): void
+  getLoginItemSettings(options: { path: string }): { openAtLogin?: boolean; executableWillLaunchAtLogin?: boolean }
+}
+
+/**
+ * The start with the computer is registered, and the person (or the company) has switched it off in Windows itself: in the
+ * Task Manager or under Startup apps. setLoginItemSettings would switch it on again without a word, because its `enabled`
+ * is true unless told otherwise.
+ */
+export function switchedOffInWindows(app: LoginItemApp, platform: string, execPath: string): boolean {
+  if (platform !== 'win32') return false
+  try {
+    const now = app.getLoginItemSettings({ path: execPath })
+    return now.openAtLogin === true && now.executableWillLaunchAtLogin === false
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -10,9 +26,10 @@ interface LoginItemApp {
  * DEFAULTS, and acting on them would silently re-enable autostart the user
  * turned off. The same until the person has answered the question: an earlier
  * version may have set it, and only the person may change that now.
+ * A switch that was turned off in Windows stays off as well.
  * Returns true when the OS setting was applied.
  */
-export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, execPath: string): boolean {
+export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, execPath: string, platform: string = process.platform): boolean {
   if (!isPackaged) return false
   const settings = loadSettings()
   if (areSettingsUnavailable() || settings.settingsUnknown) {
@@ -20,6 +37,7 @@ export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, exe
     return false
   }
   if (!settings.startupAsked) return false
+  if (settings.launchAtStartup && switchedOffInWindows(app, platform, execPath)) return false
   app.setLoginItemSettings({ openAtLogin: settings.launchAtStartup, path: execPath })
   return true
 }

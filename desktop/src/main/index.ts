@@ -2,7 +2,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen } from './dictation'
+import { listenForMediaKeys, initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener, setupSeen } from './dictation'
 import { shortReason } from '../shared/errorText'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
@@ -24,6 +24,7 @@ import { withCancel } from './stt/cancel'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, rebuildMenu, setTrayRecording } from './tray'
 import { loadSettings, saveSettings, removeUnfinishedSettings, writeForOlderVersions, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
+import { appId, removeOwnShortcut } from './appId'
 import { startsWithSystem, applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
   unreadableKeys,
@@ -126,7 +127,8 @@ import { getActiveContext } from './context'
 
 // Set app name and model ID so Windows notifications show "Whisperio"
 app.setName('Whisperio')
-app.setAppUserModelId('com.whisperio.app')
+app.setAppUserModelId(appId(app.isPackaged))
+if (!app.isPackaged) app.on('quit', () => removeOwnShortcut(app.getPath('appData'), process.execPath, process.platform, (file) => shell.readShortcutLink(file).target))
 
 // DEV/TEST ONLY: point Electron's userData dir at a disposable temp folder
 // instead of the real user's settings.json/recordings/usage.json. Read ONLY
@@ -446,7 +448,8 @@ app.whenReady().then(() => {
     if ('checkForUpdates' in newSettings && checksOn(saved) !== prevChecks) {
       setUpdateChecksEnabled(checksOn(saved))
     }
-    if ('launchAtStartup' in newSettings && saved.startupAsked && isPackaged) {
+    // The form sends every field each time. Only the person's own change here may touch the switch of Windows.
+    if (isPackaged && saved.startupAsked && (saved.launchAtStartup !== before.launchAtStartup || !before.startupAsked)) {
       app.setLoginItemSettings({
         openAtLogin: saved.launchAtStartup,
         path: process.execPath,
@@ -466,6 +469,9 @@ app.whenReady().then(() => {
   // any functionality — keys entered while storage is unavailable still work
   // for the session, they are just not persisted (fail closed).
   ipcMain.handle('settings:startsWithSystem', guard(() => startsWithSystem(app, isPackaged, process.platform, process.execPath)))
+  ipcMain.handle('settings:openStartupApps', guard(async () => {
+    if (process.platform === 'win32') await shell.openExternal('ms-settings:startupapps')
+  }))
   ipcMain.handle('settings:linuxKeyringWarning', guard(() => (isLinuxKeyringIssue() ? LINUX_KEYRING_WARNING : null)))
   // Device names are hidden until the app may use the microphone. Ask for that, without opening it.
   ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
@@ -504,6 +510,8 @@ app.whenReady().then(() => {
     pausedBy = event.sender
     pausedBy.once('destroyed', resumePaused)
     pauseHotkeys()
+    const sender = event.sender
+    listenForMediaKeys((key) => { if (!sender.isDestroyed()) sender.send('hotkeys:media-key', key) })
   }))
   ipcMain.on('hotkeys:resume', guardOn(() => resumePaused()))
 

@@ -1,5 +1,8 @@
 /** Keys that nobody types text with, so they may be a global hotkey on their own. */
 const ALONE = /^(F([1-9]|1\d|2[0-4])|Insert|Pause|ScrollLock|PrintScreen|numlk)$/
+/** Play, next, previous and stop, also as a button on a headset. Nobody types with them either. */
+const MEDIA = /^Media(PlayPause|NextTrack|PreviousTrack|Stop)$/
+export const isMediaKey = (combo: string | null): boolean => MEDIA.test(combo ?? '')
 const MODIFIER = /^(Ctrl|Alt|Shift|Meta)$/
 /** Copy, paste, undo, save, close, new, tab, submit...: a global hotkey would take them from every program. */
 const EVERYDAY = /^((Ctrl|Meta)\+([ACFNPSTVWXYZ]|Enter|Tab|Backspace|Delete|Left|Right|Up|Down|Home|End)|Alt\+(Tab|F4))$/i
@@ -13,7 +16,7 @@ const HELD = /^(Ctrl|Alt|Meta)$/
 export function blocksTyping(combo: string): boolean {
   const parts = combo.split('+')
   const keys = parts.filter((p) => !MODIFIER.test(p))
-  return keys.length === 1 && !!keys[0] && !ALONE.test(keys[0]) && !parts.some((p) => HELD.test(p))
+  return keys.length === 1 && !!keys[0] && !ALONE.test(keys[0]) && !MEDIA.test(keys[0]) && !parts.some((p) => HELD.test(p))
 }
 
 /**

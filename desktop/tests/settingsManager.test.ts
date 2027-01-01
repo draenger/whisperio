@@ -160,6 +160,16 @@ describe('settingsManager', () => {
         expect(loadSettings().lockTargetWindow).toBe(lock)
       })
 
+    it('an update keeps every hotkey and the lock of the window, and what only another build knew', () => {
+      const file = {
+        dictationHotkey: 'MediaPlayPause', dictateAndSendHotkey: 'Ctrl+Shift+CapsLock', outputRecordingHotkey: 'Ctrl+Alt+Shift', commandHotkey: 'Ctrl+Shift+C',
+        hotkeyMode: 'toggle', lockTargetWindow: true, launchAtStartup: true, providerChain: ['elevenlabs', 'openai'], saveRecordings: true, pinnedWindow: null, pinWindowHotkey: ''
+      }
+      mockExistsSync.mockReturnValue(true)
+      mockReadFileSync.mockReturnValue(JSON.stringify(file))
+      expect(loadSettings()).toMatchObject({ ...file, dictateAlwaysSends: false, startupAsked: true })
+    })
+
     it('returns defaults when file does not exist', () => {
       mockExistsSync.mockReturnValue(false)
       const result = loadSettings()
