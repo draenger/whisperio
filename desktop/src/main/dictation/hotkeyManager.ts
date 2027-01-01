@@ -66,8 +66,13 @@ function startSession(): number {
   return ++currentSessionId
 }
 
+/** Command mode waits for the AI. Ended together with the session. */
+let rewriting: AbortController | null = null
+
 /** Invalidate any in-flight session so a late result is dropped. */
 function invalidateSession(): void {
+  rewriting?.abort()
+  rewriting = null
   cancelHoldWatch()
   clearSessionFlags()
   currentSessionId++
@@ -681,10 +686,6 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
   const superseded = (): boolean => commandSession !== currentSessionId
   let pasted = ''
   try {
-    setState('pasting')
-    hideOverlay()
-    restoreTargetWindow()
-
     const clipboardText = clipboard.readText()
     if (!clipboardText || !clipboardText.trim()) {
       console.warn('[Whisperio] Command mode: clipboard is empty — nothing to rewrite')
@@ -692,7 +693,13 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
       return
     }
 
-    const result = await rewriteClipboardForCommand(clipboardText, spokenInstruction)
+    // The bar stays, with a Cancel: this can take a while. It has its own time limit.
+    transcribeWatchdog.stop()
+    rewriting = new AbortController()
+    const canCancel = globalShortcut.isRegistered('Escape') || globalShortcut.register('Escape', cancel)
+    overlayInfo = { ...overlayInfo, canCancel, rewriting: true }
+    broadcastToOverlays('dictation:overlay-info', overlayInfo)
+    const result = await rewriteClipboardForCommand(clipboardText, spokenInstruction, rewriting.signal)
     if (superseded()) {
       console.warn('[Whisperio] Command mode: dropping a rewrite the user already cancelled')
       return
@@ -702,10 +709,15 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
       // something the model didn't actually produce. The clipboard is left
       // exactly as the user had it.
       console.warn('[Whisperio] Command mode: rewrite failed or was rejected — clipboard left unchanged')
-      handleCommandError(new Error('Rewrite failed — the clipboard text was left unchanged. Try again.'))
+      handleCommandError(new Error(`${result.stopped === 'timeout' ? 'The AI took too long' : 'Rewrite failed'} — the clipboard text was left unchanged. Try again.`))
       return
     }
 
+    rewriting = null
+    unregisterEscape()
+    setState('pasting')
+    hideOverlay()
+    restoreTargetWindow()
     pasted = (await autoPaste(result.text, { target, cancelled: superseded })) ? result.text.trim() : ''
   } catch (err) {
     // NotConfiguredError (no LLM provider set up) lands here — surfaced to
@@ -714,7 +726,11 @@ async function handleCommandResult(spokenInstruction: string, target: PasteTarge
     if (!superseded()) handleCommandError(err instanceof Error ? err : new Error(String(err)))
   } finally {
     if (!superseded()) {
+      rewriting = null
+      unregisterEscape()
       setState('idle')
+      hideOverlay()
+      restoreTargetWindow()
       if (pasted) showPasted(pasted)
     }
   }

@@ -476,6 +476,28 @@ describe('RecordingsPanel — on-demand Clean up action', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('- Finish the report by Friday')
   })
 
+  it('can be cancelled, and says when it took too long', async () => {
+    const { cleanup: cleanupMock } = mockApi()
+    let finish: (r: unknown) => void = () => {}
+    cleanupMock.mockReturnValue(new Promise((r) => { finish = r }))
+    const cancelCleanup = vi.fn(async () => finish({ text: '', ok: false, cleanedWith: 'full', stopped: 'cancelled' }))
+    Object.assign(window.api.recordings, { cancelCleanup })
+    render(createElement(RecordingsView))
+    await openDetail()
+
+    fireEvent.click(screen.getByText('Clean up'))
+    fireEvent.click(screen.getByText('Clean up (full)'))
+    fireEvent.click(await screen.findByLabelText('Cancel the cleanup'))
+    expect(cancelCleanup).toHaveBeenCalledWith('rec-1')
+    await waitFor(() => expect(screen.getByText('Clean up')).toBeTruthy())
+    expect(screen.queryByText(/raw kept/)).toBeNull()
+
+    cleanupMock.mockResolvedValue({ text: '', ok: false, cleanedWith: 'full', stopped: 'timeout' })
+    fireEvent.click(screen.getByText('Clean up'))
+    fireEvent.click(screen.getByText('Clean up (full)'))
+    expect(await screen.findByText(/took too long/)).toBeTruthy()
+  })
+
   it('sends the default mode option for the plain "Clean up (full)" menu item', async () => {
     const { cleanup: cleanupMock } = mockApi()
     cleanupMock.mockResolvedValue({ text: 'Cleaned.', ok: true, cleanedWith: 'full' })

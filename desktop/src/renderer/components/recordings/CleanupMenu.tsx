@@ -10,7 +10,7 @@ import type { CleanupMode, CleanupTemplate, CleanupRequestOptions } from './reco
  * file's "plain inline React, no extra deps" style.
  */
 export function CleanupMenu({
-  theme, ghostBtn, busy, enabled, mode, templates, onSelect
+  theme, ghostBtn, busy, enabled, mode, templates, onSelect, onCancel
 }: {
   theme: Theme
   ghostBtn: CSSProperties
@@ -22,6 +22,7 @@ export function CleanupMenu({
   mode: CleanupMode
   templates: CleanupTemplate[]
   onSelect: (options: CleanupRequestOptions) => void
+  onCancel: () => void
 }): ReactElement {
   const [open, setOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
@@ -85,6 +86,7 @@ export function CleanupMenu({
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v4M12 17v4M5 5l2.5 2.5M16.5 16.5L19 19M3 12h4M17 12h4M5 19l2.5-2.5M16.5 7.5L19 5" /></svg>
         {busy ? 'Cleaning up…' : 'Clean up'}
       </button>
+      {busy && <button onClick={onCancel} aria-label="Cancel the cleanup" style={{ ...ghostBtn, marginLeft: 8 }}>Cancel</button>}
 
       {open && !busy && enabled && (
         <div

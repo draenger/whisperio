@@ -25,7 +25,7 @@ import { applyCleanup } from './cleanup'
 import { elevenLabsTranscribe } from './stt/elevenlabs'
 import { replicateTranscribe } from './stt/replicate'
 
-export { NotConfiguredError, CLEANUP_TIMEOUT_MS, __resetCleanupCandidatesCacheForTests, buildCleanupCandidates, cleanupOnDemand, handleRecordingsCleanup, rewriteClipboardForCommand } from './cleanup'
+export { NotConfiguredError, CLEANUP_TIMEOUT_MS, __resetCleanupCandidatesCacheForTests, buildCleanupCandidates, cancelRecordingsCleanup, cleanupOnDemand, handleRecordingsCleanup, rewriteClipboardForCommand } from './cleanup'
 export type { OnDemandCleanupRequest, OnDemandCleanupResult } from './cleanup'
 export { getConfiguredDiarizingProvider, transcribeConversation } from './stt/conversation'
 export type { DiarizedResult } from './stt/common'

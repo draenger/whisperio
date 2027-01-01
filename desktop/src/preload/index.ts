@@ -12,6 +12,8 @@ export interface OverlayInfo {
   recordingType: 'input' | 'output'
   /** A multi-speaker recording: saved to the history, not pasted. */
   conversation?: boolean
+  /** The AI is working on the clipboard (command mode). */
+  rewriting?: boolean
 }
 
 export interface DictationAPI {
@@ -40,6 +42,8 @@ export interface DictationAPI {
   reportBarShown: (sessionId: number) => void
   /** Stop recording and hand the audio on, as the hotkey does. */
   requestStop: () => void
+  /** Gives up on the session, like Escape. */
+  requestCancel: () => void
   /** Safety copy of the recording in progress. */
   appendDraft: (sessionId: number, piece: ArrayBuffer) => Promise<void>
   onCancel: (callback: () => void) => () => void
@@ -280,6 +284,8 @@ export interface CleanupRequestResult {
    * "AI unreachable — raw kept" hint rather than an error dialog. */
   ok: boolean
   cleanedWith: string
+  /** There was no answer: it took too long, or the user cancelled. */
+  stopped?: 'timeout' | 'cancelled'
 }
 
 /* ─── Full-text transcript search (recordings:search) ───
@@ -347,6 +353,8 @@ export interface RecordingsAPI {
   // handler) and is NOT added here; wiring it up is a follow-up outside this
   // package's assigned files.
   cleanup: (id: string, options: CleanupRequestOptions) => Promise<CleanupRequestResult>
+  /** The cleanup of this recording that is running now ends, and the text stays as it was. */
+  cancelCleanup: (id: string) => Promise<void>
   /** Deletes the audio and keeps the text. False when there is no text. */
   deleteAudio: (id: string) => Promise<boolean>
   /** The user's own categories. */
@@ -626,6 +634,7 @@ const dictationApi: DictationAPI = {
   onLevel: (callback) => listen('dictation:level', callback),
   reportBarShown: (sessionId) => ipcRenderer.send('dictation:bar-shown', sessionId),
   requestStop: () => ipcRenderer.send('dictation:stop'),
+  requestCancel: () => ipcRenderer.send('dictation:cancel'),
   appendDraft: (sessionId, piece) => ipcRenderer.invoke('dictation:draft', sessionId, Buffer.from(piece)),
   onActivate: (callback: (sessionId?: number) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, sessionId?: number): void => {
@@ -740,6 +749,7 @@ const recordingsApi: RecordingsAPI = {
   reprocess: (id, wav, only) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null, only),
   engines: (id) => ipcRenderer.invoke('recordings:engines', id),
   cleanup: (id, options) => ipcRenderer.invoke('recordings:cleanup', id, options),
+  cancelCleanup: (id) => ipcRenderer.invoke('recordings:cancelCleanup', id),
   deleteAudio: (id) => ipcRenderer.invoke('recordings:deleteAudio', id),
   categories: () => ipcRenderer.invoke('recordings:categories'),
   addCategory: (label) => ipcRenderer.invoke('recordings:addCategory', label),

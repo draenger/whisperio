@@ -16,6 +16,36 @@ import { isOpenAiItself, OPENAI_TEXT_MODEL } from '../shared/openaiModels'
 
 // Upper bound for automatic transcript cleanup; after this the raw text is used.
 export const CLEANUP_TIMEOUT_MS = 20_000
+/** When the user asked for it and waits: a local model may need this long for a long text, and there is a Cancel. */
+export const ASKED_TIMEOUT_MS = 120_000
+
+/** Ended before there was an answer. The text is as it was. */
+export type Stopped = 'timeout' | 'cancelled'
+
+/** Runs until there is an answer, the time is up, or `cancel` says so, also when the provider does not listen to that. */
+async function untilStopped<T>(work: (signal: AbortSignal) => Promise<T>, cancel?: AbortSignal): Promise<T | Stopped> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onCancel = (): void => {}
+  const stopped = new Promise<Stopped>((resolve) => {
+    const stop = (why: Stopped): void => {
+      resolve(why) // first: the aborted request would look like a failure
+      controller.abort()
+    }
+    onCancel = () => stop('cancelled')
+    timer = setTimeout(() => stop('timeout'), ASKED_TIMEOUT_MS)
+    if (cancel?.aborted) onCancel()
+    else cancel?.addEventListener('abort', onCancel, { once: true })
+  })
+  try {
+    const running = work(controller.signal)
+    running.catch(() => {})
+    return await Promise.race([stopped, running])
+  } finally {
+    clearTimeout(timer)
+    cancel?.removeEventListener('abort', onCancel)
+  }
+}
 
 // Default models used when the user leaves `aiModel` blank — one sensible
 // choice per provider flavor rather than a single global default, since
@@ -278,8 +308,9 @@ export class NotConfiguredError extends Error {
  */
 export async function rewriteClipboardForCommand(
   clipboardText: string,
-  spokenCommand: string
-): Promise<CleanupResult> {
+  spokenCommand: string,
+  cancel?: AbortSignal
+): Promise<CleanupResult & { stopped?: Stopped }> {
   const settings = getEffectiveSettings()
   const server = undecidedAiServer(settings)
   if (server) throw new NotConfiguredError(`Choose in Settings, Providers, which key ${hostOf(server)} gets. Until then nothing is sent there.`)
@@ -292,7 +323,8 @@ export async function rewriteClipboardForCommand(
         'or a local model, in Settings, Providers. Your clipboard was not changed.'
     )
   }
-  return rewriteSelection(clipboardText, { command: spokenCommand, provider })
+  const result = await untilStopped((signal) => rewriteSelection(clipboardText, { command: spokenCommand, provider, signal }), cancel)
+  return typeof result === 'string' ? { text: clipboardText, ok: false, stopped: result } : result
 }
 
 // ROUGH-FIRST UX (v1.4 PR2): on-demand "Clean up" action for an already-saved
@@ -317,6 +349,7 @@ export interface OnDemandCleanupResult extends CleanupResult {
   /** What was actually applied — 'full'/'light', a template's name, or
    * 'Custom instruction' — for display next to the result. */
   cleanedWith: string
+  stopped?: Stopped
 }
 
 export async function cleanupOnDemand(
@@ -330,7 +363,8 @@ export async function cleanupOnDemand(
   // light) branch below — template/custom-instruction cleanup
   // (buildFormatMessages) has no tone slot to feed (RAW stays RAW; tone only
   // ever applies to the rule-based rewrite).
-  context: DictationContext | null = null
+  context: DictationContext | null = null,
+  cancel?: AbortSignal
 ): Promise<OnDemandCleanupResult> {
   const settings = getEffectiveSettings()
 
@@ -371,22 +405,24 @@ export async function cleanupOnDemand(
     cleanedWith = mode
   }
 
-  const provider = await selectProvider(settings, buildCleanupCandidates(settings))
-
-  if (instruction !== null) {
-    const result = await formatTranscription(raw, { instruction, provider })
-    return { ...result, cleanedWith }
-  }
-
-  const vocab = getActiveVocabulary(settings)
-  const result = await cleanupTranscriptionDetailed(raw, {
-    cleanupMode: mode as CleanupMode,
-    vocab,
-    tone: resolveToneDescription(settings, context),
-    provider
-  })
-  return { ...result, cleanedWith }
+  const result = await untilStopped(async (signal) => {
+    const provider = await selectProvider(settings, buildCleanupCandidates(settings))
+    if (signal.aborted) return { text: raw, ok: false }
+    if (instruction !== null) return formatTranscription(raw, { instruction, provider, signal })
+    return cleanupTranscriptionDetailed(raw, {
+      cleanupMode: mode as CleanupMode,
+      vocab: getActiveVocabulary(settings),
+      tone: resolveToneDescription(settings, context),
+      provider,
+      signal
+    })
+  }, cancel)
+  return typeof result === 'string' ? { text: raw, ok: false, cleanedWith, stopped: result } : { ...result, cleanedWith }
 }
+
+/** By recording. */
+const runningCleanups = new Map<string, AbortController>()
+export const cancelRecordingsCleanup = (id: unknown): void => runningCleanups.get(String(id))?.abort()
 
 /**
  * Body of the `recordings:cleanup` IPC handler, extracted out of index.ts so
@@ -409,7 +445,13 @@ export async function handleRecordingsCleanup(
   const context: DictationContext | null = rec.recordedProcessName
     ? { processName: rec.recordedProcessName, windowTitle: rec.recordedWindowTitle ?? '' }
     : null
-  const result = await cleanupOnDemand(rec.transcription, options, context)
+  runningCleanups.get(id)?.abort()
+  const controller = new AbortController()
+  runningCleanups.set(id, controller)
+  const result = await cleanupOnDemand(rec.transcription, options, context, controller.signal).finally(() => {
+    if (runningCleanups.get(id) === controller) runningCleanups.delete(id)
+  })
+  if (result.stopped) return result // what was cleaned up before stays
   await updateRecording(id, {
     cleanedText: result.ok ? result.text : undefined,
     cleanedWith: result.cleanedWith

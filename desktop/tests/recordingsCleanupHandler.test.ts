@@ -36,7 +36,8 @@ vi.mock('electron', () => ({
 // so this also covers the cleanupEnabled guard end-to-end for the on-demand
 // path, not just via a hand-copied mirror of the handler.
 import { getRecording, updateRecording } from '../src/main/recordingStore'
-import { handleRecordingsCleanup } from '../src/main/transcribe'
+import { ASKED_TIMEOUT_MS } from '../src/main/cleanup'
+import { cancelRecordingsCleanup, handleRecordingsCleanup, __resetCleanupCandidatesCacheForTests } from '../src/main/transcribe'
 
 describe('recordings:cleanup IPC handler (handleRecordingsCleanup)', () => {
   beforeEach(() => {
@@ -51,6 +52,26 @@ describe('recordings:cleanup IPC handler (handleRecordingsCleanup)', () => {
     expect(result).toEqual({ text: '', ok: false, cleanedWith: 'no transcript' })
     expect(mockLoadSettings).not.toHaveBeenCalled()
     expect(mockUpdateRecording).not.toHaveBeenCalled()
+  })
+
+  it.each(['cancelled', 'timeout'])('%s: ends also when the provider does not answer, and what was cleaned up before stays', async (stopped) => {
+    vi.useFakeTimers()
+    __resetCleanupCandidatesCacheForTests()
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => (init?.method === 'GET' ? Promise.resolve(new Response('{}')) : new Promise(() => {})))
+    try {
+      mockLoadSettings.mockReturnValue({ cleanupEnabled: true, cleanupTemplates: [], aiProvider: 'openai', openaiApiKey: 'sk', aiModel: '', aiBaseUrl: '' })
+      mockGetRecording.mockReturnValue({ id: 'rec-1', transcription: 'raw' } as Partial<RecordingEntry>)
+      const pending = handleRecordingsCleanup('rec-1', { mode: 'full' })
+      await vi.advanceTimersByTimeAsync(5_000)
+      if (stopped === 'cancelled') cancelRecordingsCleanup('rec-1')
+      else await vi.advanceTimersByTimeAsync(ASKED_TIMEOUT_MS)
+      expect(await pending).toMatchObject({ text: 'raw', ok: false, stopped })
+      expect(mockUpdateRecording).not.toHaveBeenCalled()
+      cancelRecordingsCleanup('rec-1') // nothing is running any more
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('fails soft with "no transcript" when the recording id is not found', async () => {

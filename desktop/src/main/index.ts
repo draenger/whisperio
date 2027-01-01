@@ -35,7 +35,7 @@ import { isEncryptionAvailable as isKeyStoreAvailable } from './secure/keyStore'
 import {
   transcribeAudio,
   getConfiguredDiarizingProvider,
-  handleRecordingsCleanup,
+  cancelRecordingsCleanup, handleRecordingsCleanup,
   type OnDemandCleanupRequest
 } from './transcribe'
 import { coerceWavArg } from './audioFormat'
@@ -667,6 +667,7 @@ app.whenReady().then(() => {
   ipcMain.handle('notepad:read', guard((_e, day: unknown) => readPage(day)))
   ipcMain.handle('notepad:write', guard((_e, day: unknown, text: unknown, base: unknown) => writePage(day, text, base)))
   ipcMain.handle('recordings:engines', guard((_e, id: string) => enginesToPickFrom(getEffectiveSettings(), getRecording(id)?.provider === 'conversation')))
+  ipcMain.handle('recordings:cancelCleanup', guard((_e, id: unknown) => cancelRecordingsCleanup(id)))
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)
   ))

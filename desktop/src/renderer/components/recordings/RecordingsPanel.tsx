@@ -23,6 +23,7 @@ import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
 const CLEANUP_UNREACHABLE_HINT = 'AI unreachable — raw kept.'
+const CLEANUP_TIMEOUT_HINT = 'The AI took too long — raw kept.'
 
 /** Recordings being transcribed again. Outside the view, because that goes away when another tab is opened. */
 let working: readonly string[] = []
@@ -290,7 +291,8 @@ export function RecordingsView(): ReactElement {
     setCleanupIpcError((prev) => ({ ...prev, [id]: undefined }))
     try {
       const result = await window.api.recordings.cleanup(id, options)
-      setCleanupResults((prev) => ({ ...prev, [id]: result }))
+      if (result.stopped === 'timeout') setCleanupIpcError((prev) => ({ ...prev, [id]: CLEANUP_TIMEOUT_HINT }))
+      if (!result.stopped) setCleanupResults((prev) => ({ ...prev, [id]: result }))
     } catch {
       // Fail-soft: never a dialog, just the same quiet inline hint a
       // provider-level failure would show.
@@ -584,6 +586,7 @@ export function RecordingsView(): ReactElement {
             cleanupResult={cleaned}
             cleanupHint={cleanupHint}
             cleanedCopied={cleanedCopiedId === selectedRec.id}
+            onCancelCleanup={() => void window.api.recordings.cancelCleanup(selectedRec.id)}
             onCleanup={(options) => handleCleanup(selectedRec.id, options)}
             onCopyCleaned={() => cleaned?.text && handleCopyCleaned(selectedRec.id, cleaned.text)}
           />

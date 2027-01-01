@@ -41,7 +41,7 @@ export function RecordingDetail({
   cleanupResult,
   cleanupHint,
   cleanedCopied,
-  onCleanup,
+  onCleanup, onCancelCleanup,
   onCopyCleaned
 }: {
   theme: Theme
@@ -75,6 +75,7 @@ export function RecordingDetail({
   cleanupHint?: string
   cleanedCopied: boolean
   onCleanup: (options: CleanupRequestOptions) => void
+  onCancelCleanup: () => void
   onCopyCleaned: () => void
 }): ReactElement {
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -351,6 +352,7 @@ export function RecordingDetail({
             mode={cleanupMode}
             templates={cleanupTemplates}
             onSelect={onCleanup}
+            onCancel={onCancelCleanup}
           />
         )}
         {rec.status === 'completed' && rec.transcription && !audioGone && (

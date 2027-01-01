@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Clean up and Command Mode
+- Both can be cancelled, and end after two minutes without an answer. In Command Mode the bar stays on the screen while the
+  AI works, with a Cancel button; Escape works too. What was cleaned up before stays.
+
 ### Messages that were not always true
 - When another program holds the clipboard, a dictation tries again and then says "Not pasted". Before, the old content of
   the clipboard was pasted and the app said "Pasted".
@@ -25,6 +29,8 @@
   OpenAI refuses the new one.
 - From 2027-02-26 OpenAI cannot tell speakers apart. Conversations then need ElevenLabs, Deepgram or AssemblyAI, and the
   app says so. It does not send the recording to another provider by itself.
+- Conversations over 30 seconds with OpenAI: the request now has `chunking_strategy`, which OpenAI requires for them.
+- An answer of OpenAI that was cut off or refused is not pasted in place of your text.
 - AI cleanup with Anthropic uses Claude Haiku 5.5, and a retired Claude model saved in the settings is replaced. Claude
   Sonnet 5 and Opus 4.8 refused every request, because the app sent them a temperature; it no longer does. An answer that
   was cut off or refused is not pasted in place of your text.

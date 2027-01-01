@@ -26,6 +26,8 @@ interface OverlayInfo {
   conversation?: boolean
   sends?: boolean
   canCancel?: boolean
+  /** The AI is working on the clipboard (command mode). */
+  rewriting?: boolean
 }
 
 const OVL_ICONS = {
@@ -312,11 +314,20 @@ export function DictationOverlay(): JSX.Element {
         {phase === 'transcribing' && (
           <>
             <Ghost mode="thinking" size={28} bodyColor={accentColor} />
-            <span style={styles.text}>{overlayInfo?.conversation ? 'Saving...' : 'Transcribing...'}</span>
+            <span style={styles.text}>{overlayInfo?.rewriting ? 'Rewriting...' : overlayInfo?.conversation ? 'Saving...' : 'Transcribing...'}</span>
             <span style={styles.progressTrack}>
               <span style={styles.progressSweep} />
             </span>
-            {isLocalProvider && <OnDeviceBadge />}
+            {overlayInfo?.rewriting ? (
+              <button
+                type="button"
+                title={overlayInfo.canCancel ? 'Cancel (Esc)' : 'Cancel'}
+                onClick={() => window.api.dictation.requestCancel()}
+                style={{ ...styles.stop, width: 'auto', borderRadius: '12px', padding: '0 10px', color: '#fff', fontSize: '11px' }}
+              >
+                Cancel
+              </button>
+            ) : isLocalProvider && <OnDeviceBadge />}
           </>
         )}
         {phase === 'pasting' && (

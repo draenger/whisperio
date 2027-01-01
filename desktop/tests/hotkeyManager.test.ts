@@ -996,12 +996,41 @@ describe('hotkeyManager', () => {
 
     expect(mockRewriteClipboardForCommand).toHaveBeenCalledWith(
       'Dear team, we ship tomorrow.',
-      'make this more formal'
+      'make this more formal',
+      expect.any(AbortSignal)
     )
     // The REWRITTEN text is pasted — never the spoken instruction itself.
     expect(mockAutoPaste).toHaveBeenCalledWith('Dear team, we will ship tomorrow.', expect.anything())
     expect(mockAutoPaste).not.toHaveBeenCalledWith('make this more formal', expect.anything())
     expect(mod.getState()).toBe('idle')
+  })
+
+  it('shows that the AI is working, and Escape ends it without touching anything', async () => {
+    mockSettings.commandHotkey = 'Ctrl+Shift+C'
+    mockClipboardReadText.mockReturnValue('Dear team, we ship tomorrow.')
+    let signal: AbortSignal | undefined
+    mockRewriteClipboardForCommand.mockImplementation((_t: string, _c: string, cancel: AbortSignal) => {
+      signal = cancel
+      return new Promise((r) => cancel.addEventListener('abort', () => r({ text: 'Dear team, we ship tomorrow.', ok: false, stopped: 'cancelled' })))
+    })
+    mod.registerHotkey()
+    const activateCommand = (mockRegister.mock.calls.find((c) => c[0] === 'Ctrl+Shift+C') as unknown[])[1] as () => Promise<void>
+    const handleResult = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (event: unknown, text: string) => Promise<void>
+    await activateCommand()
+    await activateCommand()
+    mockHideOverlay.mockClear()
+    const pending = handleResult(OWN_FRAME, 'make this more formal')
+    expect(mockHideOverlay).not.toHaveBeenCalled()
+    expect(mockBroadcastToOverlays).toHaveBeenLastCalledWith('dictation:overlay-info', expect.objectContaining({ rewriting: true }))
+
+    const escape = (mockRegister.mock.calls.findLast((c) => c[0] === 'Escape') as unknown[])[1] as () => void
+    escape()
+    await pending
+    expect(signal?.aborted).toBe(true)
+    expect(mod.getState()).toBe('idle')
+    expect(mockHideOverlay).toHaveBeenCalled()
+    expect(mockAutoPaste).not.toHaveBeenCalled()
+    expect(mockHandleCommandError).not.toHaveBeenCalled()
   })
 
   it('drops a command rewrite that finishes after the user reset the session, and leaves the new session alone', async () => {
