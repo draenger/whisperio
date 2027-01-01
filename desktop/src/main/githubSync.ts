@@ -1,6 +1,6 @@
 import { shell } from 'electron'
 import { loadSettings, saveSettings, type AppSettings } from './settingsManager'
-import { getEffectiveSettings, saveSettingsWithKeys } from './secure/keyAccessor'
+import { getEffectiveSettings, saveSettingsWithKeys, unreadableKeys } from './secure/keyAccessor'
 import {
   isVaultAvailable,
   sealForRepo,
@@ -228,6 +228,10 @@ export async function pushSecrets(opts: PushOptions = {}): Promise<SyncResult> {
   const repo = settings.githubRepo
   if (!repo) throw new Error('No repository selected')
   const branch = settings.githubBranch || undefined
+  const unreadable: readonly string[] = unreadableKeys()
+  if (SECRET_KEYS.some((k) => unreadable.includes(k))) {
+    throw new Error('Some API keys on this computer cannot be read right now, so nothing was pushed. Please try again.')
+  }
 
   const payload = {
     schema: 'whisperio.secrets/1',
@@ -289,7 +293,8 @@ export async function pullSecrets(): Promise<SyncResult> {
 
   const patch: Partial<AppSettings> = {}
   for (const k of SECRET_KEYS) {
-    if (typeof recovered[k] === 'string') patch[k] = recovered[k]
+    // Push writes '' for every unset key: that means "nothing stored", not "delete the local one".
+    if (typeof recovered[k] === 'string' && recovered[k]) patch[k] = recovered[k]
   }
   // Recovered provider keys must go through the key accessor (encrypted store / session-only),
   // never straight into settings.json as plaintext.

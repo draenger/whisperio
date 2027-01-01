@@ -17,8 +17,10 @@ vi.mock('../src/main/settingsManager', () => ({
 const saveSettingsWithKeys = vi.fn()
 // Keys held in the OS secure store (overlaid by getEffectiveSettings); null = no overlay.
 let secureKeys: Record<string, string> | null = null
+let unreadable: string[] = []
 vi.mock('../src/main/secure/keyAccessor', () => ({
   saveSettingsWithKeys: (p: unknown) => saveSettingsWithKeys(p),
+  unreadableKeys: () => unreadable,
   getEffectiveSettings: () => (secureKeys ? { ...settings, ...secureKeys } : settings)
 }))
 
@@ -288,6 +290,17 @@ describe('pushSecrets', () => {
     }
   })
 
+  it('does not replace the good copy when a key here cannot be read', async () => {
+    const s = await load()
+    unreadable = ['openaiApiKey']
+    try {
+      await expect(s.pushSecrets()).rejects.toThrow('nothing was pushed')
+      expect(store.writeRemoteBlob).not.toHaveBeenCalled()
+    } finally {
+      unreadable = []
+    }
+  })
+
   it('first sync (404 -> null): writes without sha; only the sealed envelope reaches the repo', async () => {
     const s = await load()
     store.readRemoteBlob.mockResolvedValue(null)
@@ -443,6 +456,13 @@ describe('pullSecrets', () => {
     const r = await s.pullSecrets()
     expect(saveSettingsWithKeys).toHaveBeenCalledWith({ openaiApiKey: 'sk-only' })
     expect(r.keys).toEqual(['openaiApiKey'])
+  })
+
+  it('an empty key in the copy does not delete the one here', async () => {
+    const s = await load()
+    store.readRemoteBlob.mockResolvedValue(blobOf({ secrets: { openaiApiKey: '', elevenlabsApiKey: 'el' } }))
+    await s.pullSecrets()
+    expect(saveSettingsWithKeys).toHaveBeenCalledWith({ elevenlabsApiKey: 'el' })
   })
 
   it('payload without secrets yields an empty patch', async () => {
