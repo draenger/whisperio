@@ -21,9 +21,9 @@
 
 ![Ustawienia: lista dostawców rozpoznawania mowy w kolejności, na początku model lokalny](docs/assets/screenshots/providers.png)
 
-![Historia nagrań z wyszukiwarką](docs/assets/screenshots/recordings.png)
+![Nagrania: wyszukiwarka, notatnik z dzisiejszą stroną, tydzień w liczbach i lista](docs/assets/screenshots/recordings.png)
 
-<sub>Zrzuty z działającej aplikacji na komputer (1.6.1, Linux) z przykładowymi danymi. Aplikacja na komputer jest po angielsku.</sub>
+<sub>Zrzuty z działającej aplikacji na komputer (następna wersja, Linux) z przykładowymi danymi. Aplikacja na komputer jest po angielsku.</sub>
 
 <!-- Usunąć przy wydaniu następnej wersji na komputer. -->
 > Ten opis dotyczy następnej wersji, która jeszcze nie wyszła. Do pobrania jest teraz 1.6.0, więc części opisanych tu rzeczy w niej nie ma.

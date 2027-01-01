@@ -382,7 +382,12 @@ describe('RecordingsPanel — deleting recordings next to a written page', () =>
     fireEvent.click(screen.getByText('Delete this day'))
     fireEvent.click(await screen.findByRole('checkbox'))
     fireEvent.click(screen.getByText('Delete both'))
-    await waitFor(() => expect((screen.getByLabelText('Your notes, Today') as HTMLTextAreaElement).value).toBe(''))
+    await waitFor(() => expect(screen.queryByText('Delete both')).toBeNull())
+    await waitFor(() => {
+      const box = screen.getByLabelText('Your notes, Today') as HTMLTextAreaElement
+      expect([box.readOnly, box.value]).toEqual([false, '']) // not only empty because it is still loading
+    })
+    expect(screen.queryByText(/Not saved yet/)).toBeNull()
   })
 })
 

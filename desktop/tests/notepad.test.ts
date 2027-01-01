@@ -119,6 +119,13 @@ describe('the notepad', () => {
     expect(readPage(DAY)).toBe('MINE')
   })
 
+  it('is encrypted when nobody can say whether the history is', () => {
+    setEncryptHistoryReader(() => { throw new Error('settings unreadable') })
+    expect(writePage(DAY, 'MINE', '')).toBe('saved')
+    expect(onDisk()).not.toContain('MINE')
+    expect(readPage(DAY)).toBe('MINE')
+  })
+
   it('a file that cannot be opened is never written over, and is kept when a new one is started', async () => {
     await encrypt(true)
     writePage(DAY, 'MINE', '')

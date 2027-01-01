@@ -14,6 +14,19 @@ describe('weeks', () => {
     for (const monday of ['2026-03-23', '2026-10-19', '2026-03-02', '2026-10-26']) expect(new Set(daysIn(`week-${monday}`)).size).toBe(7)
     expect(daysIn('week-2026-12-28')).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'])
   })
+  it.each([['Africa/Cairo', '2026-10-26'], ['Europe/Warsaw', '2026-10-19'], ['America/New_York', '2026-10-26']])('have no day twice where a day has 25 hours (%s)', (zone, monday) => {
+    const before = process.env.TZ
+    process.env.TZ = zone // in Cairo the long day is a Thursday, in the middle of the week
+    try {
+      const first = new Date(`${monday}T00:00`)
+      expect([0, 8].map((d) => new Date(first.getFullYear(), 9, first.getDate() + d).getTimezoneOffset()).reduce((a, b) => b - a)).toBe(60)
+      expect(new Set(daysIn(`week-${monday}`)).size).toBe(7)
+      expect(dayKey(mondayOf(mondayOf(first, 1), -1))).toBe(monday)
+    } finally {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
+  })
   it('a day is itself, and anything else is nothing', () => {
     expect(daysIn('2027-01-02')).toEqual(['2027-01-02'])
     for (const bad of ['week-2026-12-29', '2027-02-31', 'week-', '', '__proto__', '../x', null, 5, {}]) expect(daysIn(bad)).toBeNull()
