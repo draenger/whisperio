@@ -11,8 +11,8 @@
 - A conversation can be paused and continued, on the bar and in Recordings. Nothing is recorded in between.
 - Say what the summary of a day or a week should contain (Settings, Providers, Summaries).
 - When recordings take more than 2 GB, only the oldest audio is deleted to make room. Until now the whole recording went, with
-  its text. Audio that has no text yet is never deleted for this. Settings, Audio shows how much space is used. A week before
-  the first audio goes, the app says so, with the date.
+  its text. Audio that has no text yet is never deleted for this. Settings, Audio shows how much space is used. At
+  least a week before the first audio goes, the app says so, with the date.
 
 ### A dictation that failed
 - With "Save recordings" off, a dictation that gave no text was lost. Now it waits on the bar: "Try again", "Save" or

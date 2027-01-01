@@ -97,6 +97,7 @@ describe('tampered filepath outside the recordings folder', () => {
     const [oldest, kept] = await seed(2)
     await updateRecording(oldest, { transcription: 'text' })
     tamper(oldest)
+    writeFileSync(INDEX, JSON.stringify({ ...JSON.parse(readFileSync(INDEX, 'utf-8')), spaceNoticeAt: 1 })) // told long ago
     // 3 x 7 B = 21 B > 18 B quota; eviction runs down to 16 B, i.e. only the oldest goes.
     setMaxDiskBytes(18)
     const [fresh] = await seed(1)

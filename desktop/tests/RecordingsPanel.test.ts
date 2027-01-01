@@ -211,7 +211,7 @@ describe('RecordingsPanel — room for audio', () => {
   it('says from which day the oldest audio is deleted, and nothing when there is room', async () => {
     mockApi({ recordings: { roomMadeFrom: vi.fn().mockResolvedValue(new Date(2030, 2, 9, 12).getTime()) } })
     render(createElement(RecordingsView))
-    expect((await screen.findByTestId('space-notice')).textContent).toMatch(/more than 2 GB\. From 9 March Whisperio\s+deletes the oldest audio.*The texts stay/)
+    expect((await screen.findByTestId('space-notice')).textContent).toMatch(/Above 2 GB Whisperio deletes the oldest\s+audio to make room, but not before 9 March\. The\s+texts stay/)
     cleanup()
     mockApi({ recordings: { roomMadeFrom: vi.fn().mockResolvedValue(null) } })
     render(createElement(RecordingsView))

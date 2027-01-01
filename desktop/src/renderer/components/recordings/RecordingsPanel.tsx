@@ -883,8 +883,9 @@ export function RecordingsView(): ReactElement {
           {!searchActive && <CategoryFilter theme={theme} categories={categories} counts={categoryCounts} value={shownCategory} onChange={setCategory} />}
           {roomFrom !== null && (
             <div role="status" data-testid="space-notice" style={{ margin: '14px 14px 0', padding: '8px 12px', borderRadius: 8, fontSize: 12, lineHeight: 1.5, color: theme.text, border: '1px solid var(--wsp-warning)' }}>
-              The audio of your recordings takes more than {MAX_AUDIO_BYTES / 1024 ** 3} GB. From {new Date(roomFrom).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} Whisperio
-              deletes the oldest audio to make room. The texts stay. To keep old audio, delete recordings you do not need before then.
+              The audio of your recordings takes {formatSize(recordings.reduce((sum, r) => sum + (r.size || 0), 0))}. Above {MAX_AUDIO_BYTES / 1024 ** 3} GB Whisperio deletes the oldest
+              audio to make room, but not before {new Date(roomFrom).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. The
+              texts stay. If you delete recordings you do not need, the old audio can stay too.
             </div>
           )}
           {historyUnreadable && (

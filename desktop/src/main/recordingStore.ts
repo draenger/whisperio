@@ -1,4 +1,4 @@
-import { hasText, MAX_AUDIO_BYTES, roomIsMadeFrom } from '../shared/retention'
+import { hasText, MAX_AUDIO_BYTES, roomIsMadeFrom, SPACE_NOTICE_SHARE } from '../shared/retention'
 import { app } from 'electron'
 import {
   existsSync,
@@ -191,11 +191,12 @@ export function getMaxDiskBytes(): number {
 }
 
 let onSpaceNotice: ((from: number) => void) | null = null
-/** Runs once, when there is too much audio for the first time. `from` = when the oldest starts to go. */
+/** Runs once, when there is nearly too much audio for the first time. `from` = the oldest does not go before that. */
 export function setSpaceNoticeListener(listener: (from: number) => void): void {
   onSpaceNotice = listener
 }
 
+const nearlyFull = (index: RecordingIndex): boolean => audioBytes(index) > maxDiskBytes * SPACE_NOTICE_SHARE
 const audioBytes = (index: RecordingIndex): number => index.recordings.reduce((sum, r) => sum + (r.size || 0), 0)
 
 /** Whether the user has known long enough. The first time it is noted that they have to be told. */
@@ -208,21 +209,21 @@ function mayMakeRoom(index: RecordingIndex): boolean {
   return false
 }
 
-/** At the start: whoever has too much audio already is told at once. */
+/** At the start: whoever has that much audio already is told at once. */
 export function tellAboutSpace(): Promise<void> {
   return enqueue(() => {
     const index = loadIndexForWrite()
-    if (audioBytes(index) <= maxDiskBytes || index.spaceNoticeAt !== undefined) return
+    if (!nearlyFull(index) || index.spaceNoticeAt !== undefined) return
     mayMakeRoom(index)
     saveIndex(index)
     onSpaceNotice?.(roomIsMadeFrom(index.spaceNoticeAt!))
   })
 }
 
-/** When the oldest audio starts to go, or null when there is room, or when it is going already. */
+/** Before when no audio goes, or null when there is room, or when the week is over. */
 export function roomMadeFrom(): number | null {
   const index = loadIndex()
-  if (audioBytes(index) <= maxDiskBytes || index.spaceNoticeAt === undefined) return null
+  if (!nearlyFull(index) || index.spaceNoticeAt === undefined) return null
   const from = roomIsMadeFrom(index.spaceNoticeAt)
   return from > Date.now() ? from : null
 }
@@ -232,7 +233,7 @@ export function roomMadeFrom(): number | null {
 // Mutates `index.recordings` in place; the caller persists it.
 function evictToQuota(index: RecordingIndex, protectId?: string): void {
   let total = audioBytes(index)
-  if (total <= maxDiskBytes || !mayMakeRoom(index)) return
+  if (!nearlyFull(index) || !mayMakeRoom(index) || total <= maxDiskBytes) return
 
   const target = Math.floor(maxDiskBytes * 0.9)
   const oldestFirst = [...index.recordings].sort((a, b) => a.timestamp - b.timestamp)

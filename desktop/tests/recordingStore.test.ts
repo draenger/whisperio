@@ -796,6 +796,21 @@ describe('recordingStore', () => {
       }
     })
 
+    it('says it before the limit is reached, and deletes nothing below the limit', async () => {
+      const told = vi.fn()
+      setSpaceNoticeListener(told)
+      setMaxDiskBytes(100)
+      await saveRecording(Buffer.alloc(85), { duration: 1, ...text })
+      expect(told).not.toHaveBeenCalled()
+      await saveRecording(Buffer.alloc(1), { duration: 1, ...text })
+      expect(told).toHaveBeenCalledTimes(1)
+      toldLongAgo()
+      await saveRecording(Buffer.alloc(95), { duration: 1, ...text })
+      await saveRecording(Buffer.alloc(1), { duration: 1, ...text })
+      expect(getRecordings().some((r) => r.audioRemoved)).toBe(false)
+      setSpaceNoticeListener(() => {})
+    })
+
     it('whoever has too much audio after an update is told at the start', async () => {
       const told = vi.fn()
       const old = await saveRecording(Buffer.alloc(20), { duration: 1, ...text })

@@ -230,7 +230,7 @@ function announceRecovered(): void {
 function announceSpace(from: number): void {
   sendToAllWindows('recordings:changed')
   const day = new Date(from).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
-  notifyInfo('The audio of your recordings takes more than 2 GB', `From ${day} Whisperio deletes the oldest audio to make room. The texts stay. See Recordings.`)
+  notifyInfo('Little room is left for the audio of your recordings', `Above 2 GB Whisperio deletes the oldest audio, but not before ${day}. The texts stay. See Recordings.`)
 }
 
 /**
