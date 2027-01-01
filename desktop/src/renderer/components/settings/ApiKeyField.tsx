@@ -9,6 +9,7 @@ export function ApiKeyField({
   onChange,
   placeholder,
   hint,
+  disabled = false,
   first = true,
   check,
   onChecked,
@@ -21,6 +22,7 @@ export function ApiKeyField({
   onChange: (value: string) => void
   placeholder: string
   hint?: string
+  disabled?: boolean
   first?: boolean
   /** Provider id: adds "Check", a link to the page where keys are made, and focus when the field is empty. */
   check?: string
@@ -53,6 +55,7 @@ export function ApiKeyField({
         aria-invalid={result !== null && result !== 'busy' && result.ok === false}
         aria-label={label.includes(provider) ? label : `${provider} ${label}`}
         value={value}
+        disabled={disabled}
         onChange={(e) => { setResult(null); onChange(e.target.value) }}
         autoFocus={startEmpty}
         placeholder={placeholder}

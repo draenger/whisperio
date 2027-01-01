@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Security
+- The key of your own server is sent only to the server it was entered for. Before, changing the address, also by a
+  typing mistake, sent the old key to the new address.
 - Conversations are sent only to a provider that is turned on in Providers. Before, a stored key was enough: a
   conversation could go to ElevenLabs, OpenAI, Deepgram or AssemblyAI although you had turned that provider off. If none
   of the providers you turned on can tell speakers apart, nothing is sent and the app says so.

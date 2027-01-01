@@ -112,6 +112,8 @@ export interface AppSettings {
   mistralApiKey: string
   sttMistralModel: string
   sttApiKey: string
+  /** The server that key was entered for; it is not sent to any other. */
+  sttApiKeyServer: string
   transcriptionLanguage: string
   transcriptionPrompt: string
   customVocabulary: string

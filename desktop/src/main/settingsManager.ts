@@ -1,3 +1,4 @@
+import { serverOrigin } from '../shared/serverOrigin'
 import { app } from 'electron'
 import { clampRestoreDelay } from './dictation/clipboardRestore'
 import { readFileSync, writeFileSync, existsSync, renameSync, openSync, fsyncSync, closeSync, unlinkSync } from 'fs'
@@ -74,6 +75,8 @@ export interface AppSettings {
   // so existing self-hosted setups that don't require auth keep working
   // unchanged.
   sttApiKey: string
+  /** The server that key was entered for (shared/serverOrigin.ts). It is not sent to any other. */
+  sttApiKeyServer: string
   transcriptionLanguage: string
   transcriptionPrompt: string
   customVocabulary: string
@@ -318,6 +321,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   mistralApiKey: '',
   sttMistralModel: '',
   sttApiKey: '',
+  sttApiKeyServer: '',
   transcriptionLanguage: 'auto',
   transcriptionPrompt: '',
   // `customVocabulary` now holds only the user's own additional terms; the
@@ -578,6 +582,8 @@ export function loadSettings(): AppSettings {
   const migrated = migrateToneMap(migrateLegacyTheme(migrateCleanupSettings(migrateVocabulary(parsed as Partial<AppSettings>))))
   // Who already uses the app keeps what it did before: an update must not change where the text goes.
   const merged = { ...DEFAULT_SETTINGS, commandHotkey: LEGACY_COMMAND_HOTKEY, lockTargetWindow: false, ...migrated }
+  // Saved by a version that did not remember it: the key belongs to the address next to it.
+  if (migrated.sttApiKeyServer === undefined) merged.sttApiKeyServer = serverOrigin(merged.openaiBaseUrl)
   merged.clipboardRestoreDelayMs = clampRestoreDelay(merged.clipboardRestoreDelayMs)
   if (merged.hotkeyMode !== 'toggle' && merged.hotkeyMode !== 'hold') merged.hotkeyMode = 'toggle'
   merged.silenceGateThresholdDbfs = clampSilenceGateThreshold(merged.silenceGateThresholdDbfs)

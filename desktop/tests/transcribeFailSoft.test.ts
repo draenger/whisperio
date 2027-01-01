@@ -415,7 +415,7 @@ describe('transcribeAudio provider wiring', () => {
 
   it('selfhosted: no warning in packaged builds when the server start fails', async () => {
     appState.packaged = true
-    settings = { providerChain: ['selfhosted'], openaiBaseUrl: 'http://127.0.0.1:8178', sttApiKey: ' tok ' }
+    settings = { providerChain: ['selfhosted'], openaiBaseUrl: 'http://127.0.0.1:8178', sttApiKey: ' tok ', sttApiKeyServer: 'http://127.0.0.1:8178' }
     mockEnsureServer.mockRejectedValue(new Error('binary missing'))
     const req = scriptedNetRequest((c) => c.respond(200, JSON.stringify({ text: 'x' })))
     mockNetRequest.mockReturnValue(req)

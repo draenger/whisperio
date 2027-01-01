@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, type ReactElement } from 'react'
 import { type Theme, tint } from '../../theme'
+import { serverOrigin } from '../../../shared/serverOrigin'
 import { ApiKeyField } from './ApiKeyField'
 import { makeStyles } from './styles'
 
@@ -10,6 +11,8 @@ export interface SelfhostedSettingsProps {
   setWhisperModel: (v: string) => void
   /** Bearer token for a private/self-hosted STT server (empty = no Authorization header, today's behavior). */
   sttApiKey: string
+  /** The server that key was entered for. */
+  sttApiKeyServer: string
   setSttApiKey: (v: string) => void
   s: ReturnType<typeof makeStyles>
   theme: Theme
@@ -18,7 +21,7 @@ export interface SelfhostedSettingsProps {
 export function SelfhostedSettings({
   openaiBaseUrl, setOpenaiBaseUrl,
   whisperModel, setWhisperModel,
-  sttApiKey, setSttApiKey,
+  sttApiKey, sttApiKeyServer, setSttApiKey,
   s, theme
 }: SelfhostedSettingsProps): ReactElement {
   const [mode, setMode] = useState<'managed' | 'manual'>(openaiBaseUrl && !openaiBaseUrl.includes('127.0.0.1:8178') ? 'manual' : 'managed')
@@ -81,6 +84,10 @@ export function SelfhostedSettings({
     }
   }, [customUrl, customFilename])
 
+  const server = serverOrigin(openaiBaseUrl)
+  /** Saved for another server, so it is neither shown nor sent here. It is back when the old address is. */
+  const otherServersKey = !!sttApiKey && sttApiKeyServer !== server
+
   const downloaded = localModels.filter((m) => m.downloaded)
 
   return (
@@ -115,10 +122,15 @@ export function SelfhostedSettings({
           <ApiKeyField
             label="API Key (optional)"
             provider="Server"
-            value={sttApiKey}
+            value={otherServersKey ? '' : sttApiKey}
+            disabled={!server}
             onChange={setSttApiKey}
             placeholder="Bearer token, if your server requires one"
-            hint="Leave blank if your server doesn't require a token."
+            hint={!server
+              ? 'Enter the address of the server first.'
+              : otherServersKey
+                ? `The saved key is for ${sttApiKeyServer || 'another server'} and is not sent here. If this server needs a key, enter it.`
+                : "Leave blank if your server doesn't require a token."}
             first={false}
             s={s}
           />

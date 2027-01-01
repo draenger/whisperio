@@ -1,3 +1,6 @@
+/** What stt/openai.ts calls the user's own server in its errors. */
+const OWN_SERVER = 'Self-hosted'
+
 /**
  * Turns the technical text of a failure into something a person can act on. Used for new failures and
  * for what older versions stored in the history. Text that is already readable passes through.
@@ -12,8 +15,11 @@ export function friendlyError(raw: string): string {
   if (/^Cannot (read|set) propert|\bis not (a function|defined|iterable|a constructor)\b/.test(text)) return 'Something went wrong inside Whisperio. Try again.'
   const api = text.match(/^(.+?) API error (\d{3})\b/)
   if (api) {
-    const [, provider, code] = api
-    const status = Number(code)
+    const own = api[1] === OWN_SERVER
+    const provider = own ? 'Your server' : api[1]
+    const status = Number(api[2])
+    if (own && status === 401) return 'Your server did not accept the key, or it needs one. Check it in Settings, Providers.'
+    if (own && status >= 500) return `Your server reported an error. Check that it runs and that its model is loaded. (error ${status})`
     if (status === 402 || text.includes('insufficient_quota')) return `Your ${provider} account has no credit left.`
     if (status === 401) return `${provider} did not accept the API key. Check it in Settings, Providers.`
     if (status === 403) return `${provider} refused access. Check what your API key and account are allowed to do.`
@@ -26,7 +32,7 @@ export function friendlyError(raw: string): string {
     return 'Could not reach the provider. Check your connection, or the address of your own server.'
   }
   const late = text.match(/^(.+?) transcription request timed out/)
-  if (late) return `${late[1]} did not answer in time. Try again.`
+  if (late) return `${late[1] === OWN_SERVER ? 'Your server' : late[1]} did not answer in time. Try again.`
   if (/^Failed to parse .*response|response contained no text/.test(text)) return 'The provider sent an answer that Whisperio cannot read. Try again later.'
   if (text.startsWith('The local model needs WAV audio')) return 'This recording could not be prepared for the local model. Try Re-transcribe, or use a cloud provider.'
   return text

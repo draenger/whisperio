@@ -10,7 +10,8 @@ describe('friendlyError', () => {
     ['OpenAI API error 429: insufficient_quota', 'Your OpenAI account has no credit left.'],
     ['OpenAI API error 403', 'OpenAI refused access. Check what your API key and account are allowed to do.'],
     ['ElevenLabs API error 401: insufficient_quota', 'Your ElevenLabs account has no credit left.'],
-    ['Self-hosted transcription request timed out after 45s', 'Self-hosted did not answer in time. Try again.'],
+    ['Self-hosted transcription request timed out after 45s', 'Your server did not answer in time. Try again.'],
+    ['Self-hosted API error 401', 'Your server did not accept the key, or it needs one. Check it in Settings, Providers.'],
     ['Failed to parse transcription response (HTTP 200)', 'The provider sent an answer that Whisperio cannot read. Try again later.'],
     ['The local model needs WAV audio, which is not available for this clip', 'This recording could not be prepared for the local model. Try Re-transcribe, or use a cloud provider.'],
     ['Groq API error 429', 'Too many requests to Groq at once. Wait a moment and try again.'],
@@ -22,7 +23,7 @@ describe('friendlyError', () => {
     ["Error invoking remote method 'x': TypeError: foo.bar is not a function", 'Something went wrong inside Whisperio. Try again.'],
     ['x is not defined', 'Something went wrong inside Whisperio. Try again.'],
     ['OpenAI API error 401; Groq API error 429', 'OpenAI did not accept the API key. Check it in Settings, Providers. Too many requests to Groq at once. Wait a moment and try again.'],
-    ['OpenAI API error 429: insufficient_quota\nSelf-hosted API error 500', 'Your OpenAI account has no credit left. Self-hosted has a problem right now. Try again later. (error 500)'],
+    ['OpenAI API error 429: insufficient_quota\nSelf-hosted API error 500', 'Your OpenAI account has no credit left. Your server reported an error. Check that it runs and that its model is loaded. (error 500)'],
     ['', '']
   ])('%s', (raw, text) => expect(friendlyError(raw)).toBe(text))
 })

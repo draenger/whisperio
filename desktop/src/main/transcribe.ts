@@ -13,6 +13,7 @@ import { groqTranscribe } from './llm/groq'
 import { deepgramTranscribe } from './llm/deepgram'
 import { assemblyAITranscribe } from './llm/assembly'
 import { mistralTranscribe } from './llm/mistral'
+import { serverOrigin } from '../shared/serverOrigin'
 import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
 import { isDev, STT_TIMEOUT_MS } from './stt/common'
 import { withOneRetry } from './stt/retry'
@@ -237,7 +238,8 @@ async function transcribeWithProvider(
     const endpoint = baseUrl.includes('/v1') ? `${baseUrl}/audio/transcriptions` : `${baseUrl}/inference`
     // Bearer token for a private/self-hosted server that requires auth — empty
     // (the default) preserves today's no-Authorization-header behavior.
-    const sttApiKey = settings.sttApiKey?.trim() || ''
+    // Only for the server it was entered for: a wrong address must not get it.
+    const sttApiKey = settings.sttApiKeyServer === serverOrigin(baseUrl) ? settings.sttApiKey?.trim() || '' : ''
     // The managed local server is stopped after idle (and not started at app
     // launch): (re)start it on demand so this request does not hit a refused
     // connection. Best-effort: a failed ensure must not block the request (the

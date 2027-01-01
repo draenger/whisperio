@@ -38,7 +38,7 @@ export function ProvidersTab({
   deepgramApiKey, setDeepgramApiKey,
   assemblyaiApiKey, setAssemblyaiApiKey,
   mistralApiKey, setMistralApiKey,
-  sttApiKey, setSttApiKey,
+  sttApiKey, sttApiKeyServer, setSttApiKey,
   transcriptionLanguage, setTranscriptionLanguage,
   prompt, setPrompt,
   vocabulary, setVocabulary,
@@ -87,6 +87,7 @@ export function ProvidersTab({
   setMistralApiKey: (v: string) => void
   /** Bearer token for a private/self-hosted STT server (empty = no Authorization header, today's behavior). */
   sttApiKey: string
+  sttApiKeyServer: string
   setSttApiKey: (v: string) => void
   transcriptionLanguage: string
   setTranscriptionLanguage: (v: string) => void
@@ -295,6 +296,7 @@ export function ProvidersTab({
                         whisperModel={whisperModel}
                         setWhisperModel={setWhisperModel}
                         sttApiKey={sttApiKey}
+                        sttApiKeyServer={sttApiKeyServer}
                         setSttApiKey={setSttApiKey}
                         s={s}
                         theme={theme}

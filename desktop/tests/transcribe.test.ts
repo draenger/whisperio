@@ -385,13 +385,28 @@ describe('selfhosted (directUrl) provider', () => {
     mockLoadSettings.mockReturnValue({
       sttProvider: 'selfhosted',
       openaiBaseUrl: 'http://localhost:8080',
-      sttApiKey: 'priv-secret-key'
+      sttApiKey: 'priv-secret-key',
+      sttApiKeyServer: 'http://localhost:8080'
     })
     const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'ok' }))
     mockNetRequest.mockReturnValue(mockReq)
 
     await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)
     expect(mockReq.setHeader).toHaveBeenCalledWith('Authorization', 'Bearer priv-secret-key')
+  })
+
+  it('never sends the key of one own server to another', async () => {
+    mockLoadSettings.mockReturnValue({
+      sttProvider: 'selfhosted',
+      openaiBaseUrl: 'http://localhost:8080',
+      sttApiKey: 'priv-secret-key',
+      sttApiKeyServer: 'http://192.168.77.7:1234'
+    })
+    const mockReq = createMockNetRequest(200, JSON.stringify({ text: 'ok' }))
+    mockNetRequest.mockReturnValue(mockReq)
+
+    await transcribeAudio(Buffer.from('audio'), 'rec.webm', null, LIVE_WAV)
+    expect(mockReq.setHeader).not.toHaveBeenCalledWith('Authorization', expect.anything())
   })
 
   it('sends no Authorization header when sttApiKey is unset (unchanged default behavior)', async () => {

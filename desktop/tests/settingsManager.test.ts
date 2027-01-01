@@ -59,6 +59,7 @@ const DEFAULT_SETTINGS = {
   mistralApiKey: '',
   sttMistralModel: '',
   sttApiKey: '',
+  sttApiKeyServer: '',
   transcriptionLanguage: 'auto',
   transcriptionPrompt: '',
   // The built-in vocabulary now lives in DEFAULT_VOCABULARY_TERMS; the stored
@@ -492,6 +493,14 @@ describe('settingsManager', () => {
       expect(result.sttApiKey).toBe('')
       // Existing keys are untouched (additive, nothing dropped).
       expect(result.openaiApiKey).toBe('sk-test')
+    })
+
+    it('a server key from an older version belongs to the address saved with it, and stays with it', () => {
+      mockExistsSync.mockReturnValue(true)
+      mockReadFileSync.mockReturnValue(JSON.stringify({ sttApiKey: 'k', openaiBaseUrl: 'http://nas.local:9000/v1' }))
+      expect(loadSettings().sttApiKeyServer).toBe('http://nas.local:9000')
+      mockReadFileSync.mockReturnValue(JSON.stringify({ sttApiKey: 'k', sttApiKeyServer: 'http://nas.local:9000', openaiBaseUrl: 'http://other.local' }))
+      expect(loadSettings().sttApiKeyServer).toBe('http://nas.local:9000')
     })
 
     it('preserves explicit values for the new keys when already present', () => {

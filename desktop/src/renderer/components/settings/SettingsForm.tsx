@@ -7,6 +7,7 @@ import { type ToneProfileId } from './ContextTonePanel'
 import { type SnippetEntry } from './SnippetsPanel'
 import { UsagePanel } from './UsagePanel'
 import { PrivacyPanel } from './PrivacyPanel'
+import { serverOrigin } from '../../../shared/serverOrigin'
 import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
 import { StatusHeader } from './StatusHeader'
@@ -171,6 +172,7 @@ export function SettingsForm(): ReactElement {
   const [assemblyaiApiKey, setAssemblyaiApiKey] = useState('')
   const [mistralApiKey, setMistralApiKey] = useState('')
   const [sttApiKey, setSttApiKey] = useState('')
+  const [sttApiKeyServer, setSttApiKeyServer] = useState('')
   const [transcriptionLanguage, setTranscriptionLanguage] = useState('auto')
   const [prompt, setPrompt] = useState('')
   const [vocabulary, setVocabulary] = useState('')
@@ -240,6 +242,7 @@ export function SettingsForm(): ReactElement {
       setAssemblyaiApiKey(settings.assemblyaiApiKey ?? '')
       setMistralApiKey(settings.mistralApiKey ?? '')
       setSttApiKey(settings.sttApiKey ?? '')
+      setSttApiKeyServer(settings.sttApiKeyServer ?? serverOrigin(settings.openaiBaseUrl))
       setTranscriptionLanguage(settings.transcriptionLanguage ?? 'auto')
       setPrompt(settings.transcriptionPrompt ?? '')
       setVocabulary(settings.customVocabulary ?? '')
@@ -342,6 +345,7 @@ export function SettingsForm(): ReactElement {
       assemblyaiApiKey,
       mistralApiKey,
       sttApiKey,
+      sttApiKeyServer,
       transcriptionLanguage,
       transcriptionPrompt: prompt,
       customVocabulary: vocabulary,
@@ -404,7 +408,7 @@ export function SettingsForm(): ReactElement {
   }, [
     providerChain, apiKey, openaiBaseUrl, whisperModel, elevenlabsApiKey, replicateApiKey, sttReplicateModel,
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
-    sttApiKey, transcriptionLanguage, prompt,
+    sttApiKey, sttApiKeyServer, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
     dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
@@ -688,7 +692,8 @@ export function SettingsForm(): ReactElement {
                       mistralApiKey={mistralApiKey}
                       setMistralApiKey={setMistralApiKey}
                       sttApiKey={sttApiKey}
-                      setSttApiKey={setSttApiKey}
+                      sttApiKeyServer={sttApiKeyServer}
+                      setSttApiKey={(key) => { setSttApiKey(key); setSttApiKeyServer(key ? serverOrigin(openaiBaseUrl) : '') }}
                       transcriptionLanguage={transcriptionLanguage}
                       setTranscriptionLanguage={setTranscriptionLanguage}
                       prompt={prompt}
