@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type ReactElement, type ReactNode } from 'react'
 import { OPENAI_STT_MODEL } from '../../../shared/openaiModels'
+import { keysOf, withoutUnchangedKeys } from '../../../shared/providerKeyFields'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
 import type { Theme, ThemeMode } from '../../theme'
@@ -486,7 +487,10 @@ interface ProviderKeySettings {
 }
 type SettingsWithCleanup = Awaited<ReturnType<Window['api']['settings']['load']>> &
   Partial<CleanupSettings> &
-  Partial<ProviderKeySettings>
+  Partial<ProviderKeySettings> & {
+    /** Stored, but main could not read them, so they come as ''. */
+    unreadableKeys?: string[]
+  }
 
 export function SettingsForm(): ReactElement {
   const { theme } = useTheme()
@@ -531,6 +535,9 @@ export function SettingsForm(): ReactElement {
   const [loadError, setLoadError] = useState(false)
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState(false)
+  /** The keys as main has them. Only a key that differs is sent back. */
+  const knownKeys = useRef<Record<string, string>>({})
+  const [keysUnreadable, setKeysUnreadable] = useState(false)
   const [appVersion, setAppVersion] = useState('')
   const updater = useUpdater()
 
@@ -626,6 +633,8 @@ export function SettingsForm(): ReactElement {
     setLoadError(false)
     return window.api.settings.load().then((loaded) => {
       const settings = loaded as SettingsWithCleanup
+      knownKeys.current = keysOf(settings)
+      setKeysUnreadable(!!settings.unreadableKeys?.length)
       setSttProvider(settings.sttProvider ?? 'openai')
       setProviderChain(settings.providerChain ?? [settings.sttProvider ?? 'openai'])
       setApiKey(settings.openaiApiKey ?? '')
@@ -781,10 +790,11 @@ export function SettingsForm(): ReactElement {
       // given (no runtime validation against the TS union) — the cast can
       // be dropped once preload's AppSettings.aiProvider catches up (out of
       // scope for this package: preload/index.d.ts isn't in its file list).
-      payload as unknown as Parameters<Window['api']['settings']['save']>[0]
+      withoutUnchangedKeys(payload, knownKeys.current) as unknown as Parameters<Window['api']['settings']['save']>[0]
     ).then(() => true, () => false)
     setSaveError(!ok)
     if (!ok) return
+    knownKeys.current = keysOf(payload)
     setSaved(true)
     // Saved pulse duration per docs/design/wz-shell-excerpts.jsx's auto-save
     // affordance contract (1400ms) — the footer flips back to the resting
@@ -965,6 +975,15 @@ export function SettingsForm(): ReactElement {
                     />
                   )}
 
+                  {activeTab === 'providers' && keysUnreadable && (
+                    <div role="alert" style={{ color: theme.danger, fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
+                      Stored API keys cannot be read right now, so some fields are empty. Nothing was deleted. Try again, or type
+                      a key to replace the stored one.
+                      <div style={{ marginTop: 8 }}>
+                        <button onClick={() => void loadSettings()} style={s.button as React.CSSProperties}>Try again</button>
+                      </div>
+                    </div>
+                  )}
                   {activeTab === 'providers' && (
                     <ProvidersTab
                       providerChain={providerChain}

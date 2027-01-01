@@ -192,6 +192,27 @@ describe('SettingsForm — settings.load() failure handling', () => {
     }
   }
 
+  it('saving another setting does not touch a key that could not be read', async () => {
+    const load = vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiApiKey: '', groqApiKey: 'gsk-old', restoreClipboard: true, unreadableKeys: ['openaiApiKey'] })
+    mockCoreApi({ load })
+    const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    expect(screen.getByRole('alert').textContent).toContain('Nothing was deleted')
+
+    fireEvent.change(screen.getByPlaceholderText(/comma-separated terms/), { target: { value: 'Names' } })
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 3000 })
+    const sent = save.mock.calls.at(-1)![0] as Record<string, unknown>
+    expect(Object.keys(sent).length).toBeGreaterThan(5)
+    expect(Object.keys(sent).filter((k) => /ApiKey$|^aiServerKey$/.test(k))).toEqual([])
+
+    // Once it can be read, it is shown again.
+    load.mockResolvedValue({ providerChain: ['openai'], openaiApiKey: 'sk-old', unreadableKeys: [] })
+    fireEvent.click(screen.getByText('Try again'))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
   it('clears the loading state and shows a retry screen when settings.load() rejects', async () => {
     mockCoreApi({ load: vi.fn().mockRejectedValue(new Error('IPC not wired yet')) })
     render(createElement(SettingsForm))

@@ -24,4 +24,9 @@ OpenAI lists lower prices for both new models than for the default ones they rep
 - **AssemblyAI:** with automatic language detection, languages its newest model does not know are recognised by the older
   one again.
 
+## API keys
+
+- A stored key that could not be read for a moment could be deleted by the next change in Settings. That no longer happens,
+  and Settings say when a key cannot be read.
+
 Your settings, history and keys stay as they are.

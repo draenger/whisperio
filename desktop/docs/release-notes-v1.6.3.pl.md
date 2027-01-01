@@ -23,4 +23,9 @@ Według cennika OpenAI oba nowe modele są tańsze od domyślnych, które zastę
 - **Mistral:** dyktowanie używa modelu Voxtral Mini Transcribe 3.
 - **AssemblyAI:** przy automatycznym wykrywaniu języka języki, których nie zna najnowszy model, znów rozpoznaje starszy.
 
+## Klucze API
+
+- Zapisany klucz, którego przez chwilę nie dało się odczytać, mógł zostać skasowany przy następnej zmianie w ustawieniach.
+  To już się nie zdarza, a ustawienia mówią, że klucza nie da się odczytać.
+
 Ustawienia, historia i klucze zostają bez zmian.

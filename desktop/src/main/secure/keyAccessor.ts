@@ -4,6 +4,7 @@ import {
   setKey,
   deleteKey,
   isEncryptionAvailable,
+  isKeyUnreadable,
   isWeakLinuxBackend,
   hasWrappedEntries,
   dropWrappedEntry,
@@ -11,24 +12,9 @@ import {
   rewrapWeakEntries
 } from './keyStore'
 import { errName } from './errName'
+import { PROVIDER_KEY_FIELDS } from '../../shared/providerKeyFields'
 
-/**
- * The AppSettings fields that hold provider API keys — the ONLY fields this
- * module ever routes to/from the encrypted key store (keyStore.ts). Every
- * other settings field always lives in settings.json exactly as before this
- * package. Keep in sync with settingsManager.ts's AppSettings shape.
- */
-export const PROVIDER_KEY_FIELDS = [
-  'openaiApiKey',
-  'elevenlabsApiKey',
-  'anthropicApiKey',
-  'replicateApiKey',
-  'groqApiKey',
-  'deepgramApiKey',
-  'assemblyaiApiKey',
-  'mistralApiKey',
-  'sttApiKey'
-] as const satisfies readonly (keyof AppSettings)[]
+export { PROVIDER_KEY_FIELDS }
 
 export type ProviderKeyField = (typeof PROVIDER_KEY_FIELDS)[number]
 
@@ -102,6 +88,9 @@ export function getEffectiveSettings(): AppSettings {
   // Session keys (a write the key store refused) are newer than anything stored.
   return { ...settings, ...overlay, ...sessionOverlay }
 }
+
+/** Keys that are stored but cannot be read now. Settings show them as empty, and must not take that for "removed". */
+export const unreadableKeys = (): ProviderKeyField[] => PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && isKeyUnreadable(f))
 
 /**
  * Write (or clear) a single provider-key field to the key store, with a

@@ -7,6 +7,7 @@ import { createTray, destroyTray } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
 import { applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
+  unreadableKeys,
   getEffectiveSettings,
   saveSettingsWithKeys,
   setSecureStorageWarningListener,
@@ -382,12 +383,13 @@ app.whenReady().then(() => {
       if (!w.isDestroyed()) w.webContents.send('settings:secure-storage-warning', message)
     }
   })
-  ipcMain.handle('settings:load', guard(() => getEffectiveSettings()))
+  ipcMain.handle('settings:load', guard(() => ({ ...getEffectiveSettings(), unreadableKeys: unreadableKeys() })))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
     // encryptHistory is owned by history:encryption:set (which proves the key works and rewrites the
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.
     const newSettings = { ...(incoming as Parameters<typeof saveSettingsWithKeys>[0]) }
     delete newSettings.encryptHistory
+    delete (newSettings as { unreadableKeys?: unknown }).unreadableKeys
     const prevChecks = loadSettings().checkForUpdates !== false
     const saved = saveSettingsWithKeys(newSettings)
     if ('allowUrlControl' in newSettings || 'allowUrlStart' in newSettings) {

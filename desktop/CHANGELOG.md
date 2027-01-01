@@ -26,6 +26,13 @@ Other providers:
 - Mistral: dictation uses `voxtral-mini-transcribe-3`. The model used before is not listed for transcription.
 - AssemblyAI: with automatic language detection, languages that its newest model does not know go to the older one again.
 
+API keys:
+- A stored key that could not be read when Settings opened (the file was held by another program, or Windows could not
+  decrypt it) was shown as an empty field, and the next change of any setting deleted it. Settings now send only the keys
+  that you changed, and say when a stored key cannot be read.
+- When the file with the keys was held by another program, saving one key could remove the others. It is no longer written
+  over then.
+
 ## v1.6.2 — 2027-01-01
 
 Privacy fixes for conversation recordings and for the OpenAI key. Built on 1.6.0; it does not contain the 1.6.1

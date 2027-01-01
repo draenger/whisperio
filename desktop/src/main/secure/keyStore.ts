@@ -80,8 +80,10 @@ function atomicWrite(filePath: string, data: string): void {
  * fail-soft, per the invariant: losing the provider-key cache is
  * recoverable (settings.json's own fields, or the user re-entering a key),
  * unlike losing a transcript or crashing the app on startup.
+ * `toWrite`: a file that only cannot be read right now (another program holds it) is no reason to write
+ * a new one over the other keys, so that throws.
  */
-function readStore(): EncryptedStore {
+function readStore(toWrite = false): EncryptedStore {
   const path = storePath()
   if (!existsSync(path)) return {}
   try {
@@ -93,6 +95,7 @@ function readStore(): EncryptedStore {
     console.error('[Whisperio] provider-keys store had an unexpected shape; treating as empty.')
     return {}
   } catch (err) {
+    if (toWrite && (err as NodeJS.ErrnoException).code) throw err
     console.error('[Whisperio] provider-keys store is corrupt; treating as empty (' + errName(err) + ').')
     return {}
   }
@@ -131,7 +134,7 @@ export function setKey(name: string, value: string): void {
   if (!isEncryptionAvailable()) {
     throw new Error('OS secure storage is unavailable — cannot store provider keys on this machine.')
   }
-  const store = readStore()
+  const store = readStore(true)
   const wrapped = safeStorage.encryptString(value)
   store[name] = wrapped.toString('base64')
   writeStore(store)
@@ -143,10 +146,22 @@ export function setKey(name: string, value: string): void {
  * nothing in the (unreadable) store to delete. */
 export function deleteKey(name: string): void {
   if (!isEncryptionAvailable()) return
-  const store = readStore()
+  const store = readStore(true)
   if (!(name in store)) return
   delete store[name]
   writeStore(store)
+}
+
+/** There is a stored key, or a file that may hold one, and it cannot be read now: unknown, not empty. */
+export function isKeyUnreadable(name: string): boolean {
+  if (!isEncryptionAvailable()) return false
+  try {
+    if (!existsSync(storePath())) return false
+    const store = JSON.parse(readFileSync(storePath(), 'utf-8')) as EncryptedStore
+    return !!store[name] && getKey(name) === null
+  } catch {
+    return true
+  }
 }
 
 /** Names of all keys currently stored (not their values). Empty array when
@@ -196,7 +211,7 @@ export function readWeakBackendKeys(): Record<string, string> {
  * resurrected by the session rescue on the next launch. Atomic write.
  */
 export function dropWrappedEntry(name: string): void {
-  const store = readStore()
+  const store = readStore(true)
   if (!(name in store)) return
   delete store[name]
   writeStore(store)
@@ -235,11 +250,11 @@ export function rewrapWeakEntries(): { rewrapped: number; failed: number } {
       const value = safeStorage.decryptString(Buffer.from(oldBlob, 'base64'))
       const fresh = safeStorage.encryptString(value)
       if (safeStorage.decryptString(fresh) !== value) throw new Error('verify')
-      const store = readStore()
+      const store = readStore(true)
       store[name] = fresh.toString('base64')
       writeStore(store)
       if (getKey(name) !== value) {
-        const back = readStore()
+        const back = readStore(true)
         back[name] = oldBlob
         writeStore(back)
         result.failed++
