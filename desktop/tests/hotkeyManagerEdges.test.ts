@@ -286,7 +286,7 @@ describe('hotkeyManager edge branches', () => {
       expect(mockRestoreTargetWindow).toHaveBeenCalled()
     })
 
-    it('force-resets a stuck pasting state', async () => {
+    it('two presses give up a stuck pasting state', async () => {
       mod.registerHotkey()
       const activate = registered('Ctrl+Shift+Space')
       await activate()
@@ -297,7 +297,12 @@ describe('hotkeyManager edge branches', () => {
       const pending = resultHandler()(OWN_FRAME, 'text', sid)
       await Promise.resolve()
       expect(mod.getState()).toBe('pasting')
-      await registered('F9')()
+      vi.useFakeTimers()
+      for (let i = 0; i < 2; i++) {
+        vi.advanceTimersByTime(1000)
+        await registered('F9')()
+      }
+      vi.advanceTimersByTime(250)
       expect(mod.getState()).toBe('idle')
       release()
       await pending
@@ -338,12 +343,11 @@ describe('hotkeyManager edge branches', () => {
       expect(lastOverlayInfo()).toEqual(expect.objectContaining({ stopHotkey: '' }))
     })
 
-    it.each(['recording', 'transcribing'] as const)('force-resets a %s dictation', async (target) => {
+    it('force-resets a dictation that is being recorded', async () => {
       mod.registerHotkey()
       const activate = registered('Ctrl+Shift+Space')
       await activate()
-      if (target === 'transcribing') await activate()
-      expect(mod.getState()).toBe(target)
+      expect(mod.getState()).toBe('recording')
       await registered('F10')()
       expect(mod.getState()).toBe('idle')
       expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Force-resetting from'))

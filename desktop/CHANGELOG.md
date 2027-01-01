@@ -173,6 +173,8 @@
 - Switching "Save recordings" off, or history encryption on, also applies to the recording in progress.
 - A full disk no longer leaves a second, cut-off copy or an empty file, and the message says what was kept.
 - Another hotkey pressed during a dictation ends it and keeps it in the history; only Escape throws it away.
+- A hotkey pressed while the app was still transcribing threw the text away without a word. Now the first press asks "Still
+  transcribing. Press again to cancel." and only a second one within three seconds cancels.
 - Escape still cancels after the settings were changed during a dictation.
 - Starting the program a second time (its icon, or "Whisperio --toggle") no longer disturbs a recording in progress.
 - "Delete all" works on a full disk, and during an encrypted dictation it no longer costs you that dictation.
@@ -201,7 +203,7 @@
   the title bar mascot rests after a while instead of keeping the processor busy.
 - Removed the "Output Device" setting: nothing used it.
 - "Pasted" is shown after the text was pasted, and no longer stays over the next recording.
-- "on-device" is shown only when the server runs on this computer, not elsewhere in your network.
+- "on-device" is shown only when every provider that could get the audio runs on this computer, also after one of them failed.
 - Text is readable in both themes with every accent color, and missing borders and backgrounds are back.
 - The Sync tab no longer says that keys can be restored on another computer. They cannot.
 - A voice command that finishes after you cancelled it is no longer pasted.

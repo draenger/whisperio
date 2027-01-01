@@ -4,7 +4,7 @@ import { useDictation } from '../../hooks/useDictation'
 import { Ghost } from '../common/Ghost'
 import { formatClock } from '../../formatClock'
 import { playCue } from '../../audio/cue'
-import { runsOnDevice } from '../../../shared/onDevice'
+import { audioStaysHere } from '../../../shared/audioStaysHere'
 import { barHint } from '../../../shared/barHint'
 
 /** State as broadcast by the main process (hotkeyManager.ts's DictationState). */
@@ -16,6 +16,8 @@ type MainState = 'idle' | 'recording' | 'transcribing' | 'pasting' | 'command'
 type Phase = 'armed' | 'recording' | 'command' | 'transcribing' | 'pasting' | 'done'
 
 interface OverlayInfo {
+  /** Shown in place of "Transcribing...". */
+  notice?: string | null
   sessionId?: number
   sourceName: string
   stopHotkey: string
@@ -57,10 +59,7 @@ function Icon({ d, size = 12, style }: { d: string; size?: number; style?: React
   )
 }
 
-/** Green "on-device" pill — shown in armed/recording/transcribing whenever the
- * resolved primary STT provider (settings.providerChain[0], falling back to
- * settings.sttProvider, same resolution transcribe.ts uses) is the local/
- * selfhosted engine. Real data, no fabrication. */
+/** Green "on-device" pill: shown only when audioStaysHere() is certain. */
 function OnDeviceBadge(): JSX.Element {
   return (
     <span style={styles.onDeviceBadge}>
@@ -132,25 +131,20 @@ export function DictationOverlay(): JSX.Element {
   // Listen for overlay info from main process
   useEffect(() => {
     const unsub = window.api.dictation.onOverlayInfo((info: OverlayInfo) => {
-      setOverlayInfo(info)
+      // A notice comes alone and is added to what is known already.
+      setOverlayInfo((known) => (known || info.sourceName ? { ...known, ...info } : null))
     })
     return unsub
   }, [])
 
-  // Resolve whether the primary provider in the chain keeps the audio on this
-  // computer — same precedence transcribe.ts uses (providerChain[0], else
-  // sttProvider). Refreshed at the start of every session.
+  // Whether the audio can only stay on this computer. Asked at the start of every session.
   useEffect(() => {
     const resolveLocalProvider = async (): Promise<void> => {
+      setIsLocalProvider(false) // until it is certain
       try {
-        const settings = await window.api.settings.load()
-        const chain =
-          settings.providerChain && settings.providerChain.length > 0
-            ? settings.providerChain
-            : [settings.sttProvider || 'openai']
-        setIsLocalProvider(runsOnDevice(chain[0], settings))
+        setIsLocalProvider(audioStaysHere(await window.api.settings.load()))
       } catch (err) {
-        console.error('[Whisperio] Failed to resolve primary provider for overlay badge:', err)
+        console.error('[Whisperio] Failed to resolve the providers for the overlay badge:', err)
       }
     }
 
@@ -316,10 +310,12 @@ export function DictationOverlay(): JSX.Element {
         {phase === 'transcribing' && (
           <>
             <Ghost mode="thinking" size={28} bodyColor={accentColor} />
-            <span style={styles.text}>{overlayInfo?.rewriting ? 'Rewriting...' : overlayInfo?.conversation ? 'Saving...' : 'Transcribing...'}</span>
-            <span style={styles.progressTrack}>
-              <span style={styles.progressSweep} />
-            </span>
+            <span style={styles.text} role="status">{overlayInfo?.notice ?? (overlayInfo?.rewriting ? 'Rewriting...' : overlayInfo?.conversation ? 'Saving...' : 'Transcribing...')}</span>
+            {!overlayInfo?.notice && (
+              <span style={styles.progressTrack}>
+                <span style={styles.progressSweep} />
+              </span>
+            )}
             {overlayInfo?.command ? (
               <button
                 type="button"
@@ -329,7 +325,7 @@ export function DictationOverlay(): JSX.Element {
               >
                 Cancel
               </button>
-            ) : isLocalProvider && <OnDeviceBadge />}
+            ) : isLocalProvider && !overlayInfo?.notice && <OnDeviceBadge />}
           </>
         )}
         {phase === 'pasting' && (

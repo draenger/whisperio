@@ -411,6 +411,63 @@ export function recorderGone(): void {
   hideOverlay()
 }
 
+/** Presses closer together than this are one: a double tap by accident, or a key that is held down and repeats. */
+const ONE_PRESS_MS = 400
+/** How long the question stays, and how long a second press counts as the answer. */
+const ASK_MS = 3000
+/** A key that is held down repeats within this time; a person who pressed twice does not. */
+const REPEAT_MS = 200
+/** After giving up, the key may still be held down. It must not start a new recording. */
+const AFTER_GIVING_UP_MS = 700
+let lastPressAt = 0
+let asked = { session: -1, at: 0 }
+let givingUp: ReturnType<typeof setTimeout> | null = null
+let gaveUp = false
+
+/** Milliseconds since the press before this one, or since the key was let go in hold-to-talk. */
+function notePress(now: number): number {
+  const gap = now - Math.max(lastPressAt, holdReleasedAt)
+  lastPressAt = now
+  return gap
+}
+
+/** The microphone is closed and the text is not there yet. */
+const isBusy = (): boolean => state === 'transcribing' || state === 'pasting'
+
+/** A hotkey while the text is being made or pasted. One press must not lose the text, so it only asks. */
+function pressedWhileBusy(gap: number, now: number): void {
+  if (givingUp) {
+    clearTimeout(givingUp) // it repeats, so it is held down
+    givingUp = null
+    return
+  }
+  if (gap < ONE_PRESS_MS) return
+  const session = currentSessionId
+  if (asked.session === session && now - asked.at <= ASK_MS) {
+    givingUp = setTimeout(() => {
+      givingUp = null
+      if (session !== currentSessionId || !isBusy()) return
+      console.warn(`[Whisperio] Given up in "${state}" state`)
+      gaveUp = true
+      cancel()
+    }, REPEAT_MS)
+    return
+  }
+  asked = { session, at: now }
+  broadcastToOverlays('dictation:overlay-info', { notice: 'Still transcribing. Press again to cancel.' })
+  setTimeout(() => {
+    if (asked.session === session && asked.at === now) broadcastToOverlays('dictation:overlay-info', { notice: null })
+  }, ASK_MS)
+}
+
+/** True for the repeats of a key that has just cancelled. */
+function stillHeldAfterGivingUp(gap: number): boolean {
+  if (!gaveUp || state !== 'idle') return false
+  if (gap < AFTER_GIVING_UP_MS) return true
+  gaveUp = false
+  return false
+}
+
 async function activate(): Promise<void> {
   await activateWith(activeHotkey)
 }
@@ -450,6 +507,8 @@ function startHoldWatch(accel: string | null, pressedAt: number): void {
 async function activateWith(accel: string | null, sendEnter = false): Promise<void> {
   try {
     const pressedAt = Date.now()
+    const gap = notePress(pressedAt)
+    if (accel !== null && stillHeldAfterGivingUp(gap)) return
     console.log(`[Whisperio] Hotkey pressed — current state: ${state}`)
     // Hold mode: auto-repeated press callbacks while the key is held must not
     // act as a second tap — the release watcher ends the recording.
@@ -463,6 +522,8 @@ async function activateWith(accel: string | null, sendEnter = false): Promise<vo
       if (sendEnter) sendEnterForSession = currentSessionId
       if (accel === null && capture) capture.alwaysSend = false // ended by a link or a command line
       stopCapture()
+    } else if (isBusy()) {
+      pressedWhileBusy(gap, pressedAt)
     } else {
       forceReset()
     }
@@ -478,8 +539,12 @@ async function activateAndSend(): Promise<void> {
 async function activateOutput(): Promise<void> {
   try {
     console.log(`[Whisperio] Output hotkey pressed — current state: ${state}`)
+    const pressedAt = Date.now()
+    const gap = notePress(pressedAt)
+    if (stillHeldAfterGivingUp(gap)) return
     if (state === 'idle') await beginCapture('output', activeOutputHotkey)
     else if (state === 'recording') stopCapture()
+    else if (isBusy()) pressedWhileBusy(gap, pressedAt)
     else forceReset()
   } catch (err) {
     resetAfterError('activateOutput()', err)
@@ -499,8 +564,12 @@ async function activateOutput(): Promise<void> {
 async function activateCommand(): Promise<void> {
   try {
     console.log(`[Whisperio] Command hotkey pressed — current state: ${state}`)
+    const pressedAt = Date.now()
+    const gap = notePress(pressedAt)
+    if (stillHeldAfterGivingUp(gap)) return
     if (state === 'idle') await beginCapture('command', activeCommandHotkey)
     else if (state === 'command') stopCapture()
+    else if (isBusy()) pressedWhileBusy(gap, pressedAt)
     else forceReset()
   } catch (err) {
     resetAfterError('activateCommand()', err)
