@@ -23,6 +23,7 @@ beforeEach(() => {
   load.mockReset()
   requestCancel.mockReset()
   decideUnsaved.mockReset()
+  requestUndo.mockReset()
   leaveBar.mockReset()
   const on = (name: string) => (cb: (value?: unknown) => void) => { listeners[name] = cb; return () => {} }
   // @ts-expect-error only what this component uses

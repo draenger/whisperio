@@ -662,9 +662,14 @@ export interface HistoryEncryptionProgress {
   total: number
 }
 
+/** The colours the page starts with, before the settings are there. */
+export interface StartLook {
+  theme?: string
+  accent?: string
+}
+
 export interface WhisperioAPI {
-  /** The colours the page starts with, before the settings are there. */
-  startLook: { theme?: string; accent?: string }
+  startLook: StartLook
   dictation: DictationAPI
   settings: SettingsAPI
   recordings: RecordingsAPI
@@ -964,9 +969,13 @@ const conversationApi: ConversationAPI = {
 
 /** From windowLook.ts in the main process. */
 const [startTheme, startAccent] = process.argv.find((a) => a.startsWith('--whisperio-look='))?.split('=')[1].split(',') ?? []
+const startLook: StartLook = {
+  theme: startTheme,
+  accent: startAccent
+}
 
 contextBridge.exposeInMainWorld('api', {
-  startLook: { theme: startTheme, accent: startAccent },
+  startLook: startLook,
   dictation: dictationApi,
   settings: settingsApi,
   recordings: recordingsApi,

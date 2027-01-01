@@ -18,7 +18,7 @@ const server = (paths: Record<string, number | Error>, type = 'application/json'
 }
 const urls = (): string[] => h.netFetch.mock.calls.map(([url]) => url as string)
 
-beforeEach(() => { h.netFetch.mockReset(); h.starts = false })
+beforeEach(() => { h.netFetch.mockReset(); h.sameServerPost.mockReset(); h.starts = false })
 
 describe('the address as it was meant', () => {
   it.each([
