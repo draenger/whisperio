@@ -5,6 +5,8 @@
 //   ... update-not-started   the same step over a public version that was never started
 //   ... update-from-app      the way the program does it itself: the installer with its window, started while the
 //                            old version is still open (electron-updater's quitAndInstall(false, true))
+//   ... update-all-accounts  the same, where Whisperio is installed for all accounts of the computer. The machine is an
+//                            administrator already, so the question of Windows for permission does not come here
 //   ... update-cancelled     the person changes their mind at the installer's question
 // Over an installed version the installers up to 1.7 always ask whether to update, and until then they have forgotten the
 // folder of the old version; only the page "for whom" looks it up again. A silent update (/S) with them waits for an
@@ -60,10 +62,10 @@ async function until(what, seconds, test) {
 const running = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq Whisperio.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).includes('Whisperio.exe')
 
 function installed() {
-  const programs = join(process.env.LOCALAPPDATA, 'Programs')
-  if (!existsSync(programs)) return null
-  const folder = readdirSync(programs).map((name) => join(programs, name)).find((dir) => existsSync(join(dir, 'Whisperio.exe')))
-  return folder ?? null
+  const folders = [join(process.env.LOCALAPPDATA, 'Programs'), process.env.ProgramFiles].filter((programs) => existsSync(programs))
+    .flatMap((programs) => readdirSync(programs).map((name) => join(programs, name))).filter((dir) => existsSync(join(dir, 'Whisperio.exe')))
+  if (folders.length > 1) throw new Error(`Whisperio is installed twice: ${folders.join(', ')}`)
+  return folders[0] ?? null
 }
 
 const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
@@ -186,6 +188,7 @@ async function finished(name, home, left) {
   check(`${name} is started for the person, and only once`, open === 1, String(open))
 }
 
+let accounts = '/currentuser'
 async function install(setup, name) {
   const home = installed()
   if (home && !(quiet && name === version)) {
@@ -199,7 +202,7 @@ async function install(setup, name) {
   const question = home ? dialog(QUESTION, LOOK, 100) : null
   const began = Date.now()
   let stood = false
-  const { code } = await run(setup, ['/S', '/currentuser'], 120_000, () => {
+  const { code } = await run(setup, ['/S', accounts], 120_000, () => {
     stood = true
     evidence(`installing-${name}`)
   })
@@ -472,7 +475,7 @@ async function trialUpdateFromApp() {
     await prepare(old, path, server)
     const home = installed()
     const installer = await installerFromApp(['--updated', '--force-run'])
-    await pages(version, 'from-app', quiet ? [LAST] : [QUESTION, FOR_WHOM, LAST])
+    await pages(version, 'from-app', [...(quiet ? [] : [QUESTION]), ...(quiet && accounts === '/currentuser' ? [] : [FOR_WHOM]), LAST])
     await finished(version, home, installer.left)
     look('after-finish')
     await endStarted()
@@ -480,6 +483,12 @@ async function trialUpdateFromApp() {
   } finally {
     server.close()
   }
+}
+
+async function trialUpdateAllAccounts() {
+  accounts = '/allusers'
+  await trialUpdateFromApp()
+  check('it is still installed for all accounts', installed()?.startsWith(process.env.ProgramFiles) === true, String(installed()))
 }
 
 async function trialUpdateCancelled() {
@@ -506,7 +515,7 @@ async function trialUpdateCancelled() {
   }
 }
 
-const trials = { install: trialInstall, update: trialUpdate, 'update-not-started': trialUpdateNotStarted, 'update-from-app': trialUpdateFromApp, 'update-cancelled': trialUpdateCancelled }
+const trials = { install: trialInstall, update: trialUpdate, 'update-not-started': trialUpdateNotStarted, 'update-from-app': trialUpdateFromApp, 'update-all-accounts': trialUpdateAllAccounts, 'update-cancelled': trialUpdateCancelled }
 const trial = trials[process.argv[2]]
 if (!trial) {
   console.error(`Which trial: ${Object.keys(trials).join(', ')}?`)
