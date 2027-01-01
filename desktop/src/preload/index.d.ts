@@ -347,6 +347,12 @@ export interface RecordingsAPI {
   /** Summarizes a day, or a week ("week-" and its Monday), with the AI provider for cleanup. Asks first ('confirm') until `agreed` names the recipient. */
   summarizeDay: (day: string, agreed?: string) => Promise<DaySummaryResult>
   deleteDigest: (day: string) => Promise<void>
+  /** The days (YYYY-MM-DD) with something on the notepad. */
+  pageDays: () => Promise<string[]>
+  /** What the user wrote that day. Rejects while the history is locked. */
+  page: (day: string) => Promise<string>
+  /** `base` = the text that was changed. 'changed' = another window was faster, and nothing was stored. An empty text deletes the page. */
+  savePage: (day: string, text: string, base: string) => Promise<'saved' | 'changed'>
   /** Lets the AI give a category to the recordings of a day that have none. Asks first, like summarizeDay. */
   sortDay: (day: string, agreed?: string) => Promise<DaySortResult>
   /** Asks where to save the text of one recording, or of a day (YYYY-MM-DD), and writes the file. */

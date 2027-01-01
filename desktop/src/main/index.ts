@@ -12,6 +12,7 @@ import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
 import { writeTemplate } from './templateWriter'
+import { readPage, writePage } from './notepad'
 import { chosenProviders, enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
@@ -44,6 +45,7 @@ import { openRecordingsWindow } from './recordingsWindow'
 import {
   deleteAudio,
   deleteDigest,
+  getPageDays,
   deleteOlderThan,
   saveTextOnly,
   forgetDeletedTexts,
@@ -619,6 +621,9 @@ app.whenReady().then(() => {
     return result
   }))
   ipcMain.handle('recordings:deleteDigest', guard((_e, day: string) => deleteDigest(day)))
+  ipcMain.handle('notepad:days', guard(() => getPageDays()))
+  ipcMain.handle('notepad:read', guard((_e, day: unknown) => readPage(day)))
+  ipcMain.handle('notepad:write', guard((_e, day: unknown, text: unknown, base: unknown) => writePage(day, text, base)))
   ipcMain.handle('recordings:engines', guard((_e, id: string) => enginesToPickFrom(getEffectiveSettings(), getRecording(id)?.provider === 'conversation')))
   ipcMain.handle('recordings:cleanup', guard((_e, id: string, options: OnDemandCleanupRequest) =>
     handleRecordingsCleanup(id, options)

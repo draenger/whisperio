@@ -268,6 +268,41 @@ describe('RecordingsPanel — summary of a day', () => {
   })
 })
 
+describe('RecordingsPanel — the notepad', () => {
+  it('opens without any recording, saves what is typed, and deletes only after a second click', async () => {
+    const savePage = vi.fn().mockResolvedValue('saved')
+    mockApi({ recordings: { savePage, page: vi.fn().mockResolvedValue('before'), pageDays: vi.fn().mockResolvedValue([]), list: vi.fn().mockResolvedValue([]) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Notepad'))
+    const box = await screen.findByLabelText('Your notes, Today') as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe('before'))
+    fireEvent.change(box, { target: { value: 'before and after' } })
+    expect(savePage).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d\d-\d\d$/), 'before and after', 'before')
+    await screen.findByText('3 words, saved')
+    fireEvent.click(screen.getByText('Delete page'))
+    expect(savePage).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText('Confirm?'))
+    await waitFor(() => expect(savePage.mock.calls.at(-1)!.slice(1)).toEqual(['', 'before and after']))
+  })
+  it('puts a recording of the day on the page, and does not open when the page cannot be read', async () => {
+    const savePage = vi.fn().mockResolvedValue('saved')
+    const page = vi.fn().mockResolvedValue('mine')
+    mockApi({ recordings: { savePage, page, pageDays: vi.fn().mockResolvedValue([]), list: vi.fn().mockResolvedValue([{ ...RECORDING, timestamp: Date.now(), transcription: 'spoken' }]) } })
+    const { unmount } = render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Notepad'))
+    const add = await screen.findByText('Add to page') as HTMLButtonElement
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    expect(savePage.mock.calls[0][1]).toBe('mine\n\nspoken')
+    unmount()
+    page.mockRejectedValue(new Error('locked'))
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Notepad'))
+    expect((await screen.findByRole('alert')).textContent).toContain('cannot be opened')
+    expect(screen.queryByLabelText('Your notes, Today')).toBeNull()
+  })
+})
+
 describe('RecordingsPanel — a week', () => {
   it('shows its numbers without asking anybody, and asks before the text leaves', async () => {
     const summarizeDay = vi.fn().mockResolvedValue({ status: 'confirm', recipient: 'OpenAI', count: 1 })

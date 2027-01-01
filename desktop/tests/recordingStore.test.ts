@@ -50,6 +50,9 @@ import {
   getDigests,
   saveDigest,
   deleteDigest,
+  getPage,
+  getPageDays,
+  savePage,
   loadIndex,
   saveIndex,
   IndexUnavailableError,
@@ -113,6 +116,66 @@ describe('recordingStore', () => {
       await deleteRecording(b)
       expect(await saveDigest('2027-01-03', digest([b]))).toBe(false)
       expect(Object.keys(getDigests())).toEqual(['2027-01-02'])
+    })
+  })
+
+  describe('the notepad', () => {
+    const raw = (name = 'index.json'): string => readFileSync(join(getRecordingsDir(), name), 'utf-8')
+
+    it('keeps a page through changes of the recordings, and needs no recording', async () => {
+      expect(getPage('2027-01-02')).toBe('')
+      expect(await savePage('2027-01-02', 'MINE', '')).toBe(true)
+      const r = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      await updateRecording(r.id, { transcription: 'x' })
+      await deleteRecording(r.id)
+      await deleteRecordingsByDate('2001-01-01')
+      expect(getPage('2027-01-02')).toBe('MINE')
+      expect(getPageDays()).toEqual(['2027-01-02'])
+    })
+    it('does not write over what another window wrote', async () => {
+      await savePage('2027-01-02', 'one', '')
+      expect(await savePage('2027-01-02', 'two', '')).toBe(false)
+      expect(getPage('2027-01-02')).toBe('one')
+      expect(await savePage('2027-01-02', 'one', '')).toBe(true) // the same save twice
+    })
+    it('deletes a page in the backups too, and leaves the other days and the recordings there', async () => {
+      const r = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      await updateRecording(r.id, { transcription: 'SPOKEN' })
+      await savePage('2027-01-01', 'FIRST "2027-01-02": {', '')
+      await savePage('2027-01-02', 'GONE', '')
+      await savePage('2027-01-03', 'LAST', '')
+      const dir = getRecordingsDir()
+      for (const [day, others] of [['2027-01-01', ['GONE', 'LAST']], ['2027-01-02', ['FIRST', 'LAST']], ['2027-01-03', ['FIRST', 'GONE']]] as const) {
+        const before = raw()
+        writeFileSync(join(dir, 'index.filtered-1.json'), before)
+        const text = getPage(day)
+        expect(await savePage(day, '', text)).toBe(true)
+        const left = JSON.parse(raw('index.filtered-1.json'))
+        expect(Object.keys(left.pages)).not.toContain(day)
+        for (const other of others) expect(raw('index.filtered-1.json')).toContain(other)
+        expect(raw('index.filtered-1.json')).toContain('SPOKEN')
+        expect(getPage(day)).toBe('')
+        await savePage(day, text, '')
+      }
+    })
+    it.each(['the day', 'all'])('goes when %s is deleted', async (what) => {
+      await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      await savePage(today(), 'MINE', '')
+      writeFileSync(join(getRecordingsDir(), 'index.filtered-1.json'), raw())
+      if (what === 'all') await deleteAllRecordings()
+      else await deleteRecordingsByDate(today())
+      for (const name of readdirSync(getRecordingsDir())) expect(raw(name), name).not.toContain('MINE')
+      expect(getPageDays()).toEqual([])
+    })
+    it('gets old like the recordings, unless only audio is deleted', async () => {
+      await savePage('2020-01-01', 'OLD', '')
+      await savePage('2020-01-02', 'EDITED', '')
+      const index = loadIndex() as unknown as { pages: Record<string, { at: number }> }
+      index.pages['2020-01-01'].at = Date.now() - 40 * 86_400_000
+      saveIndex(index as never)
+      expect(await deleteOlderThan(30, 'audio')).toBe(0)
+      expect(await deleteOlderThan(30, 'all')).toBe(1)
+      expect(getPageDays()).toEqual(['2020-01-02'])
     })
   })
 

@@ -16,6 +16,7 @@ import { CategoryFilter } from './Categories'
 import { allCategories, type CustomCategory } from '../../../shared/categories'
 import { DaySummary, type DayDigest, type SummaryState } from './DaySummary'
 import { LockedHistory } from './LockedHistory'
+import { Notepad } from './Notepad'
 import { WeekRecap } from './WeekRecap'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
@@ -194,6 +195,9 @@ export function RecordingsView(): ReactElement {
       setSummary(day, { kind: 'error', message: 'The summary was not made. Please try again.' })
     }
   }, [setSummary])
+  const [notepad, setNotepad] = useState(false)
+  /** Counts deletions that may have taken a page of the notepad with them: it is read again then. */
+  const [erased, setErased] = useState(0)
   /** The Monday of the week that is shown above the list; null = none. */
   const [week, setWeek] = useState<Date | null>(null)
   const handleSort = useCallback(async (day: string, agreed?: string) => {
@@ -347,6 +351,7 @@ export function RecordingsView(): ReactElement {
       const warn = undeletedMessage(res ? res.undeleted : 0, res ? res.plaintext === true : false)
       if (warn) setActionError(warn)
       setDeleteAllConfirm(false)
+      setErased((n) => n + 1)
       await loadRecordings()
     } catch (err) {
       console.error('[Whisperio] Failed to delete all recordings:', err)
@@ -366,6 +371,7 @@ export function RecordingsView(): ReactElement {
     try {
       setActionError(null)
       await window.api.recordings.deleteByDate(dateKey)
+      setErased((n) => n + 1)
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))
       await loadRecordings()
     } catch (err) {
@@ -612,6 +618,16 @@ export function RecordingsView(): ReactElement {
             />
             {isCapturing ? `Stop · ${formatClock(captureElapsed)}` : 'New Conversation'}
           </button>
+          {!historyLocked && (
+            <button
+              onClick={() => setNotepad((on) => !on)}
+              aria-expanded={notepad}
+              style={{ ...s.toolbarButton, ...(notepad ? { borderColor: theme.accent, color: theme.text } : {}) }}
+              title="A page for every day, to write on"
+            >
+              Notepad
+            </button>
+          )}
           {recordings.length > 0 && (
             <button
               onClick={() => setWeek((w) => (w ? null : mondayOf(new Date())))}
@@ -650,7 +666,7 @@ export function RecordingsView(): ReactElement {
                 background: deleteAllConfirm ? theme.danger : theme.bgSecondary,
                 borderColor: deleteAllConfirm ? theme.danger : theme.border
               }}
-              title="Delete all recordings"
+              title="Delete all recordings and the whole notepad"
               onMouseEnter={(e) => {
                 if (!deleteAllConfirm) {
                   e.currentTarget.style.background = tint(theme.danger, 15)
@@ -719,6 +735,7 @@ export function RecordingsView(): ReactElement {
             query={searchQuery}
             onQueryChange={setSearchQuery}
           />
+          {!searchActive && notepad && !historyLocked && <Notepad key={erased} theme={theme} button={s.toolbarButton} recordings={recordings} />}
           {!searchActive && week && (
             <WeekRecap
               theme={theme}
@@ -862,7 +879,7 @@ export function RecordingsView(): ReactElement {
                               background: dayConfirming ? theme.danger : theme.bgSecondary,
                               borderColor: dayConfirming ? theme.danger : theme.border
                             }}
-                            title="Delete all recordings from this day"
+                            title="Delete the recordings of this day and its notepad page"
                             onMouseEnter={(e) => {
                               if (!dayConfirming) {
                                 e.currentTarget.style.background = tint(theme.danger, 15)
