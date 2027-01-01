@@ -154,7 +154,7 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
       })
     })
 
-    // Never follow a redirect that downgrades to http / changes host (would leak key + audio).
+    // Never follow a redirect to another server (would leak key + audio).
     guardRedirects(request, targetUrl, (err) => {
       recordTranscriptionError(err, errProvider)
       settle(reject)(err)
@@ -332,7 +332,7 @@ export function openAITranscribeDiarized(
       })
     })
 
-    // Never follow a redirect that downgrades to http / changes host (would leak key + audio).
+    // Never follow a redirect to another server (would leak key + audio).
     guardRedirects(request, targetUrl, (err) => {
       recordTranscriptionError(err, 'openai')
       settle(reject)(err)

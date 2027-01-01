@@ -117,7 +117,7 @@ export function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filena
       })
     })
 
-    // Never follow a redirect that downgrades to http / changes host (would leak key + audio).
+    // Never follow a redirect to another server (would leak key + audio).
     guardRedirects(request, targetUrl, (err) => {
       recordTranscriptionError(err, 'elevenlabs')
       settle(reject)(err)
@@ -268,7 +268,7 @@ export function elevenLabsTranscribeDiarized(
       })
     })
 
-    // Never follow a redirect that downgrades to http / changes host (would leak key + audio).
+    // Never follow a redirect to another server (would leak key + audio).
     guardRedirects(request, targetUrl, (err) => {
       recordTranscriptionError(err, 'elevenlabs')
       settle(reject)(err)

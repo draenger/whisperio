@@ -6,7 +6,9 @@
 
 - "Ready" with your own server means that it has answered. If it does not, Whisperio says what to do, and looks again when you
   come back to the window. An address without http:// is completed, and you see what it was changed to. When the path is
-  wrong, the right one is offered. The check sends no recording, and only to the address you entered.
+  wrong, the right one is offered. The check sends nothing you said, for some servers a second of silence, and only to the address you entered.
+- Your key and your recordings go only to the server you entered. Before, a server could send them on to another port of the
+  same computer. If yours sends requests on, Whisperio says so; enter the address it leads to.
 - A dictation that failed says so on the bar also when it is saved in Recordings, with "Try again". The bar goes away after
   half a minute, or when you dictate again.
 - After Escape, "Undo" stays on the bar for 6 seconds and transcribes the dictation after all. The microphone is closed at

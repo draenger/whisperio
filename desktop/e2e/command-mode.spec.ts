@@ -15,9 +15,12 @@ let waiting: Partial<Record<'speech' | 'ai', ServerResponse>> = {}
 test.beforeEach(async () => {
   waiting = {}
   server = createServer((req, res) => {
-    req.resume()
+    let hasFile = false
+    req.on('data', (c: Buffer) => { hasFile ||= c.includes('filename=') })
     req.on('end', () => {
-      if (req.url?.includes('/audio/transcriptions')) waiting.speech = res
+      // Settings asks the server whether it works, without a file.
+      if (req.url?.includes('/audio/transcriptions') && !hasFile) res.writeHead(400).end('{}')
+      else if (req.url?.includes('/audio/transcriptions')) waiting.speech = res
       else if (req.url?.includes('/chat/completions')) waiting.ai = res
       else res.end('{"data":[]}')
     })
