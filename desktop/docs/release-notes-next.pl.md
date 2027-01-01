@@ -84,6 +84,8 @@ Przy przejściu z 1.6.2 lub starszej wersji to także nowość:
 ## Zmienione
 
 - Providers i Recordings są spokojniejsze: dni nazywają się Today i Yesterday, a rzadko potrzebne rzeczy są zwinięte.
+  Sortowanie, zapis i kasowanie dnia są obok niego, pod „More”.
+- Długa historia otwiera się szybciej, bo na początku rysowane są tylko najnowsze nagrania.
 
 - Nowa ikona: turkusowy duch z aplikacji na iPhone'a. Windows może pokazywać starą do wylogowania i ponownego zalogowania.
 - Command mode nie ma skrótu, dopóki go nie wybierzesz, bo Ctrl+Shift+C kopiuje w terminalach. Po aktualizacji Twój zostaje.

@@ -83,7 +83,9 @@ If you come from 1.6.2 or older, this is new for you too:
 
 ## Changed
 
-- Providers and Recordings are calmer: days are called Today and Yesterday, and things you rarely need are folded.
+- Providers and Recordings are calmer: days are called Today and Yesterday, and things you rarely need are folded. Sorting,
+  saving and deleting a day are under "More" next to it.
+- A long history opens faster, because only the newest recordings are drawn at first.
 
 - New icon: the teal ghost from the iPhone app. Windows may show the old one until you sign out and back in.
 - Command mode has no hotkey until you choose one, because Ctrl+Shift+C is "copy" in terminals. If you update, yours stays.
