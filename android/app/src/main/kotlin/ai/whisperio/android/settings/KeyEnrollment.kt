@@ -7,6 +7,9 @@ import ai.whisperio.core.BaseUrlResult
 import ai.whisperio.core.KeyValidation
 import ai.whisperio.core.ProviderId
 import ai.whisperio.core.isSendableKey
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Outcome of a paste-and-check, in UI terms. */
 sealed interface KeyUi {
@@ -46,11 +49,16 @@ class KeyEnrollment(
     private val secrets: SecretStore,
     private val settings: SettingsRepository,
 ) {
+    /** One save at a time: two at once could mix the key of one server with the address of the other. */
+    private val saving = Mutex()
+
     suspend fun validateAndSave(id: ProviderId, rawKey: String, rawBaseUrl: String?): KeyUi {
         val typed = rawKey.trim().ifEmpty { null }
         val url = rawBaseUrl?.trim()?.ifEmpty { null }
         // An empty field keeps the saved key of the same server, so that one is checked as well.
-        val key = typed ?: if (id == ProviderId.SELFHOSTED && leadsToSavedServer(url)) secrets.get(id)?.trim()?.ifEmpty { null } else null
+        val key = typed ?: settings.withKeys { s ->
+            if (id == ProviderId.SELFHOSTED && isSavedServer(url, s.baseUrls[id])) secrets.get(id)?.trim()?.ifEmpty { null } else null
+        }
         // Self-hosted may run without a key; every other provider needs one.
         if (key == null && id != ProviderId.SELFHOSTED) return KeyUi.Invalid
         if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
@@ -76,30 +84,30 @@ class KeyEnrollment(
 
     /**
      * Without a new [key] the saved one stays, but only for the server it was entered for: a wrong address must not
-     * get it. It goes before the new address is written, so that the two are never saved together. True = it was deleted.
+     * get it. The old key goes first and the new one comes last, so that an app killed in between leaves no key at all
+     * rather than one with the address of another server. True = the key was deleted and no new one was given.
      */
-    private suspend fun save(id: ProviderId, key: String?, url: String?): Boolean {
-        val drop = key == null && id == ProviderId.SELFHOSTED && !leadsToSavedServer(url) && !secrets.get(id).isNullOrBlank()
+    private suspend fun save(id: ProviderId, key: String?, url: String?): Boolean = saving.withLock {
+        val hasAddress = id == ProviderId.OPENAI || id == ProviderId.SELFHOSTED
+        // "configured", not "get": a key that cannot be read right now would come back later, with the new address.
+        val drop = hasAddress && !isSavedServer(url, settings.current().baseUrls[id]) && id in secrets.configured.first()
         if (drop) secrets.remove(id)
-        // A new key for a new server: the old address must not be left with it either.
-        if (key != null && id == ProviderId.SELFHOSTED && !leadsToSavedServer(url)) settings.setBaseUrl(id, null)
+        if (hasAddress) settings.setBaseUrl(id, url)
         if (key != null) secrets.put(id, key)
-        if (id == ProviderId.OPENAI || id == ProviderId.SELFHOSTED) settings.setBaseUrl(id, url)
-        return drop
+        drop && key == null
     }
 
-    private suspend fun leadsToSavedServer(url: String?): Boolean =
-        BaseUrlPolicy.isSameServer(url.orEmpty(), settings.current().baseUrls[ProviderId.SELFHOSTED].orEmpty())
+    private fun isSavedServer(url: String?, saved: String?): Boolean =
+        url.orEmpty() == saved.orEmpty() || BaseUrlPolicy.isSameServer(url.orEmpty(), saved.orEmpty())
 
     /**
      * Re-validates the key already stored for [id] (CONTRACT 7.4). Read-only: whatever the outcome, nothing is written
      * or deleted - an invalid key is only reported.
      */
     suspend fun recheck(id: ProviderId): KeyUi {
-        val key = secrets.get(id)?.trim()?.ifEmpty { null }
+        val (key, url) = settings.withKeys { secrets.get(id)?.trim()?.ifEmpty { null } to it.baseUrls[id]?.trim()?.ifEmpty { null } }
         if (key == null && id != ProviderId.SELFHOSTED) return KeyUi.Missing
         if (key != null && !isSendableKey(key)) return KeyUi.BadCharacters
-        val url = settings.current().baseUrls[id]?.trim()?.ifEmpty { null }
         return checker.validate(id, key, url).toKeyUi(serverOnly = id == ProviderId.SELFHOSTED)
     }
 

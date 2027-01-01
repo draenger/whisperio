@@ -121,10 +121,20 @@ class SettingsRepository(
         if (next.isEmpty()) it.remove(K.snippets) else it[K.snippets] = Snippets.encode(next)
     }
 
-    override suspend fun chain(): ChainSettings {
-        val settings = current()
-        val keys = ProviderId.entries.associateWith { secrets.get(it) }
-        return settings.toChainSettings(keys)
+    override suspend fun chain(): ChainSettings = withKeys { settings ->
+        settings.toChainSettings(ProviderId.entries.associateWith { secrets.get(it) })
+    }
+
+    /**
+     * [read] gets the settings and reads keys. The two are stored apart, so when an address changed meanwhile it is
+     * asked once more: otherwise the key of one server could be sent to another.
+     */
+    suspend fun <T> withKeys(read: suspend (AppSettings) -> T): T {
+        while (true) {
+            val settings = current()
+            val result = read(settings)
+            if (current().baseUrls == settings.baseUrls) return result
+        }
     }
 
     fun defaultOrder(): List<ProviderSlot> =

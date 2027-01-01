@@ -78,6 +78,13 @@ class BaseUrlPolicyTest {
         for (other in listOf("http://nas.locl:9000/v1", "http://nas.local/v1", "http://nas.local:9001/v1", "https://nas.local:9000/v1", "http://nas.local.example.com:9000", "http://nas.local:9000@evil.local/", "", "::"))
             assertFalse(BaseUrlPolicy.isSameServer(saved, other), other)
         assertTrue(BaseUrlPolicy.isSameServer("https://nas.example.com", "https://nas.example.com:443/v1"))
+        assertTrue(BaseUrlPolicy.isSameServer("http://nas.local", "nas.local:80"))
+        assertFalse(BaseUrlPolicy.isSameServer("http://nas.local", "http://nas.local:443"))
+        assertTrue(BaseUrlPolicy.isSameServer("http://[::1]:9000", "http://[0:0:0:0:0:0:0:1]:9000/v1"))
+        assertFalse(BaseUrlPolicy.isSameServer("http://[::1]:9000", "http://[fd00::1]:9000"))
+        assertTrue(BaseUrlPolicy.isSameServer(saved, "http://me@nas.local:9000"))
+        // With a dot at the end a name may lead somewhere else, so it counts as another server.
+        assertFalse(BaseUrlPolicy.isSameServer("https://nas.example.com", "https://nas.example.com."))
         assertFalse(BaseUrlPolicy.isSameServer("", ""))
     }
 }
