@@ -202,7 +202,8 @@ describe('SettingsForm — settings.load() failure handling', () => {
         check: vi.fn(),
         install: vi.fn(),
         onStatus: vi.fn().mockReturnValue(() => {})
-      }
+      },
+      parakeet: { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) }
     }
   }
 
@@ -705,11 +706,11 @@ describe('SettingsForm — settings.load() failure handling', () => {
   })
 
   it('does not say "Saved" when an API key could not be stored', async () => {
-    let warn = (_: string): void => {}
+    const listeners: ((message: string) => void)[] = [] // the footer and the hint next to the keys
     mockCoreApi()
     Object.assign(window.api.settings, {
-      onSecureStorageWarning: (cb: (message: string) => void) => { warn = cb; return () => {} },
-      save: vi.fn(async () => { warn('not stored') })
+      onSecureStorageWarning: (cb: (message: string) => void) => { listeners.push(cb); return () => {} },
+      save: vi.fn(async () => { listeners.forEach((tell) => tell('not stored')) })
     })
     render(createElement(SettingsForm))
     await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
@@ -857,7 +858,7 @@ describe('GeneralTab: where the text goes', () => {
     const setDictateAlwaysSends = vi.fn()
     show('Win32', { setDictateAlwaysSends })
     expect((screen.getByLabelText(/Paste into the window where I started/, { selector: 'input' }) as HTMLInputElement).checked).toBe(true)
-    expect(screen.getByText(/Warning: in a chat this sends the message/)).toBeTruthy()
+    expect(screen.getByText(/Warning: a chat sends the message before you can read it/)).toBeTruthy()
     const always = screen.getByLabelText(/Always press Enter/, { selector: 'input' }) as HTMLInputElement
     expect(always.checked).toBe(false)
     fireEvent.click(always)

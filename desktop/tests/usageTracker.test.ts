@@ -256,7 +256,7 @@ describe('usageTracker', () => {
       ).resolves.toBeUndefined()
     })
 
-    it('getUsage/resetUsage never throw either', async () => {
+    it('getUsage does not throw; resetUsage does, because nothing was reset', async () => {
       const electron = await import('electron')
       vi.mocked(electron.app.getPath).mockImplementationOnce(() => {
         throw new Error('not running inside Electron')
@@ -266,7 +266,7 @@ describe('usageTracker', () => {
       vi.mocked(electron.app.getPath).mockImplementationOnce(() => {
         throw new Error('not running inside Electron')
       })
-      expect(() => resetUsage()).not.toThrow()
+      expect(() => resetUsage()).toThrow('not running inside Electron')
     })
   })
 

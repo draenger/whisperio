@@ -181,7 +181,10 @@ function interfaceKeys(src: string, name: string): string[] {
 
 const settingsManagerSrc = fs.readFileSync(SETTINGS_MANAGER_FILE, 'utf8')
 
-const interfaceKeyList = interfaceKeys(settingsManagerSrc, 'AppSettings')
+// Not a setting but a mark on the file: "nobody chose these". A default would mark every new installation
+// (tests/settingsUnknown.test.ts covers how it is set and cleared).
+const MARKS = ['settingsUnknown']
+const interfaceKeyList = interfaceKeys(settingsManagerSrc, 'AppSettings').filter((k) => !MARKS.includes(k))
 
 const defaultsMatch = settingsManagerSrc.match(/const DEFAULT_SETTINGS\s*:\s*AppSettings\s*=\s*/)
 if (!defaultsMatch || defaultsMatch.index === undefined) {
