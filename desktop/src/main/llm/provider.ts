@@ -218,7 +218,7 @@ export interface OpenAICompatibleOptions {
 }
 
 interface ChatCompletionResponse {
-  choices?: { message?: { content?: string } }[]
+  choices?: { message?: { content?: string; refusal?: string | null }; finish_reason?: string }[]
   usage?: { prompt_tokens?: number; completion_tokens?: number }
 }
 
@@ -282,7 +282,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
     }
 
     const data = (await response.json()) as ChatCompletionResponse
-    const content = data.choices?.[0]?.message?.content
+    const choice = data.choices?.[0]
+    // Half of a text, or a refusal, must not replace what was said.
+    if (choice?.message?.refusal || choice?.finish_reason === 'length' || choice?.finish_reason === 'content_filter') {
+      throw new Error(`${this.id} chat completion ended early: ${choice.message?.refusal ? 'refusal' : choice.finish_reason}`)
+    }
+    const content = choice?.message?.content
     if (typeof content !== 'string') {
       throw new Error(`${this.id} chat completion returned no content`)
     }
@@ -393,7 +398,7 @@ export class AnthropicProvider implements LLMProvider {
 
     const data = (await response.json()) as AnthropicMessagesResponse
     // Half of a text, or a refusal, must not replace what was said.
-    if (data.stop_reason === 'max_tokens' || data.stop_reason === 'refusal') {
+    if (data.stop_reason && data.stop_reason !== 'end_turn' && data.stop_reason !== 'stop_sequence') {
       throw new Error(`${this.id} message request ended early: ${data.stop_reason}`)
     }
     const text = (data.content ?? []).map((block) => block.text ?? '').join('')
