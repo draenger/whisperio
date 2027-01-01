@@ -53,7 +53,7 @@ async function trimmedWavOrNull(buffer: ArrayBuffer): Promise<ArrayBuffer | null
 
 type CaptureSource = 'input' | 'output' | 'conversation'
 
-/** Plenty for speech. An hour is about 15 MB; at the usual rate it is 48 MB, and OpenAI takes at most 25. */
+/** Plenty for speech. An hour is about 14 MB; at the usual rate it is 55 MB, and OpenAI takes at most 25. */
 const CONVERSATION_BITS_PER_SECOND = 32_000
 
 /** One open audio stream and everything recorded from it. */

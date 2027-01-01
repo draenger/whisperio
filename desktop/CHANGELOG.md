@@ -11,8 +11,8 @@
 
 ### Long recordings
 - A long dictation gets more time before the app gives up: one second more for every second of it, up to five minutes.
-- OpenAI takes at most 25 MB: about 29 minutes of dictation. A longer one is not sent, and the app says so. The recording is kept.
-- An hour of conversation is about 15 MB instead of 50.
+- OpenAI takes at most 25 MB: about 27 minutes of dictation. A longer one is not sent, and the app says so. The recording is kept.
+- An hour of conversation is about 14 MB instead of 55, so OpenAI takes conversations of up to about an hour and 50 minutes.
 
 ### Usage
 - The length of a recording is read from the file. Before, most dictations counted about four times as long as they were, and
