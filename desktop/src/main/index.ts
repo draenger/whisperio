@@ -2,7 +2,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification, pow
 import { existsSync } from 'fs'
 import path from 'path'
 import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUpdate } from './ipcValidation'
-import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation } from './dictation'
+import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation, acceptPiece, saidLive, setAllSaidListener } from './dictation'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
 import { checkOwnServer } from './serverCheck'
@@ -535,6 +535,22 @@ app.whenReady().then(() => {
   ipcMain.handle('usage:reset', guard(() => resetUsage()))
 
   const secondsOf = (clip: UnsavedAudio): number => Math.round(clip.seconds || estimateAudioSeconds(clip.audio.buffer, clip.audio.filename))
+  /** With what was pasted while the person spoke. */
+  const wholeText = (clip: UnsavedAudio, text: string): string => [clip.before, text.trim()].filter(Boolean).join(' ')
+  /** For who keeps no recordings, but wants the text in the history. */
+  const keepOnlyText = async (text: string, duration: number, audioWentTo: string[]): Promise<void> => {
+    const settings = loadSettings()
+    if (settings.saveRecordings || !settings.keepText || !text) return
+    const provider = chosenProviders(settings)[0] ?? 'openai'
+    // The text is pasted either way.
+    await saveTextOnly({ text, duration, provider, audioWentTo })
+      .then(() => sendToAllWindows('recordings:changed'))
+      .catch((err) => {
+        console.error('[Whisperio] The text was not added to the history:', err instanceof Error ? err.name : 'Error')
+        notifyInfo('Not in the history', 'The text was transcribed, but it could not be added to the history.')
+      })
+  }
+  setAllSaidListener((text, places, seconds) => void keepOnlyText(text, Math.round(seconds), places))
   /** A dictation without a copy in the history. When it gives no text, the audio waits on the bar. */
   const transcribeUnsaved = async (clip: UnsavedAudio, session: number | undefined): Promise<string> => {
     const held = session !== undefined && holdUnsavedAudio(session, clip)
@@ -545,17 +561,7 @@ app.whenReady().then(() => {
         onAsk: (place) => { if (!clip.wentTo.includes(place)) clip.wentTo.push(place) }
       }))
       if (session !== undefined) releaseAudio(session)
-      const settings = loadSettings()
-      if (!settings.saveRecordings && settings.keepText && text.trim()) {
-        const provider = chosenProviders(settings)[0] ?? 'openai'
-        // The text is pasted either way.
-        await saveTextOnly({ text, duration: secondsOf(clip), provider, audioWentTo: clip.wentTo })
-          .then(() => sendToAllWindows('recordings:changed'))
-          .catch((err) => {
-            console.error('[Whisperio] The text was not added to the history:', err instanceof Error ? err.name : 'Error')
-            notifyInfo('Not in the history', 'The text was transcribed, but it could not be added to the history.')
-          })
-      }
+      if (text.trim()) await keepOnlyText(wholeText(clip, text), secondsOf(clip), clip.wentTo)
       return text
     } catch (err) {
       if (session !== undefined) audioFailed(session)
@@ -578,8 +584,9 @@ app.whenReady().then(() => {
     transcribe: async (clip, session) => {
       if (!clip.recordingId) return transcribeUnsaved(clip, session)
       const text = await transcribeSaved(clip, session)
-      const heard = !!text.trim()
-      await updateRecording(clip.recordingId, { status: 'completed', transcription: heard ? text : '', error: heard ? undefined : 'No speech was recognised' })
+      const whole = wholeText(clip, text)
+      const heard = !!whole
+      await updateRecording(clip.recordingId, { status: 'completed', transcription: whole, error: heard ? undefined : 'No speech was recognised' })
         .catch((err) => console.error('[Whisperio] The text was not added to the recording:', err instanceof Error ? err.name : 'Error'))
       sendToAllWindows('recordings:changed')
       return text
@@ -629,9 +636,21 @@ app.whenReady().then(() => {
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
     const session = typeof sessionId === 'number' ? sessionId : undefined
-    const clip: UnsavedAudio = { audio: { buffer: audioBuffer, filename }, wav, context, at: Date.now(), seconds: 0, wentTo: [] }
+    const said = saidLive(session)
+    const clip: UnsavedAudio = { audio: { buffer: audioBuffer, filename }, wav, context, at: Date.now(), seconds: 0, wentTo: said?.places ?? [], ...(said?.text ? { before: said.text } : {}) }
     return typeof recordingId === 'string' ? transcribeSaved({ ...clip, recordingId }, session) : transcribeUnsaved(clip, session)
   }))
+
+  // One piece of a dictation that goes on. Its text is pasted from hotkeyManager.
+  ipcMain.handle('dictation:live-piece', guard((_event, sessionId: unknown, audio: Buffer, wavArg: unknown) =>
+    acceptPiece(Number(sessionId), async ({ cancelKey, onAsk, context }) => {
+      markServerUsed()
+      const settings = loadSettings()
+      const tone = await context(async () => (settings.contextAwareTone ? getActiveContext({ includeWindowTitle: settings.windowTitlePermissionEnabled }) : null))
+      const wav = coerceWavArg(wavArg)
+      return withCancel(cancelKey, () => transcribeAudio(Buffer.from(audio), 'audio.webm', tone, wav ? { buffer: wav, filename: 'audio.wav' } : null, { fromDictation: true, quiet: true, onAsk }))
+    })
+  ))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
     if (tab === 'providers' || tab === 'audio') openSettingsWindow(tab)
@@ -696,7 +715,7 @@ app.whenReady().then(() => {
       duration,
       provider,
       id: draftId(sessionId),
-      audioWentTo: [],
+      audioWentTo: saidLive(sessionId)?.places ?? [],
       recordedProcessName: context?.processName
     }).catch((err) => {
       releaseDraft(sessionId)

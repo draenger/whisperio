@@ -213,6 +213,8 @@ export interface AppSettings {
   lockTargetWindow: boolean
   /** Windows: press Enter after every dictation that was pasted into the window it started in. */
   dictateAlwaysSends: boolean
+  /** Windows: paste the text while the person still speaks, piece by piece, only in the window the dictation started in. */
+  livePaste: boolean
   // Minimum wait (ms, clamped 300..3000) after the paste keystroke before the
   // previous clipboard is restored. Restore is a heuristic: there is no OS
   // "paste happened" event. Ignored while restoreClipboard is off (default).
@@ -370,6 +372,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   restoreClipboard: false,
   lockTargetWindow: true,
   dictateAlwaysSends: false,
+  livePaste: false,
   clipboardRestoreDelayMs: 700,
   outputRecordingHotkey: '',
   fallbackEnabled: false,

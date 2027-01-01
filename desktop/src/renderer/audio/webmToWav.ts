@@ -1,3 +1,23 @@
+const HEADER = 44
+
+/** Recordings that follow each other, as one. A WebM file cannot be put behind another one, sound can. */
+export async function joinToWav(recordings: ArrayBuffer[]): Promise<ArrayBuffer> {
+  const wavs: ArrayBuffer[] = []
+  for (const recording of recordings) wavs.push(await webmToWav(recording))
+  const size = wavs.reduce((sum, wav) => sum + wav.byteLength - HEADER, 0)
+  const joined = new Uint8Array(HEADER + size)
+  joined.set(new Uint8Array(wavs[0], 0, HEADER))
+  let at = HEADER
+  for (const wav of wavs) {
+    joined.set(new Uint8Array(wav, HEADER), at)
+    at += wav.byteLength - HEADER
+  }
+  const view = new DataView(joined.buffer)
+  view.setUint32(4, 36 + size, true)
+  view.setUint32(40, size, true)
+  return joined.buffer
+}
+
 /** 16 kHz mono WAV, the only format local speech models read. */
 export async function webmToWav(webmBuffer: ArrayBuffer): Promise<ArrayBuffer> {
   const audioCtx = new AudioContext({ sampleRate: 16000 })

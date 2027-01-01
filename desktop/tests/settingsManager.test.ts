@@ -118,6 +118,7 @@ const DEFAULT_SETTINGS = {
   restoreClipboard: false,
   lockTargetWindow: true,
   dictateAlwaysSends: false,
+  livePaste: false,
   clipboardRestoreDelayMs: 700,
   outputRecordingHotkey: '',
   fallbackEnabled: false,

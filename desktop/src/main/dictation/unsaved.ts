@@ -20,6 +20,8 @@ export interface UnsavedAudio {
   wentTo: string[]
   /** The session that recorded it. On a full disk its first part can be on disk (recordingDrafts.ts). */
   recordedIn?: number
+  /** Text from before this audio, that the person has already: it was pasted while they spoke. */
+  before?: string
   /** Set when it is in the history already. */
   recordingId?: string
 }

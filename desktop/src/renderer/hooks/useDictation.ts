@@ -5,7 +5,8 @@ import { trimToWav } from '../audio/silenceTrim'
 import { shouldUseTrimmed } from '../../shared/trimDecision'
 
 import { planAudioFormats } from '../audio/formatPlan'
-import { webmToWav } from '../audio/webmToWav'
+import { joinToWav, webmToWav } from '../audio/webmToWav'
+import { recordPiece, startLivePieces, type LivePieces } from '../audio/livePieces'
 import { micErrorMessage } from '../audio/micError'
 import { micLabel } from '../audio/micLabel'
 import { watchLevel } from '../audio/level'
@@ -68,10 +69,13 @@ interface Capture {
   /** When the pause that is on began. */
   pausedAt: number | null
   stopLevel?: () => void
+  /** Set while the text is pasted as the person speaks. */
+  live?: LivePieces
 }
 
 interface UseDictationReturn {
-  startRecording: (sessionId?: number) => Promise<void>
+  /** `live` = also give main one piece after the other while it goes on. */
+  startRecording: (sessionId?: number, live?: boolean) => Promise<void>
   startOutputRecording: (sessionId?: number) => Promise<void>
   startConversation: (sessionId?: number) => Promise<void>
   stopAndTranscribe: (sessionId?: number) => Promise<void>
@@ -136,6 +140,14 @@ function finishRecorder(capture: Capture): Promise<Blob> {
   })
 }
 
+/** One piece of a dictation that goes on. Main gives its text, or throws when it did not take it. */
+async function sendPiece(piece: Blob, sessionId: number): Promise<string> {
+  const audio = await piece.arrayBuffer()
+  const settings = await readSettings()
+  const { needsWav } = planAudioFormats(settings?.providerChain, settings?.experimentalParakeet === true)
+  return window.api.dictation.sendPiece!(sessionId, audio, needsWav ? await webmToWav(audio) : null)
+}
+
 const secondsOf = (capture: Capture): number => ((capture.pausedAt ?? Date.now()) - capture.startedAt - capture.pausedMs) / 1000
 
 /** The recording stays "Processing..." until the next start, which offers to transcribe it again (main/recordingStore.ts). */
@@ -161,6 +173,7 @@ export function useDictation(): UseDictationReturn {
     const capture = captureRef.current
     if (!capture) return
     captureRef.current = null
+    capture.live?.end()
     capture.stopLevel?.()
     capture.stream.getTracks().forEach((t) => t.stop())
     window.api.dictation.reportMicLive?.(false)
@@ -176,7 +189,7 @@ export function useDictation(): UseDictationReturn {
     release()
   }, [release])
 
-  const start = useCallback(async (source: CaptureSource, sessionId?: number) => {
+  const start = useCallback(async (source: CaptureSource, sessionId?: number, live = false) => {
     // Supersede any earlier in-flight start and release a stream/recorder left
     // from a previous session so a second press never leaks the first mic.
     const token = startGuardRef.current.begin()
@@ -255,6 +268,7 @@ export function useDictation(): UseDictationReturn {
         console.error('[Whisperio] MediaRecorder error:', e)
       }
       recorder.start(250)
+      if (live && sessionId !== undefined) capture.live = startLivePieces(() => recordPiece(stream, mimeType), (piece) => sendPiece(piece, sessionId))
       // Only for what the person says themselves. A conversation has long pauses, and so has a film.
       let silence: ((framesDb: number[]) => void) | null = null
       if (source === 'input') {
@@ -269,7 +283,10 @@ export function useDictation(): UseDictationReturn {
           }
         })
       }
-      capture.stopLevel = watchLevel(recorder.stream, (level) => window.api.dictation.reportLevel?.(level), source === 'input' ? (frames) => silence?.(frames) : undefined)
+      capture.stopLevel = watchLevel(recorder.stream, (level) => window.api.dictation.reportLevel?.(level), source === 'input' ? (frames) => {
+        silence?.(frames)
+        capture.live?.heard(frames)
+      } : undefined)
     } catch (err) {
       console.error('[Whisperio] Failed to start recording:', err)
       if (isCurrent()) {
@@ -278,7 +295,7 @@ export function useDictation(): UseDictationReturn {
     }
   }, [discard, release])
 
-  const startRecording = useCallback((sessionId?: number) => start('input', sessionId), [start])
+  const startRecording = useCallback((sessionId?: number, live?: boolean) => start('input', sessionId, live), [start])
   const startOutputRecording = useCallback((sessionId?: number) => start('output', sessionId), [start])
   const startConversation = useCallback((sessionId?: number) => start('conversation', sessionId), [start])
 
@@ -288,6 +305,8 @@ export function useDictation(): UseDictationReturn {
     // Hoisted so the catch can mark a saved recording as failed instead of
     // leaving it stuck on 'pending' (rendered forever as "Processing...").
     let savedRecordingId: string | null = null
+    /** Main has the text of these pieces already, and pastes it. */
+    let said: string[] = []
     try {
       const aside = undone ? asideRef.current : null
       asideRef.current = null
@@ -324,6 +343,9 @@ export function useDictation(): UseDictationReturn {
         return
       }
 
+      const live = capture.live ? await capture.live.rest() : null
+      if (live) said = live.said
+
       console.log('[Whisperio] Sending to transcription via IPC...')
       const arrayBuffer = await audioBlob.arrayBuffer()
 
@@ -355,7 +377,7 @@ export function useDictation(): UseDictationReturn {
       // it only skips the upload/transcription. Opt-in, and only acts when the clip is
       // saved (otherwise a drop would lose the audio). Fails open on decode errors.
       if (
-        settings &&
+        settings && said.length === 0 &&
         shouldApplySilenceGate(settings.silenceGate, savedRecordingId !== null && savedRecordingId !== undefined) &&
         !(await recordingHasSpeech(arrayBuffer, settings.silenceGateThresholdDbfs))
       ) {
@@ -376,6 +398,17 @@ export function useDictation(): UseDictationReturn {
         return
       }
 
+      const allSaid = async (): Promise<void> => {
+        if (savedRecordingId) {
+          await window.api.recordings.update(savedRecordingId, { status: 'completed' as const, transcription: said.join(' ') }).catch((updateErr) => {
+            console.error('[Whisperio] Failed to update recording:', updateErr)
+            reportStuck()
+          })
+        }
+        await window.api.dictation.sendResult('', sessionId, 'said')
+      }
+      if (live && said.length > 0 && live.owed.length === 0) return await allSaid()
+
       // whisper.cpp (selfhosted) can't read webm, cloud providers want the small
       // original: always send the webm, plus a WAV only when selfhosted is in
       // the chain. Main picks the right one per provider (main/audioFormat.ts).
@@ -383,9 +416,20 @@ export function useDictation(): UseDictationReturn {
       const chain = settings2?.providerChain ?? []
       const plan = planAudioFormats(chain, settings2?.experimentalParakeet === true)
       let wavBuffer: ArrayBuffer | null = null
-      if (plan.needsWav) {
+      let sendBuffer = arrayBuffer
+      let sendFilename = 'audio.webm'
+      if (live && said.length > 0) {
+        // Only what main does not have yet. One piece goes as it is, more of them as one sound.
+        const owed = await Promise.all(live.owed.map((piece) => piece.arrayBuffer()))
+        sendBuffer = owed.length === 1 ? owed[0] : await joinToWav(owed)
+        if (owed.length > 1) {
+          sendFilename = 'audio.wav'
+          wavBuffer = sendBuffer
+        }
+      }
+      if (plan.needsWav && !wavBuffer) {
         try {
-          wavBuffer = await webmToWav(arrayBuffer)
+          wavBuffer = await webmToWav(sendBuffer)
           console.log(`[Whisperio] Converted to wav: ${wavBuffer.byteLength} bytes`)
         } catch (convErr) {
           console.error('[Whisperio] webm→wav conversion failed, local model will be skipped:', convErr)
@@ -395,9 +439,7 @@ export function useDictation(): UseDictationReturn {
       // upload; the recording saved above stays the untrimmed original. The trimmed
       // 16 kHz WAV is uncompressed, so it is used only when it is smaller than the
       // original upload AND under the provider size cap; otherwise the original goes.
-      let sendBuffer = arrayBuffer
-      let sendFilename = 'audio.webm'
-      if (settings?.trimSilence === true) {
+      if (settings?.trimSilence === true && said.length === 0) {
         const trimmedWav = await trimmedWavOrNull(arrayBuffer)
         if (trimmedWav && shouldUseTrimmed(arrayBuffer.byteLength, trimmedWav.byteLength, chain)) {
           console.log(`[Whisperio] Silence trimmed: ${arrayBuffer.byteLength} -> ${trimmedWav.byteLength} bytes (wav)`)
@@ -412,12 +454,14 @@ export function useDictation(): UseDictationReturn {
       const text = await window.api.dictation.transcribe(sendBuffer, sendFilename, wavBuffer, savedRecordingId, sessionId)
       console.log(`[Whisperio] Transcription result: ${text.length} chars`) // never log what was said
 
+      if (said.length > 0 && !text?.trim()) return await allSaid()
+
       // Update recording with successful transcription
       if (savedRecordingId) {
         try {
           await window.api.recordings.update(savedRecordingId, {
             status: 'completed' as const,
-            transcription: text?.trim() ? text : '',
+            transcription: text?.trim() ? [...said, text].join(' ') : '',
             ...(text?.trim() ? {} : { error: 'No speech was recognised' })
           })
         } catch (updateErr) {
@@ -437,6 +481,7 @@ export function useDictation(): UseDictationReturn {
         try {
           await window.api.recordings.update(savedRecordingId, {
             status: 'failed' as const,
+            ...(said.length > 0 ? { transcription: said.join(' ') } : {}),
             error: message
           })
         } catch (updateErr) {

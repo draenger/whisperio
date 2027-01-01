@@ -40,6 +40,8 @@ interface OverlayInfo {
   bySilence?: boolean
   /** ... and the Enter that was asked for is not pressed. */
   enterLeftOut?: boolean
+  /** The text is pasted while the person speaks. */
+  live?: boolean
 }
 
 const OVL_ICONS = {
@@ -104,7 +106,7 @@ export function DictationOverlay(): JSX.Element {
   /** Dictations without a text and without a copy in the history. */
   const [unsaved, setUnsaved] = useState(0)
   const [waitingSaved, setWaitingSaved] = useState(false)
-  const [canUndo, setCanUndo] = useState(false)
+  const [canUndo, setCanUndo] = useState<boolean | 'rest'>(false)
   const [barKey, setBarKey] = useState<string | null>(null)
   // Reported by the window that records, so the bar tells the truth on every display.
   const [micLive, setMicLive] = useState(false)
@@ -179,9 +181,9 @@ export function DictationOverlay(): JSX.Element {
       }
     }
 
-    const unsubActivate = window.api.dictation.onActivate((sessionId) => {
+    const unsubActivate = window.api.dictation.onActivate((sessionId, live) => {
       resolveLocalProvider()
-      startRecording(sessionId)
+      startRecording(sessionId, live)
     })
     const unsubActivateOutput = window.api.dictation.onActivateOutput((sessionId) => {
       resolveLocalProvider()
@@ -241,7 +243,7 @@ export function DictationOverlay(): JSX.Element {
   }, [capturing, sessionId])
 
   if (mainState === 'idle' && doneWordCount === null) {
-    if (canUndo) return <UndoBar />
+    if (canUndo) return <UndoBar rest={canUndo === 'rest'} />
     return unsaved > 0 ? <UnsavedBar key={unsaved} count={unsaved} saved={waitingSaved} barKey={barKey} /> : <div />
   }
 
@@ -407,7 +409,7 @@ export function DictationOverlay(): JSX.Element {
 }
 
 /** Shown for a few seconds after Escape. The microphone is closed already. */
-function UndoBar(): JSX.Element {
+function UndoBar({ rest }: { /** A part is pasted already. */ rest: boolean }): JSX.Element {
   return (
     <div style={styles.container}>
       <div
@@ -415,8 +417,8 @@ function UndoBar(): JSX.Element {
         data-testid="overlay-undo"
       >
         <div style={styles.row}>
-          <span style={styles.text} role="status">Dictation cancelled</span>
-          <button type="button" title="Transcribe it after all" onClick={() => window.api.dictation.requestUndo()} style={styles.button}>Undo</button>
+          <span style={styles.text} role="status">{rest ? 'The last words are not pasted' : 'Dictation cancelled'}</span>
+          <button type="button" title="Transcribe it after all" onClick={() => window.api.dictation.requestUndo()} style={styles.button}>{rest ? 'Paste them' : 'Undo'}</button>
         </div>
       </div>
     </div>

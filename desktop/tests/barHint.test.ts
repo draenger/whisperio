@@ -10,6 +10,7 @@ describe('the keys named on the recording bar', () => {
     [{ stopHotkey: '', canCancel: true }, 'Stop to finish', 'Esc to cancel'],
     // Another program holds Escape: do not name a key that does nothing.
     [{ stopHotkey: 'F9', canCancel: false }, 'F9 to finish', ''],
+    [{ stopHotkey: 'F9', live: true, canCancel: true }, 'F9 to finish, pastes as you speak', 'Esc to stop'],
     [{ stopHotkey: 'F9', canCancel: true, endsIn: 2 }, 'Silence: ends in 2 s', 'speak to go on'],
     [{ stopHotkey: 'F9', conversation: true, canCancel: false }, 'Stop saves it to your recordings', '']
   ])('%j', (info, finish, cancel) => {

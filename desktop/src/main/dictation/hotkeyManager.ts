@@ -14,6 +14,7 @@ import {
 } from './overlayWindow'
 import { autoPaste, captureTargetWindow, goBackTo, restoreTargetWindow, sendEnter } from './autoPaste'
 import type { PasteTarget } from './pasteTarget'
+import type { DictationContext } from '../context'
 import { getRecordings } from '../recordingStore'
 import { loadSettings } from '../settingsManager'
 import { withoutKeyRepeat } from './keyRepeat'
@@ -75,6 +76,7 @@ let rewriting: AbortController | null = null
 
 /** Given up, by the person or by the watchdog: the request ends, nobody else gets the audio, a late result is dropped. */
 function invalidateSession(): void {
+  endLive() // first: a cancel of the session itself has to be the last one (stt/cancel.ts)
   cancelDictationRequest(currentSessionId)
   rewriting?.abort()
   rewriting = null
@@ -85,6 +87,7 @@ function invalidateSession(): void {
 
 /** Clear per-session flags; called by every start/reset/invalidate path. */
 function clearSessionFlags(): void {
+  live = null
   sendEnterForSession = null
   activeSessionIsCommand = false
 }
@@ -166,6 +169,96 @@ let capture: {
   pausedAt?: number
 } | null = null
 
+/**
+ * A dictation whose text is pasted while the person still speaks. The recording window cuts it at the pauses and sends one
+ * piece after the other (acceptPiece). Everything that is not in the window at the end is pasted then.
+ */
+interface Live {
+  sessionId: number
+  target: PasteTarget
+  /** The text of the pieces, in the order in which they were spoken. */
+  texts: string[]
+  /** So many of them are in the window. */
+  pasted: number
+  /** The window did not take one, for example a password field. The rest waits for the end. */
+  blocked: boolean
+  /** Who got the audio of the pieces. */
+  places: string[]
+  /** The same for all pieces, looked up once. */
+  context?: DictationContext | null
+  /** One paste after the other. */
+  chain: Promise<void>
+  /** Fails when no more pieces are taken. */
+  over: Promise<never>
+  end: () => void
+}
+let live: Live | null = null
+
+function newLive(sessionId: number, target: PasteTarget): Live {
+  let end = (): void => {}
+  const over = new Promise<never>((_, reject) => { end = () => reject(new Error('This dictation is over.')) })
+  over.catch(() => {}) // nobody may be waiting for it
+  return { sessionId, target, texts: [], pasted: 0, blocked: false, places: [], chain: Promise.resolve(), over, end }
+}
+
+/** No more pieces: one that is on its way is stopped, and its audio is sent again with the rest. */
+function endLive(): void {
+  if (!live) return
+  cancelDictationRequest(-live.sessionId)
+  live.end()
+}
+
+/** What the pieces of this session gave so far. Null when it is an ordinary one. */
+export const saidLive = (sessionId: number | undefined): { text: string; places: string[] } | null =>
+  live && live.sessionId === sessionId ? { text: live.texts.join(' '), places: [...live.places] } : null
+
+/**
+ * One piece of a running dictation. Gives its text once it is taken: from then on it will be pasted here. In every other
+ * case this fails, and the audio stays with the window that recorded it.
+ */
+export async function acceptPiece(
+  sessionId: number,
+  transcribe: (piece: { cancelKey: number; onAsk: (place: string) => void; context: (look: () => Promise<DictationContext | null>) => Promise<DictationContext | null> }) => Promise<string>
+): Promise<string> {
+  const mine = live
+  const goesOn = (): boolean => live === mine && sessionId === currentSessionId && state === 'recording'
+  if (!mine || mine.sessionId !== sessionId || !goesOn()) throw new Error('This dictation is over.')
+  const text = (await Promise.race([mine.over, transcribe({
+    cancelKey: -sessionId, // not the session itself: its last part is still to come
+    onAsk: (place) => { if (!mine.places.includes(place)) mine.places.push(place) },
+    context: async (look) => (mine.context === undefined ? (mine.context = await look()) : mine.context)
+  })])).trim()
+  if (!goesOn()) throw new Error('This dictation is over.')
+  if (text) {
+    mine.texts.push(text)
+    pasteLive(mine)
+  }
+  return text
+}
+
+/** Only while the person is in the window where they started. Nobody is pulled back in the middle of something else. */
+function pasteLive(mine: Live): void {
+  const session = mine.sessionId
+  const over = (): boolean => session !== currentSessionId || state !== 'recording'
+  const isThere = (): boolean => {
+    const now = captureTargetWindow()
+    return now?.hwnd === mine.target.hwnd && now.pid === mine.target.pid
+  }
+  mine.chain = mine.chain.then(async () => {
+    const upTo = mine.texts.length
+    if (over() || mine.blocked || mine.pasted === upTo || !isThere()) return
+    const text = `${mine.texts.slice(mine.pasted, upTo).join(' ')} `
+    if (await autoPaste(text, { target: mine.target, onlyInTarget: true, stayInFront: true, cancelled: over })) mine.pasted = upTo
+    else if (!over() && isThere()) mine.blocked = true
+  }).catch((err) => console.error('[Whisperio] A piece was not pasted:', err instanceof Error ? err.name : 'Error'))
+}
+
+/** Told when a dictation ended without a last request, because all of it was said already. */
+let onAllSaid: ((text: string, places: string[], seconds: number) => void) | null = null
+export function setAllSaidListener(listener: NonNullable<typeof onAllSaid>): void {
+  onAllSaid = listener
+}
+
 /** The two states in which the overlay holds an open audio stream. */
 const isCapturing = (s: DictationState): boolean => s === 'recording' || s === 'command'
 const isConversation = (): boolean => isCapturing(state) && capture?.kind === 'conversation'
@@ -229,7 +322,7 @@ function openMicrophone(seen: boolean): void {
   // Only the primary overlay records audio; all overlays show visual state
   if (kind === 'conversation') sendToPrimaryOverlay('dictation:activate-conversation', sessionId)
   else if (kind === 'output') sendToPrimaryOverlay('dictation:activate-output', sessionId)
-  else sendToPrimaryOverlay('dictation:activate', sessionId)
+  else sendToPrimaryOverlay('dictation:activate', sessionId, ...(live ? [true] : []))
 }
 
 function stopOpening(): void {
@@ -349,7 +442,7 @@ let savedTimer: ReturnType<typeof setTimeout> | null = null
 const UNDO_MS = 6000
 /** Less than this is not worth a question. */
 const UNDO_FROM_SECONDS = 2
-let undo: { kind: 'dictation' | 'output'; target: PasteTarget | null; seconds: number; timer: ReturnType<typeof setTimeout> } | null = null
+let undo: { kind: 'dictation' | 'output'; target: PasteTarget | null; seconds: number; live: Live | null; timer: ReturnType<typeof setTimeout> } | null = null
 
 /** Closes the microphone like every cancel, but lets the recording window keep what it has. */
 function offerUndo(): void {
@@ -358,8 +451,8 @@ function offerUndo(): void {
   if (seconds < UNDO_FROM_SECONDS) return
   forgetUndo()
   sendToPrimaryOverlay('dictation:set-aside')
-  undo = { kind: capture.kind, target: capture.target, seconds, timer: setTimeout(forgetUndo, UNDO_MS) }
-  broadcastToOverlays('dictation:undo-offer', true)
+  undo = { kind: capture.kind, target: capture.target, seconds, live, timer: setTimeout(forgetUndo, UNDO_MS) }
+  broadcastToOverlays('dictation:undo-offer', live && live.texts.length > 0 ? 'rest' : true)
 }
 
 function takeUndo(): typeof undo {
@@ -383,6 +476,10 @@ const guardedUndo = guardOn(() => {
   const taken = state === 'idle' ? takeUndo() : null
   if (!taken) return
   const sessionId = startSession()
+  if (taken.live) {
+    live = taken.live // the same one: a paste that was on its way still counts there
+    live.sessionId = sessionId
+  }
   secondTry = sessionId // some time has passed: the text goes only into the window where it began, and without Enter
   capture = { kind: taken.kind, sessionId, startedAt: Date.now(), target: taken.target, alwaysSend: false, seconds: taken.seconds }
   setState('transcribing')
@@ -531,6 +628,8 @@ async function beginCapture(
   if (kind === 'conversation' || settings.saveRecordings) {
     startDraft(sessionId, kind === 'conversation' ? 'conversation' : 'dictation', settings.providerChain?.[0] ?? settings.sttProvider)
   }
+  // While a key is held down, a paste would become another shortcut.
+  if (kind === 'dictation' && target && settings.livePaste === true && settings.hotkeyMode !== 'hold') live = newLive(sessionId, target)
   activeSessionIsCommand = kind === 'command'
   opening = { sessionId, kind, ready: false, timer: setTimeout(barDidNotShow, PAGE_TIMEOUT_MS) }
   setState(kind === 'command' ? 'command' : 'recording')
@@ -547,7 +646,8 @@ async function beginCapture(
     hold: kind === 'dictation' && isHoldEffective(settings.hotkeyMode, process.platform),
     recordingType: kind === 'output' ? 'output' : 'input',
     conversation: kind === 'conversation',
-    command: kind === 'command'
+    command: kind === 'command',
+    ...(live ? { live: true } : {})
   }
   showOverlay()
   broadcastToOverlays('dictation:overlay-info', overlayInfo)
@@ -561,6 +661,7 @@ function stopCapture(): void {
   cancelHoldWatch()
   if (!activeSessionIsCommand) unregisterEscape() // a command can be cancelled until its answer is there
   if (capture) capture.seconds = (Date.now() - capture.startedAt) / 1000
+  endLive()
   setState('transcribing')
   // Tag the result the renderer is about to produce with this session id.
   sendToPrimaryOverlay('dictation:deactivate', currentSessionId)
@@ -942,7 +1043,8 @@ async function handleResult(
   _event: unknown,
   text: string,
   sessionId?: number,
-  reason?: 'silent' | 'empty' | 'nothing'
+  /** 'said' = nothing is missing: the pieces that were sent before had all of it. */
+  reason?: 'silent' | 'empty' | 'nothing' | 'said'
 ): Promise<void> {
   // Drop results from a session the user already cancelled / force-reset / that
   // timed out. Without this, a slow transcription that resolves after the user
@@ -958,14 +1060,30 @@ async function handleResult(
   // Nothing was recorded: the safety copy has nothing worth keeping either.
   if (reason === 'empty') dropDraft(currentSessionId)
   else releaseDraft(currentSessionId) // no-op once the recording is saved
-  const shouldSend = sendEnterForSession !== null && sendEnterForSession === currentSessionId
+  let shouldSend = sendEnterForSession !== null && sendEnterForSession === currentSessionId
   sendEnterForSession = null
   const isCommand = activeSessionIsCommand
   activeSessionIsCommand = false
   const target = capture?.target ?? null
-  const alwaysSend = capture?.alwaysSend === true
+  let alwaysSend = capture?.alwaysSend === true
   unregisterEscape()
-  if (!text || !text.trim()) {
+  const spoken = live
+  /** All of it is in the window already. */
+  let allThere = false
+  let whole = text
+  if (spoken) {
+    const session = currentSessionId
+    await spoken.chain
+    if (session !== currentSessionId) return
+    const missing = !text?.trim() && reason !== 'said'
+    if (missing) shouldSend = alwaysSend = false // a part has no text yet, so nothing may be sent off
+    if (reason === 'said') onAllSaid?.(spoken.texts.join(' '), spoken.places, capture?.seconds ?? 0)
+    whole = [...spoken.texts, text?.trim()].filter(Boolean).join(' ')
+    text = [...spoken.texts.slice(spoken.pasted), text?.trim()].filter(Boolean).join(' ')
+    allThere = !text && reason === 'said' && spoken.pasted > 0
+    if (text && missing) text += ' '
+  }
+  if (!allThere && (!text || !text.trim())) {
     if (reason === 'silent') notifyInfo('Whisperio', 'Nothing heard — recording was silent')
     if (reason === 'nothing') notifyInfo('Whisperio', 'No speech was recognised, so nothing was pasted')
     setState('idle')
@@ -986,7 +1104,7 @@ async function handleResult(
     setState('pasting')
     hideBar()
     restoreTargetWindow()
-    pasted = await autoPaste(text.trim(), { target, onlyInTarget: pastingSession === secondTry, cancelled: superseded, inHistory: () => isInHistory(text) })
+    pasted = allThere || await autoPaste(spoken ? text : text.trim(), { target, onlyInTarget: !!spoken || pastingSession === secondTry, cancelled: superseded, inHistory: () => isInHistory(whole) })
     if (pasted && (shouldSend || alwaysSend)) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))
@@ -999,7 +1117,7 @@ async function handleResult(
   } finally {
     if (!superseded()) {
       setState('idle')
-      if (pasted) showPasted(text.trim())
+      if (pasted && !(spoken && unsavedCount() > 0)) showPasted(whole.trim())
       else if (unsavedCount() > 0) hideBar()
     }
   }

@@ -1002,7 +1002,7 @@ describe('GeneralTab: where the text goes', () => {
     const fn = vi.fn()
     render(createElement(GeneralTab, {
       launchAtStartup: false, setLaunchAtStartup: fn, checkForUpdates: false, setCheckForUpdates: fn, restoreClipboard: false, setRestoreClipboard: fn,
-      lockTargetWindow: true, setLockTargetWindow: fn, dictateAlwaysSends: false, setDictateAlwaysSends: fn, clipboardRestoreDelayMs: 500, setClipboardRestoreDelayMs: fn,
+      lockTargetWindow: true, setLockTargetWindow: fn, dictateAlwaysSends: false, setDictateAlwaysSends: fn, livePaste: false, setLivePaste: fn, clipboardRestoreDelayMs: 500, setClipboardRestoreDelayMs: fn,
       allowUrlControl: false, setAllowUrlControl: fn, allowUrlStart: false, setAllowUrlStart: fn, s: {} as never, theme: {} as never, ...more
     }))
   }
