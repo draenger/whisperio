@@ -565,6 +565,21 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(window.api.settings.save).toHaveBeenLastCalledWith(expect.objectContaining({ providerChain: ['groq'], groqApiKey: 'gsk-new' })))
   })
 
+  it('invites to a first try also when the key is there before the first answer about keys', async () => {
+    mockCoreApi()
+    let answer = (): void => {}
+    const late = new Promise<void>((done) => { answer = done })
+    window.api.settings.keyStates = vi.fn(async (keys: Record<string, string>) => { await late; return keyStates(keys) }) as unknown as typeof window.api.settings.keyStates
+    render(createElement(SettingsForm))
+    await screen.findByText('Get started')
+    fireEvent.click(screen.getByLabelText(/A cloud provider/))
+    fireEvent.change(screen.getByLabelText('Cloud provider'), { target: { value: 'groq' } })
+    keyAnswers = { 'gsk-new': 'accepted' }
+    fireEvent.change(screen.getByLabelText('Groq API Key'), { target: { value: 'gsk-new' } })
+    await act(async () => { answer() })
+    expect(screen.getByText('Try it now')).toBeTruthy()
+  })
+
   it('the first steps with a local model lead to its settings and turn the cloud off', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))
