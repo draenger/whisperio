@@ -12,6 +12,7 @@ import { serverOrigin } from '../../../shared/serverOrigin'
 import { providerName } from '../../providerNames'
 import { makeStyles } from './styles'
 import { StatusHeader } from './StatusHeader'
+import { isSetUp } from './setupState'
 import { useUpdater, UpdateBanner, UpdatesTab } from './UpdatesTab'
 import { RecentErrorsPanel } from './RecentErrorsPanel'
 import { TryItCard, GeneralTab } from './GeneralTab'
@@ -94,6 +95,16 @@ export function SettingsForm(): ReactElement {
   const { theme } = useTheme()
 
   // --- State ---
+  /** Sync needs an app id of GitHub that the builds do not have; without it the tab leads nowhere. */
+  const [canSync, setCanSync] = useState(false)
+  useEffect(() => {
+    void (async () => {
+      try {
+        const { clientConfigured, connected } = await window.api.github.status()
+        setCanSync(clientConfigured || connected)
+      } catch { /* not offered */ }
+    })()
+  }, [])
   const navGroups: NavGroup[] = [
     {
       label: 'Basics',
@@ -107,7 +118,7 @@ export function SettingsForm(): ReactElement {
     {
       label: 'Library',
       tabs: [
-        { id: 'sync', label: 'Sync' },
+        ...(canSync ? [{ id: 'sync' as const, label: 'Sync' }] : []),
         { id: 'recordings', label: 'Recordings' },
         { id: 'privacy', label: 'Privacy' }
       ]
@@ -438,15 +449,33 @@ export function SettingsForm(): ReactElement {
   // Auto-save: persist whenever any setting changes (debounced). Skips the initial
   // load so we don't write straight back what we just read.
   const didAutoSaveInit = useRef(false)
+  /** Saves the last change; null when there is nothing to save. */
+  const unsaved = useRef<(() => Promise<void>) | null>(null)
+  const saveNow = useCallback(() => {
+    const save = unsaved.current
+    unsaved.current = null
+    void save?.()
+  }, [])
   useEffect(() => {
     if (loading) return
     if (!didAutoSaveInit.current) {
       didAutoSaveInit.current = true
       return
     }
-    const t = setTimeout(() => { handleSave() }, 400)
+    unsaved.current = handleSave
+    const t = setTimeout(saveNow, 400)
     return () => clearTimeout(t)
-  }, [handleSave, loading])
+  }, [handleSave, loading, saveNow])
+  // The window may close before the 400 ms are over. The message to the main process still leaves from here.
+  useEffect(() => {
+    window.addEventListener('beforeunload', saveNow)
+    window.addEventListener('pagehide', saveNow)
+    return () => {
+      window.removeEventListener('beforeunload', saveNow)
+      window.removeEventListener('pagehide', saveNow)
+      saveNow()
+    }
+  }, [saveNow])
 
   const s = makeStyles(theme)
   const credentials = {
@@ -556,7 +585,7 @@ export function SettingsForm(): ReactElement {
       {/* On every tab: without it the menu jumped under the cursor when Recordings opened. */}
       <StatusHeader
         dictationHotkey={workingHotkey}
-        providerChain={providerChain}
+        providerChain={providerChain.filter((id) => isSetUp({ providerChain: [id], credentials }))}
         cleanupEnabled={cleansUp}
         problem={problem}
         onFix={() => problem && setActiveTab(problem.tab)}

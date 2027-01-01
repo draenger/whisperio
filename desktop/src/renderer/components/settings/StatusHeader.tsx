@@ -28,6 +28,7 @@ export function StatusHeader({
 }: {
   /** Null when no hotkey works. */
   dictationHotkey: string | null
+  /** The ones that can be used: turned on, and with a key. */
   providerChain: string[]
   cleanupEnabled: boolean
   /** What stands in the way of the next dictation; null = ready. */
@@ -36,7 +37,6 @@ export function StatusHeader({
   theme: Theme
 }): ReactElement {
   const keys = dictationHotkey?.split('+') ?? []
-  const chain = providerChain.length ? providerChain : ['openai']
 
   const Divider = (): ReactElement => (
     <span style={{ width: '1px', height: '20px', background: theme.border, flexShrink: 0 }} />
@@ -90,11 +90,13 @@ export function StatusHeader({
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
         <MicroLabel theme={theme}>Provider</MicroLabel>
         <span
-          title={chain.map(providerName).join(' → ')}
+          title={providerChain.map(providerName).join(' → ') || undefined}
           style={{ fontSize: '12px', fontWeight: 600, color: theme.textSecondary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
         >
-          <span style={{ color: theme.accent }}>{providerName(chain[0])}</span>
-          {chain.slice(1).map((id) => ` → ${providerName(id)}`)}
+          {providerChain.length === 0
+            ? <span style={{ color: theme.textMuted }}>None</span>
+            : <span style={{ color: theme.accent }}>{providerName(providerChain[0])}</span>}
+          {providerChain.slice(1).map((id) => ` → ${providerName(id)}`)}
         </span>
       </div>
 

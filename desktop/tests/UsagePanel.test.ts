@@ -114,6 +114,11 @@ describe('UsagePanel', () => {
     await waitFor(() => expect(screen.getByText('OpenAI')).toBeTruthy())
 
     fireEvent.click(screen.getByText('Reset'))
+    expect(reset).not.toHaveBeenCalled()
+    fireEvent.blur(screen.getByText('Confirm reset'))
+    fireEvent.click(screen.getByText('Reset')) // looked away: it asks again
+    expect(reset).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Confirm reset'))
     await waitFor(() => expect(reset).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByText('No usage recorded yet this month.')).toBeTruthy())
     // Reset renders straight from reset()'s own response — no extra get() call needed.

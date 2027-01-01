@@ -255,6 +255,67 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.queryByText('Get started')).toBeNull()
   })
 
+  it('saves a change that was made just before the window closes, and only once', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Check for updates' }))
+    expect(window.api.settings.save).not.toHaveBeenCalled()
+    await act(async () => { window.dispatchEvent(new Event('beforeunload')); window.dispatchEvent(new Event('pagehide')) })
+    expect(window.api.settings.save).toHaveBeenCalledTimes(1)
+    expect(window.api.settings.save).toHaveBeenCalledWith(expect.objectContaining({ checkForUpdates: false }))
+  })
+
+  it('closing the window without a change saves nothing', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    await act(async () => { window.dispatchEvent(new Event('beforeunload')) })
+    expect(window.api.settings.save).not.toHaveBeenCalled()
+  })
+
+  it('offers Sync only when it can work', async () => {
+    mockCoreApi()
+    const api = window.api as unknown as Record<string, unknown>
+    const status = vi.fn().mockResolvedValue({ clientConfigured: false, connected: false })
+    api.github = { status }
+    const view = render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    expect(status).toHaveBeenCalled()
+    expect(screen.queryByText('Sync')).toBeNull()
+    view.unmount()
+    status.mockResolvedValue({ clientConfigured: true, connected: false })
+    render(createElement(SettingsForm))
+    expect(await screen.findByText('Sync')).toBeTruthy()
+  })
+
+  it('Enter in the key field checks the key, the last provider says why it stays on, the header names only usable ones', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai', 'groq'], groqApiKey: 'sk-test' }) })
+    const api = window.api as unknown as { parakeet: unknown; settings: Record<string, unknown> }
+    api.parakeet = { status: vi.fn().mockResolvedValue({ runtimeInstalled: false }) }
+    const checkKey = vi.fn().mockResolvedValue({ ok: true, message: 'The key works.' })
+    api.settings.checkKey = checkKey
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    expect(screen.getByTitle('Groq')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('Providers'))
+    fireEvent.click(screen.getByLabelText('Groq settings'))
+    const field = screen.getByLabelText('Groq API Key')
+    fireEvent.keyDown(field, { key: 'a' })
+    expect(checkKey).not.toHaveBeenCalled()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(await screen.findByText('The key works.')).toBeTruthy()
+    expect(checkKey).toHaveBeenCalledWith('groq', 'sk-test')
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Use OpenAI' }))
+    expect(screen.queryByText(/One provider has to stay on/)).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Use Groq' }))
+    expect(screen.getByText(/One provider has to stay on/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Use OpenAI' }))
+    expect(screen.queryByText(/One provider has to stay on/)).toBeNull()
+  })
+
   it('every switch can take keyboard focus and has a name and a description', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

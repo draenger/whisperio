@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { launchApp, closeApp, openSettingsWindow, openTab } from './helpers'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { launchApp, closeApp, openSettingsWindow, openTab, type LaunchedApp } from './helpers'
 
 // P0.1 click-test (a): the AI Cleanup "Enable AI cleanup" toggle in Settings
 // > Providers actually flips settings.json on disk, and the flip survives
@@ -55,6 +57,24 @@ test('clicking the AI Cleanup toggle persists and survives window reopen', async
     await closeApp(launched)
   }
 })
+
+for (const [how, leave] of [
+  ['the window is closed', (l: LaunchedApp) => l.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('settings.html'))!.close())],
+  ['the app quits', (l: LaunchedApp) => l.app.evaluate(({ app }) => app.quit()).catch(() => {})]
+] as const) {
+  test(`a change made right before ${how} is not lost`, async () => {
+    const l = await launchApp({ settings: { checkForUpdates: false, cleanupEnabled: false } })
+    try {
+      const page = await openSettingsWindow(l.app)
+      await openTab(page, 'Providers')
+      await page.getByText('Enable AI cleanup', { exact: true }).click()
+      await leave(l)
+      await expect.poll(() => JSON.parse(readFileSync(join(l.userDataDir, 'settings.json'), 'utf-8')).cleanupEnabled, { timeout: 5000 }).toBe(true)
+    } finally {
+      await closeApp(l)
+    }
+  })
+}
 
 test('in high contrast a switch that is on does not look like one that is off', async () => {
   const launched = await launchApp({ settings: { checkForUpdates: true, restoreClipboard: false } })

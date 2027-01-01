@@ -57,6 +57,7 @@ export function ApiKeyField({
         value={value}
         disabled={disabled}
         onChange={(e) => { setResult(null); onChange(e.target.value) }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && check && value.trim() && result !== 'busy') void runCheck() }}
         autoFocus={startEmpty}
         placeholder={placeholder}
         style={s.input}

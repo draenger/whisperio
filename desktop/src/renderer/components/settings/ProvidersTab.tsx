@@ -149,9 +149,12 @@ export function ProvidersTab({
       .catch(() => {})
   }, [])
 
+  /** The user tried to turn off the only provider that is on. */
+  const [lastOne, setLastOne] = useState<string | null>(null)
+  useEffect(() => setLastOne(null), [providerChain])
   const toggleProvider = useCallback((id: string) => {
     if (providerChain.includes(id)) {
-      if (providerChain.length <= 1) return
+      if (providerChain.length <= 1) return setLastOne(id)
       setProviderChain(providerChain.filter((p) => p !== id))
       if (expandedProvider === id) setExpandedProvider(null)
     } else {
@@ -270,6 +273,12 @@ export function ProvidersTab({
                       color: enabled ? theme.accentInk : theme.textMuted, cursor: 'pointer', fontFamily: 'var(--wsp-font-sans)', flexShrink: 0
                     }}>{enabled ? 'On' : 'Off'}</button>
                 </div>
+
+                {lastOne === provider.id && (
+                  <span role="status" style={{ ...s.hint, display: 'block', padding: '6px 10px' }}>
+                    One provider has to stay on. Turn on another one first.
+                  </span>
+                )}
 
                 {/* Expanded settings */}
                 {expanded && enabled && (

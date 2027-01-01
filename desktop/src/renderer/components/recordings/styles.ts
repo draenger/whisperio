@@ -99,6 +99,7 @@ export function makeStyles(theme: Theme) {
     },
     recordingHeader: {
       display: 'flex',
+      flexWrap: 'wrap' as const,
       alignItems: 'center',
       gap: '10px'
     },
@@ -113,7 +114,8 @@ export function makeStyles(theme: Theme) {
       color: theme.textMuted,
       background: theme.bgTertiary,
       padding: '2px 7px',
-      borderRadius: '999px'
+      borderRadius: '999px',
+      whiteSpace: 'nowrap' as const
     },
     recordingText: {
       display: '-webkit-box',

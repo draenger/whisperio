@@ -1448,6 +1448,14 @@ describe('rewriteClipboardForCommand', () => {
     )
   })
 
+  it('says that a key is missing instead of asking OpenAI without one', async () => {
+    mockLoadSettings.mockReturnValue({ aiProvider: 'openai' })
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [] }) })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(rewriteClipboardForCommand('Dear team,', 'shorter')).rejects.toThrow('Command mode needs an AI provider')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/chat/completions'))).toEqual([])
+  })
+
   it('rewrites the clipboard text (not the spoken instruction) through the configured LLM provider', async () => {
     mockLoadSettings.mockReturnValue({
       aiProvider: 'openai',

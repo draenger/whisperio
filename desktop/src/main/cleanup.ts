@@ -281,10 +281,12 @@ export async function rewriteClipboardForCommand(
   const server = undecidedAiServer(settings)
   if (server) throw new NotConfiguredError(`Choose in Settings, Providers, which key ${hostOf(server)} gets. Until then nothing is sent there.`)
   const provider = await selectProvider(settings, buildCleanupCandidates(settings))
-  if (!provider) {
+  // OpenAI is a candidate also without a key, because a server behind its address may need none.
+  const openaiWithoutKey = provider?.id === 'openai' && !ownAiServer(settings) && !settings.openaiApiKey?.trim()
+  if (!provider || openaiWithoutKey) {
     throw new NotConfiguredError(
-      'No AI provider is set up for command-mode rewriting. Add an OpenAI, Anthropic, or Replicate API key, ' +
-        'or a local model, in Settings.'
+      'Command mode needs an AI provider, and none is set up. Add a key for OpenAI, Anthropic or Replicate, ' +
+        'or a local model, in Settings, Providers. Your clipboard was not changed.'
     )
   }
   return rewriteSelection(clipboardText, { command: spokenCommand, provider })

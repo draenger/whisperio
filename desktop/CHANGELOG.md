@@ -67,6 +67,11 @@
 - Deleting a single recording asks first.
 
 ### Fixes
+- A setting changed less than half a second before the window was closed was lost. It is saved now.
+- Command mode without a key for an AI provider says that the key is missing, not "Rewrite failed".
+- The last provider that is on says why it cannot be turned off, and the header names only providers that have a key.
+- "Reset" in Usage asks before it deletes the numbers. Enter in a key field checks the key.
+- The Sync tab is hidden in builds that cannot connect to GitHub.
 - "Ready" means that the key works: a new key has to be accepted first, and a key refused during a dictation shows as
   "Key refused".
 - Everything works behind a system proxy: "Check key", AI cleanup, Replicate and AssemblyAI did not.

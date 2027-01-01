@@ -54,7 +54,8 @@ export function RecordingRow({
         <span style={s.recordingHeader}>
           <span style={s.recordingDate} title={formatDate(rec.timestamp)}>{formatDate(rec.timestamp).slice(11, 16)}</span>
           <span style={s.recordingMeta}>{formatDuration(rec.duration)}</span>
-          <span style={s.recordingMeta}>{providerName(rec.provider)}</span>
+          {/* The badge below says "Conversation" already. */}
+          {!(rec.provider === 'conversation' && rec.segments?.length) && <span style={s.recordingMeta}>{providerName(rec.provider)}</span>}
           {category && <CategoryTag category={category} style={s.recordingMeta} />}
           {rec.segments && rec.segments.length > 0 && (
             <span

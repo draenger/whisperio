@@ -105,7 +105,11 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
     window.api.settings.load().then(setAddresses).catch(() => {})
   }, [])
 
+  /** Reset was pressed once; the next press resets. */
+  const [sure, setSure] = useState(false)
   const handleReset = useCallback(async () => {
+    if (!sure) return setSure(true)
+    setSure(false)
     setResetting(true)
     try {
       setRows(toCurrentMonthRows(await window.api.usage.reset()))
@@ -114,7 +118,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
     } finally {
       setResetting(false)
     }
-  }, [])
+  }, [sure])
 
   return (
     <div style={s.card}>
@@ -125,7 +129,9 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
         right={
           <button
             onClick={handleReset}
+            onBlur={() => setSure(false)}
             disabled={resetting}
+            title={sure ? 'Press again to delete the numbers of every month' : undefined}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -136,14 +142,14 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
               padding: '8px 13px',
               fontSize: '13px',
               fontWeight: 500,
-              color: theme.textSecondary,
+              color: sure ? theme.danger : theme.textSecondary,
               cursor: resetting ? 'default' : 'pointer',
               fontFamily: 'var(--wsp-font-sans)',
               opacity: resetting ? 0.6 : 1,
               transition: 'border-color 0.15s, color 0.15s'
             }}
           >
-            {resetting ? 'Resetting…' : 'Reset'}
+            {resetting ? 'Resetting…' : sure ? 'Confirm reset' : 'Reset'}
           </button>
         }
       />

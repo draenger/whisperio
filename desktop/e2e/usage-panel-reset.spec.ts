@@ -44,6 +44,8 @@ test('Reset zeroes seeded usage, on-screen and on disk', async () => {
     await expect(usageTable.getByText('$0.42', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'Reset' }).click()
+    await expect(usageTable.getByText('$0.42', { exact: true })).toBeVisible() // the first press only asks
+    await page.getByRole('button', { name: 'Confirm reset' }).click()
 
     // Table collapses to the empty state...
     await expect(page.getByText('No usage recorded yet this month.')).toBeVisible()

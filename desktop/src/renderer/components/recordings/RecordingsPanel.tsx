@@ -750,10 +750,10 @@ export function RecordingsView(): ReactElement {
                 </svg>
               </div>
               <p style={{ color: theme.text, fontSize: '14px', fontWeight: 600 }}>
-                No recordings yet
+                {isCapturing ? 'Recording a conversation' : 'No recordings yet'}
               </p>
               <p style={{ color: theme.textMuted, fontSize: '12px', marginTop: '4px', maxWidth: '260px', lineHeight: 1.5 }}>
-                Recordings will appear here after you dictate
+                {isCapturing ? 'It appears here after you stop' : 'Recordings will appear here after you dictate'}
               </p>
             </div>
           ) : (

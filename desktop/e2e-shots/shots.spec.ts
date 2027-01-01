@@ -18,7 +18,7 @@ import { OUT, emptyReport, savePart } from './output'
 
 const THEMES = ['dark', 'light'] as const
 const SCALES = [1, 1.5] as const
-const TABS = ['General', 'Providers', 'Audio', 'Hotkeys', 'Sync', 'Recordings', 'Privacy', 'Usage', 'Updates']
+const TABS = ['General', 'Providers', 'Audio', 'Hotkeys', 'Recordings', 'Privacy', 'Usage', 'Updates']
 
 // Apps on one screen share the clipboard and the keyboard focus, so text pasted by one could land in another.
 const display = { env: {} as Record<string, string>, close: () => {} }
