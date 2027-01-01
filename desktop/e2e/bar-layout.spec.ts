@@ -51,6 +51,45 @@ for (const scale of [1, 1.5]) {
   })
 }
 
+test('a conversation of more than ten hours, its pause, and the end after silence fit on the bar', async () => {
+  const l = await launchApp()
+  try {
+    const bar = await overlayPage(l.app)
+    await bar.waitForLoadState('load')
+    await bar.clock.install()
+    const send = (channel: string, value: unknown): Promise<void> => l.app.evaluate(({ BrowserWindow }, [c, v]) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay'))!
+      win.showInactive()
+      win.webContents.send(c as string, v)
+    }, [channel, value] as const)
+    const fits = async (text: string): Promise<void> => {
+      const words = bar.getByText(text, { exact: false }).first()
+      await expect(words).toBeVisible()
+      expect(await words.evaluate((e) => e.scrollWidth <= Math.ceil(e.getBoundingClientRect().width)), text).toBe(true)
+      const edges = await bar.evaluate(() => ['overlay-pill', 'overlay-stop'].flatMap((id) => {
+        const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect()
+        return r ? [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom] : []
+      }))
+      expect(edges.every((n) => n > -0.5), `${text}: ${edges}`).toBe(true)
+    }
+    await send('dictation:state-changed', 'recording')
+    await send('dictation:overlay-info', { sourceName: NAME, stopHotkey: 'F9', recordingType: 'input', conversation: true })
+    await send('dictation:mic-live', true)
+    await expect(bar.getByText('0:00')).toBeVisible()
+    await bar.clock.fastForward(36_061_000)
+    await fits('601:0')
+    await send('dictation:overlay-info', { paused: true })
+    await fits('Paused, nothing is recorded')
+    await send('dictation:overlay-info', { paused: false, conversation: false, canCancel: true, endsIn: 2 })
+    await fits('Silence: ends in 2 s')
+    await send('dictation:overlay-info', { bySilence: true })
+    await send('dictation:state-changed', 'transcribing')
+    await fits('Silence. Transcribing...')
+  } finally {
+    await closeApp(l)
+  }
+})
+
 test('the question, Cancel, and the choices after a failed dictation fit on the bar', async () => {
   const l = await launchApp()
   try {
