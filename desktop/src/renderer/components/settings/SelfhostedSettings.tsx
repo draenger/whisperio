@@ -20,6 +20,9 @@ export interface SelfhostedSettingsProps {
   theme: Theme
 }
 
+/** Only on Windows does the app come with a program that runs a model (main/localServer.ts). */
+export const startsModels = (): boolean => !/mac|linux/i.test(navigator.platform)
+
 const DOWNLOAD_FAILED = 'The model was not downloaded. Check your connection and the free space on your disk, then try again.'
 
 export function SelfhostedSettings({
@@ -28,7 +31,7 @@ export function SelfhostedSettings({
   sttApiKey, sttApiKeyServer, setSttApiKey, onServerStarted,
   s, theme
 }: SelfhostedSettingsProps): ReactElement {
-  const [mode, setMode] = useState<'managed' | 'manual'>(openaiBaseUrl && !openaiBaseUrl.includes('127.0.0.1:8178') ? 'manual' : 'managed')
+  const [mode, setMode] = useState<'managed' | 'manual'>(!startsModels() || (openaiBaseUrl && !openaiBaseUrl.includes('127.0.0.1:8178')) ? 'manual' : 'managed')
   const [models, setModels] = useState<{ id: string; name: string; size: string; description: string; filename: string }[]>([])
   const [localModels, setLocalModels] = useState<{ id: string; name: string; filename: string; size: number; downloaded: boolean }[]>([])
   const [downloading, setDownloading] = useState<Record<string, number>>({})
@@ -152,6 +155,7 @@ export function SelfhostedSettings({
           <label htmlFor="stt-server-url" style={s.label}>Server URL</label>
           <input id="stt-server-url" type="text" value={openaiBaseUrl} onChange={(e) => setOpenaiBaseUrl(e.target.value)} placeholder="http://localhost:8080/v1" style={s.input} />
           <span style={s.hint}>
+            {!startsModels() && 'Whisperio cannot start a model on this system. Start a server yourself, for example whisper-server of whisper.cpp, and enter its address. '}
             Any OpenAI-compatible STT server. http:// only for local/private hosts — public endpoints require https://.
           </span>
           <label htmlFor="stt-server-model" style={{ ...s.label, marginTop: '8px' }}>Model Name</label>

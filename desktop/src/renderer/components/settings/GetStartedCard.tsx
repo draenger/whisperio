@@ -3,6 +3,7 @@ import { providerName } from '../../providerNames'
 import { type Theme, tint } from '../../theme'
 import { ApiKeyField } from './ApiKeyField'
 import { Keycaps, SectionHeader } from './controls'
+import { startsModels } from './SelfhostedSettings'
 import { makeStyles } from './styles'
 
 const CLOUD = ['openai', 'elevenlabs', 'groq', 'deepgram', 'assemblyai', 'mistral', 'replicate']
@@ -82,7 +83,7 @@ export function GetStartedCard({
         <Step n={1} done={place === 'local' || !!cloud} title="Choose what turns your speech into text" theme={theme}>
           <div role="radiogroup" aria-label="What turns your speech into text" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {radio('cloud', 'A cloud provider, with your own API key', 'Quick to set up. The provider gets your audio and charges your account there.')}
-            {radio('local', 'A model on this computer', 'Your audio stays here. You download a model first.')}
+            {radio('local', 'A model on this computer', startsModels() ? 'Your audio stays here. You download a model first.' : 'Your audio stays here. Whisperio cannot start a model on this system: you start a server for it first, for example whisper.cpp.')}
           </div>
           {place === 'cloud' && (
             <select aria-label="Cloud provider" value={cloud ?? ''} onChange={(e) => pick(e.target.value)} style={s.select}>
@@ -93,8 +94,8 @@ export function GetStartedCard({
         </Step>
 
         {place === 'local' ? (
-          <Step n={2} done={false} title="Get a model" theme={theme}>
-            <button onClick={onOpenProviders} style={link}>Set up the local model</button>
+          <Step n={2} done={false} title={startsModels() ? 'Get a model' : 'Connect your server'} theme={theme}>
+            <button onClick={onOpenProviders} style={link}>{startsModels() ? 'Set up the local model' : 'Enter its address'}</button>
           </Step>
         ) : (
           <Step n={2} done={false} title={cloud ? `Paste your ${providerName(cloud)} key` : 'Paste your key'} theme={theme}>
