@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef, type ReactElement } from 'react'
 import { type Theme } from '../../theme'
-import { blocksTyping, hotkeyProblem } from '../../../shared/hotkey'
+import { blocksTyping, hotkeyProblem, isMediaKey } from '../../../shared/hotkey'
 import { makeStyles } from './styles'
 import { Keycaps, SectionHeader } from './controls'
 
 /** Same rule as isHoldSupported() in main/dictation/overlayHint.ts. */
 export const HOLD_WORKS = !/linux/i.test(navigator.platform)
+const NO_HOLD = 'Hold to talk does not work with a media key, because the app is not told when you let go of it. Press it, speak, press it again to transcribe.'
 /** Only Ctrl, Alt, Shift or Cmd/Win came through for this long. */
 const ONLY_MODIFIERS_MS = 1000
 
@@ -182,6 +183,11 @@ export function HotkeysTab({
     Object.fromEntries((Object.keys(LABELS) as HotkeyField[]).filter((f) => f !== field).map((f) => [LABELS[f], saved[f]]))
   const othersRef = useRef(others)
   othersRef.current = others
+  const mediaKey = isMediaKey(status?.dictation?.active ?? saved.dictation)
+  const holdHint = [
+    !mediaKey && 'Hold the hotkey while speaking, release to transcribe.',
+    (mediaKey || isMediaKey(saved.send)) && NO_HOLD
+  ].filter(Boolean).join(' ')
   const problemOf = (field: HotkeyField): string | null => {
     if (recordingField === field) return refused || null
     if (!saved[field]) return null
@@ -391,7 +397,7 @@ export function HotkeysTab({
                 <option value="toggle">Toggle (press to start, press again to stop)</option>
                 <option value="hold">Hold to talk</option>
               </select>
-              <span style={s.hint}>{hotkeyMode === 'hold' ? 'Hold the hotkey while speaking, release to transcribe.' : 'Press the hotkey, speak, press it again to transcribe.'}</span>
+              <span style={s.hint}>{hotkeyMode === 'hold' ? holdHint : 'Press the hotkey, speak, press it again to transcribe.'}</span>
             </>
           ) : (
             <span style={s.hint}>Press the hotkey, speak, press it again to transcribe. Hold to talk does not exist on Linux, because the app is not told there when you let go of the key.</span>

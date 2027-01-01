@@ -1685,9 +1685,11 @@ describe('hotkeyManager', () => {
       mod.listenForMediaKeys(pressed)
       void press('MediaPlayPause')
       expect(pressed).toHaveBeenCalledWith('MediaPlayPause')
-      mockUnregister.mockClear()
+      mockUnregisterAll.mockClear()
+      mockRegister.mockClear()
       mod.resumeHotkeys()
-      expect(mockUnregister).toHaveBeenCalledWith('MediaPlayPause')
+      expect(mockUnregisterAll).toHaveBeenCalledTimes(1)
+      expect(mockRegister.mock.calls.map((c) => c[0])).toEqual(['F9'])
     })
 
     it('works with the other hotkeys of an earlier build, also when one of them was never valid', () => {

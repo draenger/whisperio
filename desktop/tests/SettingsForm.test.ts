@@ -274,6 +274,15 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.getByText(/Ctrl\+Shift\+Space does the same/)).toBeTruthy()
   })
 
+  it('says that "Hold to talk" does not work with a media key, and how it works instead', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ dictationHotkey: 'MediaPlayPause', hotkeyMode: 'hold' }) })
+    Object.assign(window.api.settings, { hotkeyStatus: vi.fn().mockResolvedValue({ dictation: { wanted: 'MediaPlayPause', active: 'MediaPlayPause', backup: 'Ctrl+Shift+Space' } }) })
+    render(createElement(SettingsForm))
+    fireEvent.click(await screen.findByText('Hotkeys'))
+    expect(await screen.findByText(/Hold to talk does not work with a media key/)).toBeTruthy()
+    expect(screen.queryByText(/Hold the hotkey while speaking/)).toBeNull()
+  })
+
   it.each([['Yes, start it', true], ['No', false]])('asks a new user once whether to start with the computer: %s', async (answer, launchAtStartup) => {
     mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: false, startupAsked: false }) })
     render(createElement(SettingsForm))

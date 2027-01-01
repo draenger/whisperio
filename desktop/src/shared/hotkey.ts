@@ -2,7 +2,8 @@
 const ALONE = /^(F([1-9]|1\d|2[0-4])|Insert|Pause|ScrollLock|PrintScreen|numlk)$/
 /** Play, next, previous and stop, also as a button on a headset. Nobody types with them either. */
 const MEDIA = /^Media(PlayPause|NextTrack|PreviousTrack|Stop)$/
-export const isMediaKey = (combo: string | null): boolean => MEDIA.test(combo ?? '')
+/** Also together with Ctrl, Alt or Shift. */
+export const isMediaKey = (combo: string | null): boolean => MEDIA.test(combo?.split('+').pop() ?? '')
 const MODIFIER = /^(Ctrl|Alt|Shift|Meta)$/
 /** Copy, paste, undo, save, close, new, tab, submit...: a global hotkey would take them from every program. */
 const EVERYDAY = /^((Ctrl|Meta)\+([ACFNPSTVWXYZ]|Enter|Tab|Backspace|Delete|Left|Right|Up|Down|Home|End)|Alt\+(Tab|F4))$/i

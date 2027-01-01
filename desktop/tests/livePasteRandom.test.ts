@@ -107,7 +107,13 @@ function dice(seed: number): (below: number) => number {
   }
 }
 
-describe.each([['"Paste while I speak"', true], ['a usual dictation', false]])('%s, at random', (_, live) => {
+const KEYBOARD = 'Ctrl+Shift+Space'
+describe.each([
+  ['"Paste while I speak"', true, KEYBOARD],
+  ['"Paste while I speak" with a media key', true, 'MediaPlayPause'],
+  ['a usual dictation', false, KEYBOARD]
+])('%s, at random', (_, live, hotkey) => {
+  const ours = [...new Set([hotkey, KEYBOARD])]
   const windows: Record<number, string> = {}
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   let mod: typeof import('../src/main/dictation/hotkeyManager')
@@ -116,7 +122,9 @@ describe.each([['"Paste while I speak"', true], ['a usual dictation', false]])('
   let latency = (): number => 500
 
   const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
-  const press = (key = 'Ctrl+Shift+Space'): void => { void h.shortcuts.get(key)?.() }
+  /** In turns, when there are two: some headsets go silent, and then the keyboard ends what they began. */
+  let turn = 0
+  const press = (key = ours[turn++ % ours.length]): void => { void h.shortcuts.get(key)?.() }
   const say = async (): Promise<void> => {
     for (const r of recorders) r.words.push(`w${word}`)
     word++
@@ -144,7 +152,7 @@ describe.each([['"Paste while I speak"', true], ['a usual dictation', false]])('
     load.cache[load.resolve('koffi')] = { exports: { load: () => ({ func: () => keybd }) }, loaded: true } as never
     vi.resetModules()
     Object.assign(h, { shortcuts: new Map(), ipc: new Map(), clipboard: '', notices: [], front: HOME, password: false, bar: {}, heard: null })
-    h.settings = { dictationHotkey: 'Ctrl+Shift+Space', livePaste: live, lockTargetWindow: true, recordingSounds: false, saveRecordings: false, providerChain: ['groq'] }
+    h.settings = { dictationHotkey: hotkey, livePaste: live, lockTargetWindow: true, recordingSounds: false, saveRecordings: false, providerChain: ['groq'] }
     Object.assign(windows, { [HOME]: '', [OTHER]: '' })
     word = 0
     mod = await import('../src/main/dictation/hotkeyManager')
@@ -243,7 +251,7 @@ describe.each([['"Paste while I speak"', true], ['a usual dictation', false]])('
       } else {
         await pass(7000)
         inOrder('after Escape')
-        expect([...h.shortcuts.keys()]).toEqual(['Ctrl+Shift+Space'])
+        expect([...h.shortcuts.keys()]).toEqual(ours)
         return
       }
     }
@@ -258,7 +266,7 @@ describe.each([['"Paste while I speak"', true], ['a usual dictation', false]])('
       inOrder('after "Try again"')
     }
     expect(missing(0)).toEqual([])
-    expect([...h.shortcuts.keys()], 'the other keys belong to the other programs again').toEqual(['Ctrl+Shift+Space'])
+    expect([...h.shortcuts.keys()], 'the other keys belong to the other programs again').toEqual(ours)
   })
 
   it('a window that takes no text is named once, at the end, and the whole text is on the clipboard', async () => {
@@ -307,7 +315,7 @@ describe.each([['"Paste while I speak"', true], ['a usual dictation', false]])('
         expect(mod.getState(), `round ${round}, pressed while ${before}`).toBe(before === 'transcribing' ? 'idle' : 'recording')
       }
       inOrder(`round ${round}`)
-      if (mod.getState() === 'idle') expect([...h.shortcuts.keys()]).toEqual(['Ctrl+Shift+Space'])
+      if (mod.getState() === 'idle') expect([...h.shortcuts.keys()]).toEqual(ours)
       await pass(1000)
     }
     expect(started).toBe(30)
