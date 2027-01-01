@@ -193,7 +193,7 @@ afterEach(() => {
 /** Lets every timer of the app run out. */
 async function settled<T>(p: Promise<T>): Promise<T> {
   p.catch(() => {})
-  await vi.advanceTimersByTimeAsync(400_000)
+  await vi.advanceTimersByTimeAsync(16 * 60_000) // a conversation gets 15 minutes
   return p
 }
 

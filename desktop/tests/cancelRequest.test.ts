@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 /** "Cancel" ends the request that is on its way, and nobody else gets the audio. */
 const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, request: vi.fn(), fetch: vi.fn(), failed: vi.fn(), recorded: vi.fn() }))
-vi.mock('electron', () => ({ net: { request: h.request, fetch: h.fetch }, app: { isPackaged: true } }))
+vi.mock('electron', () => ({ net: { request: h.request }, app: { isPackaged: true } }))
 vi.mock('../src/main/secure/keyAccessor', () => ({ getEffectiveSettings: () => h.settings }))
 vi.mock('../src/main/usageTracker', () => ({ recordSTT: vi.fn(), estimateAudioSeconds: () => 1 }))
 vi.mock('../src/main/recordingStore', () => ({ noteAudioWentTo: vi.fn(), getRecording: vi.fn(), updateRecording: vi.fn() }))
@@ -24,9 +24,10 @@ const dictate = (): Promise<string> => withCancel(++session, () => transcribeAud
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('fetch', h.fetch) // what netFetch is in tests (setup.ts)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('cancelling a dictation', () => {
   it.each(['openai', 'elevenlabs', 'groq', 'mistral', 'deepgram'])('%s: the request is ended, and the next provider is not asked', async (id) => {

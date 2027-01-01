@@ -412,7 +412,8 @@ app.whenReady().then(() => {
     delete newSettings.sortRecipient
     delete newSettings.uncheckedKeys
     const checksOn = (s: LoadedSettings): boolean => !s.settingsUnknown && s.checkForUpdates !== false
-    const prevChecks = checksOn(loadSettings())
+    const before = loadSettings()
+    const prevChecks = checksOn(before)
     const saved = saveSettingsWithKeys(newSettings)
     if (saved.saveRecordings === false) dropDictationDrafts()
     storeUncheckedKeys()

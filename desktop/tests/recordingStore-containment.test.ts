@@ -38,6 +38,7 @@ import {
   setMaxDiskBytes,
   getMaxDiskBytes
 } from '../src/main/recordingStore'
+import { forgetSettingsForTests } from '../src/main/settingsManager'
 import { shredDataKey } from '../src/main/dataVault'
 
 const DIR = join(testDir, 'recordings')
@@ -72,6 +73,7 @@ const localDate = (ts: number): string => {
 }
 
 beforeEach(() => {
+  forgetSettingsForTests() // the folder is a new one
   clock += 10_000_000
   vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1500))
   vi.spyOn(console, 'error').mockImplementation(() => undefined)

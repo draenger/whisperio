@@ -314,7 +314,7 @@ describe('SettingsForm — settings.load() failure handling', () => {
     render(createElement(SettingsForm))
     const confirm = await screen.findByText('Use these settings')
     // Above the first tab, not below it, where nobody sees it.
-    expect(confirm.compareDocumentPosition(screen.getByText('Launch at Windows startup')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(confirm.compareDocumentPosition(screen.getByText('Start with the computer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(confirm)
     await waitFor(() => expect(screen.queryByText('Use these settings')).toBeNull())
     expect(save.mock.calls[0][0]).not.toHaveProperty('settingsUnknown')

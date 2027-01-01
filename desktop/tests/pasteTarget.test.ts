@@ -27,7 +27,7 @@ vi.mock('../src/main/dictation/nativeWindows', () => ({ nativeWindows: () => nat
 vi.mock('../src/main/dictation/overlayWindow', () => ({ isOverlayHandle: (w: number) => w === 99 }))
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => h.settings }))
 vi.mock('child_process', () => ({
-  execFile: (_f: string, args: string[], ...rest: unknown[]) => { h.keys.push([args[1], h.front]); (rest.at(-1) as (e: null) => void)(null) }
+  execFile: (_f: string, args: string[], ...rest: unknown[]) => { if (args[0] === 'key') h.keys.push([args[1], h.front]); (rest.at(-1) as (e: null) => void)(null) }
 }))
 vi.mock('electron', () => ({
   app: { isPackaged: true },
