@@ -94,7 +94,7 @@ export function getEffectiveSettings(): AppSettings {
  * "removed". The file may be free again by now, so a stored key that `seen` lacks counts as well.
  */
 export const unreadableKeys = (seen: AppSettings): ProviderKeyField[] =>
-  PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && (isKeyUnreadable(f) || (!seen[f] && getKey(f) !== null)))
+  PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && isKeyUnreadable(f, !seen[f]))
 
 /**
  * Write (or clear) a single provider-key field to the key store, with a

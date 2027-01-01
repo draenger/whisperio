@@ -236,6 +236,21 @@ describe('SettingsForm — settings.load() failure handling', () => {
     fireEvent.click(screen.getByText('Try again'))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(field.value).toBe('sk-new')
+    expect(save.mock.calls[1][0]).toMatchObject({ openaiApiKey: 'sk-new' }) // not saved the first time, so sent again
+  })
+
+  it('a key that was typed, saved and then removed is sent as removed', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiApiKey: '' }) })
+    const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    fireEvent.click(screen.getAllByText('On')[0].previousElementSibling!)
+    const field = screen.getByPlaceholderText('sk-...')
+    fireEvent.change(field, { target: { value: 'sk-new' } })
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy())
+    fireEvent.change(field, { target: { value: '' } })
+    await waitFor(() => expect(save.mock.calls.at(-1)![0]).toMatchObject({ openaiApiKey: '' }))
   })
 
   it('clears the loading state and shows a retry screen when settings.load() rejects', async () => {

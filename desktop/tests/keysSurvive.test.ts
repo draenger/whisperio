@@ -1,10 +1,10 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 /** keyAccessor and keyStore together, on real files; only the OS encryption and the lock on the file are made up. */
-const h = vi.hoisted(() => ({ dir: '', busyReads: 0 }))
+const h = vi.hoisted(() => ({ dir: '', busyReads: 0, busyOnRead: 0 }))
 vi.mock('electron', () => ({
   app: { getPath: () => h.dir },
   safeStorage: {
@@ -17,8 +17,8 @@ vi.mock('electron', () => ({
 vi.mock('fs', async (original) => {
   const fs = await original<typeof import('fs')>()
   const readFileSync = (path: string, ...rest: unknown[]): unknown => {
-    if (String(path).endsWith('provider-keys.enc.json') && h.busyReads > 0) {
-      h.busyReads--
+    if (String(path).endsWith('provider-keys.enc.json') && (h.busyReads > 0 || (h.busyOnRead > 0 && --h.busyOnRead === 0))) {
+      if (h.busyReads > 0) h.busyReads--
       throw Object.assign(new Error('busy'), { code: 'EBUSY' })
     }
     return (fs.readFileSync as (...a: unknown[]) => unknown)(path, ...rest)
@@ -33,6 +33,7 @@ const store = (): string => readFileSync(join(h.dir, 'provider-keys.enc.json'), 
 beforeEach(() => {
   h.dir = mkdtempSync(join(tmpdir(), 'whisperio-keys-'))
   h.busyReads = 0
+  h.busyOnRead = 0
   _resetSessionKeysForTests()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -62,6 +63,13 @@ describe('API keys while the file with them is held by another program', () => {
     expect(unreadableKeys(getEffectiveSettings())).toEqual([])
   })
 
+  it('also when the file is held, free, and held again', () => {
+    h.busyReads = 1
+    const seen = getEffectiveSettings()
+    h.busyOnRead = 3
+    expect(unreadableKeys(seen)).toContain('openaiApiKey')
+  })
+
   it('a new key is used now, and the other stored keys stay', () => {
     h.busyReads = Infinity
     saveSettingsWithKeys({ openaiApiKey: 'sk-2' })
@@ -69,6 +77,26 @@ describe('API keys while the file with them is held by another program', () => {
     expect(getEffectiveSettings()).toMatchObject({ openaiApiKey: 'sk-2', groqApiKey: 'gsk-1' })
     _resetSessionKeysForTests()
     expect(getEffectiveSettings()).toMatchObject({ openaiApiKey: 'sk-1', groqApiKey: 'gsk-1' })
+  })
+
+  it('a key typed later wins over the one that could not be stored', () => {
+    h.busyReads = Infinity
+    saveSettingsWithKeys({ openaiApiKey: 'sk-2' })
+    expect(unreadableKeys(getEffectiveSettings())).not.toContain('openaiApiKey') // shown, so not unreadable
+    h.busyReads = 0
+    saveSettingsWithKeys({ openaiApiKey: 'sk-3' })
+    _resetSessionKeysForTests()
+    expect(getEffectiveSettings().openaiApiKey).toBe('sk-3')
+  })
+
+  it('a damaged file is left alone by other settings, and does not stop a new key from being stored', () => {
+    const file = join(h.dir, 'provider-keys.enc.json')
+    writeFileSync(file, store().slice(0, 30))
+    saveSettingsWithKeys({ restoreClipboard: true })
+    expect(store()).toHaveLength(30)
+    saveSettingsWithKeys({ openaiApiKey: 'sk-2' })
+    _resetSessionKeysForTests()
+    expect(getEffectiveSettings().openaiApiKey).toBe('sk-2')
   })
 
   it('a new key that could not be stored is stored with the next change of any setting', () => {

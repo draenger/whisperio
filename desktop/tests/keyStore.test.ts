@@ -33,7 +33,7 @@ vi.mock('fs', () => ({
 }))
 
 import { app, safeStorage } from 'electron'
-import { isKeyUnreadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
+import { dropWrappedEntry, isKeyUnreadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
 
 const STORE_PATH = join('/mock/userData', 'provider-keys.enc.json')
 
@@ -112,6 +112,7 @@ describe('keyStore', () => {
       busy()
       expect(() => setKey('groqApiKey', 'gsk-2')).toThrow()
       expect(() => deleteKey('groqApiKey')).toThrow()
+      expect(() => dropWrappedEntry('groqApiKey')).toThrow()
       expect(disk[STORE_PATH]).toBe(before)
     })
 
