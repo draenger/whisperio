@@ -45,12 +45,13 @@ function HotkeyInput({
   return (
     <div style={{
       display: 'flex',
+      flexWrap: 'wrap', // with big text in a narrow window the keys go below the name
       alignItems: 'center',
-      gap: '12px',
+      gap: '6px 12px',
       padding: '10px 0',
       borderTop: first ? 'none' : `1px solid ${theme.border}`
     }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: '1 1 76px', minWidth: 0 }}>
         <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>{label}</div>
         {!value && !isRecording && placeholder && (
           <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '2px' }}>{placeholder}</div>

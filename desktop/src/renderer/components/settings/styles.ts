@@ -18,7 +18,7 @@ export function makeStyles(theme: Theme) {
       overflowX: 'hidden' as const
     },
     sidebar: {
-      width: '212px',
+      width: 'clamp(164px, 32%, 212px)', // narrower only when big text leaves the page too little room
       flexShrink: 0,
       borderRight: `1px solid ${theme.border}`,
       padding: '16px 12px',

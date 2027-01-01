@@ -215,8 +215,8 @@ export function CleanupPanel({
             theme={theme}
           />
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+            <div style={{ flex: 1, minWidth: 120 }}>
               <div style={{ fontSize: '14px', fontWeight: 500, color: theme.text }}>Cleanup level</div>
               <div style={{ fontSize: '12.5px', color: theme.textMuted, marginTop: '2px' }}>
                 {CLEANUP_MODE_HINTS[cleanupMode]}

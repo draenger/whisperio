@@ -205,8 +205,9 @@ export function ProvidersTab({
                 {/* Provider row */}
                 <div style={{
                   display: 'flex',
+                  flexWrap: 'wrap', // with big text in a narrow window the buttons go below the name
                   alignItems: 'center',
-                  gap: '8px',
+                  gap: '4px 8px',
                   padding: '8px 10px',
                   borderRadius: expanded ? '8px 8px 0 0' : '8px',
                   background: enabled ? (primary ? `rgba(${theme.accentRgb}, 0.06)` : theme.inputBg) : 'transparent',
@@ -228,7 +229,7 @@ export function ProvidersTab({
                   </div>
 
                   {/* Name + desc */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ flex: '1 1 110px', minWidth: 0 }}>
                     <span style={{ fontSize: '13px', fontWeight: enabled ? 600 : 500, color: enabled ? theme.text : theme.textSecondary }}>{provider.label}</span>
                     <span style={{ fontSize: '11px', color: theme.textMuted, marginLeft: '8px' }}>{provider.desc}</span>
                     {primary && (

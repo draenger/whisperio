@@ -61,6 +61,7 @@ export function Segmented<T extends string>({
     <div
       style={{
         display: 'inline-flex',
+        flexWrap: 'wrap', // with big text in a narrow window the last choice was outside it
         padding: 3,
         gap: 2,
         borderRadius: 10,

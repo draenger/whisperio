@@ -45,8 +45,9 @@ export function StatusHeader({
   return (
     <div style={{
       display: 'flex',
+      flexWrap: 'wrap', // with big text in a narrow window
       alignItems: 'center',
-      gap: '14px',
+      gap: '6px 14px',
       padding: '10px 18px',
       background: theme.bgSecondary,
       borderBottom: `1px solid ${theme.border}`,
@@ -87,7 +88,7 @@ export function StatusHeader({
       <Divider />
 
       {/* PROVIDER CHAIN — the one part that may shorten when the window is narrow */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 140px', minWidth: 0 }}>
         <MicroLabel theme={theme}>Provider</MicroLabel>
         <span
           title={providerChain.map(providerName).join(' → ') || undefined}
@@ -99,8 +100,6 @@ export function StatusHeader({
           {providerChain.slice(1).map((id) => ` → ${providerName(id)}`)}
         </span>
       </div>
-
-      <div style={{ flex: 1 }} />
 
       {/* AI cleanup chip — only when every dictation really is cleaned up */}
       {cleanupEnabled && (

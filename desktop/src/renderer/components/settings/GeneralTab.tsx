@@ -199,8 +199,8 @@ export function GeneralTab({
 
       <div style={s.card}>
         <SectionHeader title="Appearance" s={s} theme={theme} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+          <div style={{ flex: 1, minWidth: 120 }}>
             <div style={{ fontSize: 14, fontWeight: 500, color: theme.text }}>Theme</div>
             <div style={{ fontSize: 12.5, color: theme.textMuted, marginTop: 2 }}>
               {choice === 'system' ? 'Light or dark, like the rest of your system' : choice === 'light' ? 'Always light' : 'Always dark'}
@@ -219,13 +219,14 @@ export function GeneralTab({
           style={{
             display: 'flex',
             alignItems: 'center',
+            flexWrap: 'wrap',
             gap: 14,
             paddingTop: 16,
             marginTop: 14,
             borderTop: `1px solid ${theme.border}`
           }}
         >
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 90 }}>
             <div style={{ fontSize: 14, fontWeight: 500, color: theme.text }}>Accent color</div>
             <div style={{ fontSize: 12.5, color: theme.textMuted, marginTop: 2 }}>
               {ACCENT_LABELS[accent]}
