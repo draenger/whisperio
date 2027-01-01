@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * A media key as the dictation hotkey, with people, headsets and other programs that do things at random moments.
  * Only the edges are made up: the keys of the system (one that another program holds cannot be registered, and one
- * that is registered already cannot be registered again), the bar, the microphone and the provider.
+ * that is registered already cannot be registered again), which ones are held down, the bar, the microphone and the
+ * provider. Without its own keyboard the test asked the real one on Windows, where nobody holds a key.
  */
 const OWN_FRAME = { senderFrame: { url: pathToFileURL(resolve(__dirname, '../src/renderer/dictation/overlay.html')).href }, sender: {} }
 
@@ -14,6 +15,7 @@ const h = vi.hoisted(() => ({
   taken: new Set<string>(),
   ipc: new Map<string, (e: unknown, ...a: unknown[]) => unknown>(),
   settings: {} as Record<string, unknown>,
+  down: new Set<string>(),
   pasted: [] as string[],
   bar: [] as Array<Record<string, unknown>>,
   toPage: (_channel: string, ..._args: unknown[]): void => {},
@@ -55,6 +57,12 @@ vi.mock('../src/main/dictation/overlayWindow', () => ({
   },
   sendToPrimaryOverlay: (channel: string, ...args: unknown[]) => h.toPage(channel, ...args)
 }))
+vi.mock('../src/main/dictation/keyHold', async (original) => {
+  const real = await original<typeof import('../src/main/dictation/keyHold')>()
+  return { ...real, watchKeyRelease: (key: string, released: () => void, more: object) => real.watchKeyRelease(key, released, {
+    ...more, platform: 'win32', ...(key.includes('Media') ? {} : { isKeyDown: () => h.down.has(key) }) // nobody can see those, and the program has to know it
+  }) }
+})
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => h.settings }))
 vi.mock('../src/main/transcribe', () => ({ canTranscribe: () => true, rewriteClipboardForCommand: vi.fn() }))
 vi.mock('../src/main/recordingStore', () => ({ getRecordings: () => [] }))
@@ -79,9 +87,21 @@ describe('a media key as the dictation hotkey, at random', () => {
   let stopped: number[]
   let cancelled: number
   let silentHeadset: boolean
+  /** How long a key of the keyboard stays down. */
+  let heldFor: () => number
+  /** Dictations that were a tap by accident in "Hold to talk": they are meant to go. */
+  let tapped: number[]
+  let isTap: boolean
   const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
   const press = (key: string | null | undefined): void => {
     if (!key || (silentHeadset && MEDIA.includes(key) && started.length > stopped.length)) return
+    if (h.down.has(key)) return // it cannot go down twice
+    if (!MEDIA.includes(key)) {
+      const ms = heldFor()
+      if (mod.getState() === 'idle') isTap = ms < 200 && h.settings.hotkeyMode === 'hold' && !MEDIA.includes(mod.getHotkeyStatus().dictation.active ?? '')
+      h.down.add(key)
+      setTimeout(() => h.down.delete(key), ms)
+    } else if (mod.getState() === 'idle') isTap = false
     void h.shortcuts.get(key)?.()
   }
   const use = (key: string, more = {}): void => {
@@ -93,11 +113,14 @@ describe('a media key as the dictation hotkey, at random', () => {
     for (const how of ['log', 'warn', 'error'] as const) vi.spyOn(console, how).mockImplementation(() => {})
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     vi.resetModules()
-    Object.assign(h, { shortcuts: new Map(), taken: new Set(), ipc: new Map(), pasted: [], bar: [], barAfter: () => 0, readyAfter: () => 0 })
+    Object.assign(h, { shortcuts: new Map(), taken: new Set(), ipc: new Map(), down: new Set(), pasted: [], bar: [], barAfter: () => 0, readyAfter: () => 0 })
     started = []
     stopped = []
     cancelled = 0
     silentHeadset = false
+    heldFor = () => 50
+    tapped = []
+    isTap = false
     mod = await import('../src/main/dictation/hotkeyManager')
   })
   afterEach(() => {
@@ -106,16 +129,21 @@ describe('a media key as the dictation hotkey, at random', () => {
     vi.restoreAllMocks()
   })
 
-  it.each(Array.from({ length: 50 }, (_, i) => i + 1))('run %i: nothing starts or ends twice, and no dictation is lost', async (seed) => {
+  it.each(Array.from({ length: Number(process.env.MEDIA_KEY_RUNS ?? 50) }, (_, i) => i + 1))('run %i: nothing starts or ends twice, and no dictation is lost', async (seed) => {
     const roll = dice(seed * 7919)
     let media = MEDIA[seed % 4]
     let latency = (): number => 50 + roll(2500)
     h.barAfter = () => roll(200)
     h.readyAfter = () => roll(3) * roll(60)
     silentHeadset = roll(3) === 0
+    const hand = dice(seed * 104729)
+    heldFor = () => (hand(3) === 0 ? hand(200) : 300 + hand(3000))
     h.toPage = (channel, ...args) => {
       const id = args[0] as number
-      if (channel === 'dictation:activate') started.push(id)
+      if (channel === 'dictation:activate') {
+        started.push(id)
+        if (isTap) tapped.push(id)
+      }
       if (channel === 'dictation:cancel') cancelled++
       if (channel === 'dictation:deactivate') {
         stopped.push(id)
@@ -151,6 +179,7 @@ describe('a media key as the dictation hotkey, at random', () => {
       if (MEDIA.includes(active!)) expect(h.shortcuts.has(backup!), 'the one from the keyboard works too').toBe(true)
     }
     latency = () => 100
+    await pass(4000) // the last press may still be opening the microphone, and its key may be down
     if (mod.getState() === 'recording') press(mod.getHotkeyStatus().dictation.backup ?? mod.getHotkeyStatus().dictation.active)
     await pass(60_000)
     expect(mod.getState()).toBe('idle')
@@ -158,9 +187,10 @@ describe('a media key as the dictation hotkey, at random', () => {
     expect(stopped, 'ended once each').toEqual([...new Set(stopped)])
     expect(stopped.every((id) => started.includes(id))).toBe(true)
     expect(h.pasted, 'pasted once each').toEqual([...new Set(h.pasted)])
-    // Only the second press after the question "Press again to cancel" may take a text away.
+    // Only the second press after the question "Press again to cancel" may take a text away, or a key that was only tapped.
     const asked = h.bar.filter((b) => typeof b.notice === 'string').length
-    expect(started.length - h.pasted.length).toBeLessThanOrEqual(asked)
+    const lost = started.filter((id) => !h.pasted.includes(`text ${id}`) && !tapped.includes(id))
+    expect(lost.length, `lost: ${lost}`).toBeLessThanOrEqual(asked)
     expect(started.length).toBeGreaterThan(0)
   })
 
