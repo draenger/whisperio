@@ -5,6 +5,8 @@ import { guard, guardOn, isTrustedAppUrl, MAX_TRANSCRIPTION, sanitizeRecordingUp
 import { initDictation, cleanupDictation, reRegisterHotkeys, pauseHotkeys, resumeHotkeys, cliToggle, cliSend, cliStart, cliStop, cliCancel, startConversation, getConversationState, setConversationListener, getHotkeyStatus, setHotkeyListener, setMicSignListener, stopRecording, holdUnsavedAudio, audioFailed, setUnsavedActions, pauseConversation } from './dictation'
 import { releaseAudio, type UnsavedAudio } from './dictation/unsaved'
 import { checkProviderKey, keyPageUrl } from './providerKeys'
+import { keyFromWindow, keysFromWindow, settingsFromWindow, withoutKeys } from './secure/keysForWindows'
+import { isSavedKey } from '../shared/savedKey'
 import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
@@ -251,6 +253,8 @@ async function deleteOldRecordings(): Promise<void> {
 const withDraftsLeft = <T extends ShredReport>(report: T, left: number): T =>
   left === 0 ? report : { ...report, undeleted: report.undeleted + left, plaintext: true }
 
+const storedSettings = (): LoadedSettings => getEffectiveSettings('show')
+
 /** So that a wrong key is not "Ready" after the next start. */
 function storeUncheckedKeys(): void {
   try {
@@ -404,9 +408,8 @@ app.whenReady().then(() => {
   // Register settings IPC handlers. load/save go through the key-accessor
   // (secure/keyAccessor.ts) rather than settingsManager directly, so
   // provider API keys are composed with the encrypted key store — see that
-  // module's doc comment. AppSettings' shape is unchanged; the renderer
-  // can't tell the difference except that the values it saves may now rest
-  // in the key store instead of settings.json.
+  // module's doc comment. The windows never get a stored key, only how it
+  // ends (secure/keysForWindows.ts).
   setSecureStorageWarningListener((message) => {
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send('settings:secure-storage-warning', message)
@@ -415,12 +418,12 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:load', guard(() => {
     const settings = getEffectiveSettings('show')
     rememberKnownKeys(settings)
-    return { ...settings, unreadableKeys: unreadableKeys(settings) }
+    return { ...withoutKeys(settings), unreadableKeys: unreadableKeys(settings) }
   }))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
     // encryptHistory is owned by history:encryption:set (which proves the key works and rewrites the
     // index). The generic setter must never flip it, so drop it from whatever the renderer sent.
-    const newSettings = { ...(incoming as Parameters<typeof saveSettingsWithKeys>[0]) }
+    const newSettings = settingsFromWindow(incoming as Parameters<typeof saveSettingsWithKeys>[0], storedSettings)
     delete newSettings.encryptHistory
     delete (newSettings as { unreadableKeys?: unknown }).unreadableKeys
     // Who the user agreed to send a day to. Only the answer to that question may change it (daySummary.ts).
@@ -454,7 +457,7 @@ app.whenReady().then(() => {
       reRegisterHotkeys()
     }
     rebuildMenu() // it shows "Hold to talk"
-    return saved
+    return withoutKeys(saved)
   }))
   // Tells the renderer whether OS secure storage is usable, so it can show
   // an honest hint next to API key fields ("keys are encrypted..." vs.
@@ -467,12 +470,13 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
     process.platform === 'darwin' ? systemPreferences.askForMediaAccess('microphone') : true
   ))
-  ipcMain.handle('providers:checkKey', guard(async (_e, provider: unknown, key: unknown) => {
+  ipcMain.handle('providers:checkKey', guard(async (_e, provider: unknown, sent: unknown) => {
+    const key = keyFromWindow(sent, `${String(provider)}ApiKey`, storedSettings)
     const answer = await checkProviderKey(provider, key)
     if (answer.ok !== null) noteKeyAnswer(String(provider), key, answer.ok ? 'accepted' : 'refused')
     return answer
   }))
-  ipcMain.handle('providers:keyStates', guard((_e, keys: unknown) => keyStates(keys)))
+  ipcMain.handle('providers:keyStates', guard((_e, keys: unknown) => keyStates(keysFromWindow(keys, storedSettings))))
   setKeyStateListener(() => {
     sendToAllWindows('providers:key-states')
     storeUncheckedKeys()
@@ -512,7 +516,7 @@ app.whenReady().then(() => {
   // (see context.ts), never worse than the processName-only default.
   ipcMain.handle('context:enableWindowTitleMatching', guard(async () => {
     await getActiveContext({ includeWindowTitle: true }).catch(() => null)
-    return saveSettings({ windowTitlePermissionEnabled: true })
+    return withoutKeys(saveSettings({ windowTitlePermissionEnabled: true }))
   }))
 
   // GitHub secret-store IPC handlers. All GitHub network I/O + the token + the
@@ -879,7 +883,10 @@ app.whenReady().then(() => {
     return { ...getParakeetModelStatus(), runtimeInstalled: isParakeetRuntimeInstalled() }
   }))
 
-  ipcMain.handle('server:check', guard((_e, address: unknown, key: unknown, keyServer: unknown, model: unknown) => checkOwnServer(address, key, keyServer, model)))
+  ipcMain.handle('server:check', guard((_e, address: unknown, key: unknown, keyServer: unknown, model: unknown) =>
+    // A stored key belongs to the server that is stored with it, whatever the window says.
+    checkOwnServer(address, keyFromWindow(key, 'sttApiKey', storedSettings), isSavedKey(key) ? storedSettings().sttApiKeyServer : keyServer, model)
+  ))
   ipcMain.handle('server:status', guard(() => getServerStatus()))
   ipcMain.handle('server:start', guard(async (_e, modelFilename: string) => {
     setServerStatusCallback((status) => {
