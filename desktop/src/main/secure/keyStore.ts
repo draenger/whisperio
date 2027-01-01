@@ -152,24 +152,14 @@ export function deleteKey(name: string): void {
   writeStore(store)
 }
 
-/** Whether every stored key can be read now. */
-export function allKeysReadable(): boolean {
-  try {
-    if (!existsSync(storePath())) return true
-    const store = JSON.parse(readFileSync(storePath(), 'utf-8')) as EncryptedStore
-    return Object.keys(store).every((name) => getKey(name) !== null)
-  } catch {
-    return false
-  }
-}
-
-/** There is a stored key, or a file that may hold one, and it cannot be read now: unknown, not empty. */
-export function isKeyUnreadable(name: string): boolean {
+/** There is a stored key, or a file that may hold one, and it cannot be read now: unknown, not empty.
+ * `cameEmpty`: the caller has just read it as empty, so an entry in the file is enough. */
+export function isKeyUnreadable(name: string, cameEmpty = false): boolean {
   if (!isEncryptionAvailable()) return false
   try {
     if (!existsSync(storePath())) return false
     const store = JSON.parse(readFileSync(storePath(), 'utf-8')) as EncryptedStore
-    return !!store[name] && getKey(name) === null
+    return !!store[name] && (cameEmpty || getKey(name) === null)
   } catch {
     return true
   }

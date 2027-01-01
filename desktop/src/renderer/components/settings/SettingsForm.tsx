@@ -368,7 +368,7 @@ export function SettingsForm(): ReactElement {
   }, [loadDevices])
 
   // --- Save ---
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (): Promise<boolean> => {
     // Built as a plain `const` (not passed inline) so the AI Cleanup fields —
     // not yet on preload's AppSettings type, see SettingsWithCleanup above —
     // don't trip TS's excess-property check the way an inline object literal
@@ -448,7 +448,7 @@ export function SettingsForm(): ReactElement {
     ).then(() => true, () => false)
     setSaveError(!ok)
     setKeysRefused(keyWarning.current)
-    if (!ok) return
+    if (!ok) return false
     knownKeys.current = keysOf(payload)
     askWindows()
     setSaved(true)
@@ -456,6 +456,7 @@ export function SettingsForm(): ReactElement {
     // affordance contract (1400ms) — the footer flips back to the resting
     // "Changes save automatically" copy after this.
     setTimeout(() => setSaved(false), 1400)
+    return true
   }, [
     providerChain, apiKey, openaiBaseUrl, whisperModel, elevenlabsApiKey, replicateApiKey, sttReplicateModel,
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
@@ -471,7 +472,7 @@ export function SettingsForm(): ReactElement {
   // load so we don't write straight back what we just read.
   const didAutoSaveInit = useRef(false)
   /** Saves the last change; null when there is nothing to save. */
-  const unsaved = useRef<(() => Promise<void>) | null>(null)
+  const unsaved = useRef<(() => Promise<unknown>) | null>(null)
   const saveNow = useCallback(() => {
     const save = unsaved.current
     unsaved.current = null
@@ -487,6 +488,11 @@ export function SettingsForm(): ReactElement {
     const t = setTimeout(saveNow, 400)
     return () => clearTimeout(t)
   }, [handleSave, loading, saveNow])
+  /** Save first: loading puts back what is stored, over a key typed just now. The save that waits for the 400 ms must not come after the loading. */
+  const saveAndLoad = (): void => {
+    unsaved.current = null
+    void handleSave().then((ok) => { if (ok) void loadSettings(); else unsaved.current = handleSave })
+  }
   // The window may close before the 400 ms are over. The message to the main process still leaves from here.
   useEffect(() => {
     window.addEventListener('beforeunload', saveNow)
@@ -754,7 +760,7 @@ export function SettingsForm(): ReactElement {
                       Stored API keys cannot be read right now, so some fields are empty. Nothing was deleted. Try again, or type
                       a key to replace the stored one.
                       <div style={{ marginTop: 8 }}>
-                        <button onClick={() => void loadSettings()} style={s.button as React.CSSProperties}>Try again</button>
+                        <button onClick={saveAndLoad} style={s.button as React.CSSProperties}>Try again</button>
                       </div>
                     </div>
                   )}

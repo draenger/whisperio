@@ -1,6 +1,6 @@
 import { shell } from 'electron'
 import { loadSettings, saveSettings, type AppSettings } from './settingsManager'
-import { isSessionOnlyKey, storedKeysReadable, getEffectiveSettings, saveSettingsWithKeys } from './secure/keyAccessor'
+import { isSessionOnlyKey, unreadableKeys, getEffectiveSettings, saveSettingsWithKeys } from './secure/keyAccessor'
 import {
   isVaultAvailable,
   sealForRepo,
@@ -232,7 +232,8 @@ export async function pushSecrets(opts: PushOptions = {}): Promise<SyncResult> {
   const branch = settings.githubBranch || undefined
 
   // An unreadable key looks like an empty one, and would replace the good copy in the repository.
-  if (!storedKeysReadable()) throw new Error('Some API keys on this computer cannot be read right now, so nothing was pushed. Please try again.')
+  const unreadable: readonly string[] = unreadableKeys(settings)
+  if (SECRET_KEYS.some((k) => unreadable.includes(k))) throw new Error('Some API keys on this computer cannot be read right now, so nothing was pushed. Please try again.')
 
   const payload = {
     schema: 'whisperio.secrets/1',

@@ -33,7 +33,7 @@ vi.mock('fs', () => ({
 }))
 
 import { app, safeStorage } from 'electron'
-import { isKeyUnreadable, allKeysReadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
+import { dropWrappedEntry, isKeyUnreadable, getKey, setKey, deleteKey, listKeys, isEncryptionAvailable } from '../src/main/secure/keyStore'
 
 const STORE_PATH = join('/mock/userData', 'provider-keys.enc.json')
 
@@ -114,16 +114,6 @@ describe('keyStore', () => {
       expect(disk[STORE_PATH]).toBe(before)
     })
 
-    it('is not the same as one without keys', () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      expect(allKeysReadable()).toBe(true)
-      setKey('openaiApiKey', 'sk-1')
-      expect(allKeysReadable()).toBe(true)
-      held()
-      expect(allKeysReadable()).toBe(false)
-      mockReadFileSync.mockReturnValue('{ damaged')
-      expect(allKeysReadable()).toBe(false)
-    })
   })
 
   describe('a key that cannot be read now', () => {
@@ -137,6 +127,7 @@ describe('keyStore', () => {
       busy()
       expect(() => setKey('groqApiKey', 'gsk-2')).toThrow()
       expect(() => deleteKey('groqApiKey')).toThrow()
+      expect(() => dropWrappedEntry('groqApiKey')).toThrow()
       expect(disk[STORE_PATH]).toBe(before)
     })
 

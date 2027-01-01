@@ -398,7 +398,7 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:load', guard(() => {
     const settings = getEffectiveSettings()
     rememberKnownKeys(settings)
-    return { ...settings, unreadableKeys: unreadableKeys() }
+    return { ...settings, unreadableKeys: unreadableKeys(settings) }
   }))
   ipcMain.handle('settings:save', guard((_event, incoming) => {
     // encryptHistory is owned by history:encryption:set (which proves the key works and rewrites the

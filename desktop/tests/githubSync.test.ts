@@ -17,11 +17,11 @@ vi.mock('../src/main/settingsManager', () => ({
 const saveSettingsWithKeys = vi.fn()
 // Keys held in the OS secure store (overlaid by getEffectiveSettings); null = no overlay.
 let secureKeys: Record<string, string> | null = null
-let readable = true
+let unreadable: string[] = []
 let sessionOnly: string[] = []
 vi.mock('../src/main/secure/keyAccessor', () => ({
   saveSettingsWithKeys: (p: unknown) => saveSettingsWithKeys(p),
-  storedKeysReadable: () => readable,
+  unreadableKeys: () => unreadable,
   isSessionOnlyKey: (k: string) => sessionOnly.includes(k),
   getEffectiveSettings: () => (secureKeys ? { ...settings, ...secureKeys } : settings)
 }))
@@ -85,7 +85,7 @@ beforeEach(() => {
   vi.useRealTimers()
   settings = { githubUser: '', githubRepo: 'o/r', githubBranch: 'dev', openaiApiKey: 'sk-openai', elevenlabsApiKey: 'el-key' }
   storedToken = TOKEN
-  readable = true
+  unreadable = []
   sessionOnly = []
   vault.available = true
   store.isClientConfigured.mockReturnValue(true)
@@ -296,7 +296,7 @@ describe('pushSecrets', () => {
 
   it('does not replace the good copy when the keys here cannot be read', async () => {
     const s = await load()
-    readable = false
+    unreadable = ['openaiApiKey']
     await expect(s.pushSecrets()).rejects.toThrow('nothing was pushed')
     expect(store.writeRemoteBlob).not.toHaveBeenCalled()
   })

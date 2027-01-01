@@ -234,6 +234,29 @@ describe('SettingsForm — settings.load() failure handling', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
+  it('"Try again" saves a typed key first, and keeps it in the field when it cannot be saved', async () => {
+    const load = vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiApiKey: '', unreadableKeys: ['openaiApiKey'] })
+    mockCoreApi({ load })
+    const save = window.api.settings.save as unknown as ReturnType<typeof vi.fn>
+    save.mockRejectedValue(new Error('locked'))
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Providers'))
+    const field = screen.getByLabelText('OpenAI API Key') as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'sk-new' } })
+    fireEvent.click(screen.getByText('Try again'))
+    await waitFor(() => expect(screen.getByText(/changes not saved/)).toBeTruthy())
+    expect(save.mock.calls[0][0]).toMatchObject({ openaiApiKey: 'sk-new' })
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(field.value).toBe('sk-new')
+
+    save.mockResolvedValue({})
+    load.mockResolvedValue({ providerChain: ['openai'], openaiApiKey: 'sk-new', unreadableKeys: [] })
+    fireEvent.click(screen.getByText('Try again'))
+    await waitFor(() => expect(screen.queryByText('Try again')).toBeNull())
+    expect(save.mock.calls.at(-1)![0]).toMatchObject({ openaiApiKey: 'sk-new' }) // not saved the first time, so sent again
+  })
+
   it('clears the loading state and shows a retry screen when settings.load() rejects', async () => {
     mockCoreApi({ load: vi.fn().mockRejectedValue(new Error('IPC not wired yet')) })
     render(createElement(SettingsForm))

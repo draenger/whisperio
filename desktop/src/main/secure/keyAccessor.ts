@@ -1,6 +1,5 @@
 import { loadSettings, saveSettings, areSettingsUnavailable, type AppSettings } from '../settingsManager'
 import {
-  allKeysReadable,
   getKey,
   setKey,
   deleteKey,
@@ -96,11 +95,12 @@ export const KEY_NOT_DELETED =
 /** Stored only until the app is closed, because the key store refused it. */
 export const isSessionOnlyKey = (field: string): boolean => !!sessionKeys.get(field as ProviderKeyField)
 
-/** False when a stored key cannot be read, so that an empty one must not pass for "there is none". */
-export const storedKeysReadable = (): boolean => !isEncryptionAvailable() || allKeysReadable()
-
-/** Keys that are stored but cannot be read now. Settings show them as empty, and must not take that for "removed". */
-export const unreadableKeys = (): ProviderKeyField[] => PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && isKeyUnreadable(f))
+/**
+ * Keys that are stored but could not be read for `seen`. Settings show them as empty, and must not take that for
+ * "removed". The file may be free again by now, so a stored key that `seen` lacks counts as well.
+ */
+export const unreadableKeys = (seen: AppSettings): ProviderKeyField[] =>
+  PROVIDER_KEY_FIELDS.filter((f) => !sessionKeys.has(f) && isKeyUnreadable(f, !seen[f]))
 
 /**
  * Write (or clear) a single provider-key field to the key store, with a
@@ -158,6 +158,8 @@ export function saveSettingsWithKeys(partial: Partial<AppSettings>): AppSettings
   if (areSettingsUnavailable()) {
     throw new Error('Settings file could not be read; refusing to overwrite it. Try again shortly.')
   }
+  // What the store refused earlier, a new key or a removal, is in memory only. Settings do not send it again, so try it here.
+  if (isEncryptionAvailable()) partial = { ...Object.fromEntries(sessionKeys), ...partial }
   const jsonPatch: Partial<AppSettings> = { ...partial }
   if (isEncryptionAvailable()) {
     let sessionOnly = false
