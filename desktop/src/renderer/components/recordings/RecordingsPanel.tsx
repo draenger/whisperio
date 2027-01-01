@@ -28,7 +28,7 @@ import { makeStyles } from './styles'
 /** So many recordings are drawn at first, and more each time the end comes near: thousands at once take seconds. */
 const ROWS = 100
 /** Each time a bit more than the last: every step draws the whole list again, and fifty of them to the end of 5000 took 17 seconds. */
-const moreRows = (rows: number): number => rows + Math.max(ROWS, Math.round(rows / 2))
+const moreRows = (rows: number): number => Math.max(ROWS, Math.round(rows / 2))
 
 const CLEANUP_UNREACHABLE_HINT = 'The AI gave no usable answer. Your text is unchanged.'
 const CLEANUP_TIMEOUT_HINT = 'The AI took too long. Your text is unchanged.'
@@ -59,7 +59,8 @@ export function RecordingsView(): ReactElement {
   const [recordings, setRecordings] = useState<RecordingEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [historyUnreadable, setHistoryUnreadable] = useState(false)
-  const [rows, setRows] = useState(ROWS)
+  /** Which recordings are drawn. After "End" it is only the last ones. */
+  const [span, setSpan] = useState({ from: 0, to: ROWS })
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [deleteAllConfirm, setDeleteAllConfirm] = useState(false)
   // Per-day "Delete this day" confirm state (recordings:deleteByDate) — keyed
@@ -177,6 +178,7 @@ export function RecordingsView(): ReactElement {
   const [customCategories, setCustomCategories] = useState<CustomCategory[]>([])
   const categories = allCategories(customCategories)
   const [category, setCategory] = useState<string | null>(null)
+  useEffect(() => setSpan({ from: 0, to: ROWS }), [category])
   const loadCategories = useCallback(async () => {
     try {
       setCustomCategories(await window.api.recordings.categories())
@@ -635,6 +637,24 @@ export function RecordingsView(): ReactElement {
   // The last recording of the shown category may be gone: then everything is shown again.
   const shownCategory = category !== null && categoryCounts[category] ? category : null
   const shown = shownCategory === null ? recordings : recordings.filter((r) => r.category === shownCategory)
+  const to = Math.min(span.to, shown.length)
+  const from = Math.min(span.from, Math.max(0, to - ROWS)) // fewer are left than before
+  const older = (): void => setSpan({ from, to: to + moreRows(to - from) })
+  const newer = (): void => setSpan({ from: Math.max(0, from - moreRows(to - from)), to })
+  /** Draws what a key is about to go to. True when it went there, because the recording it came from may not be drawn now. */
+  const drawFor = (key: string, id: string): boolean => {
+    if (!id.startsWith('recording-')) return false
+    const jump = (next: typeof span, target: RecordingEntry): boolean => {
+      flushSync(() => setSpan(next))
+      document.getElementById(`recording-${target.id}`)?.focus()
+      return true
+    }
+    if (key === 'End' && to < shown.length) return jump({ from: Math.max(0, shown.length - ROWS), to: shown.length }, shown[shown.length - 1])
+    if (key === 'Home' && from > 0) return jump({ from: 0, to: ROWS }, shown[0])
+    if (key === 'ArrowDown' && to < shown.length && id === `recording-${shown[to - 1]?.id}`) flushSync(older)
+    else if (key === 'ArrowUp' && from > 0 && id === `recording-${shown[from]?.id}`) flushSync(newer)
+    return false
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -795,13 +815,14 @@ export function RecordingsView(): ReactElement {
         id="recordings-list"
         tabIndex={-1}
         onKeyDown={(e) => {
-          // "End" means the last recording, also when it is not drawn yet.
-          if (e.key === 'End' && rows < shown.length && (e.target as HTMLElement).id.startsWith('recording-')) flushSync(() => setRows(shown.length))
-          walkRows(e)
+          const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
+          if (plain && drawFor(e.key, (e.target as HTMLElement).id)) e.preventDefault()
+          else walkRows(e)
         }}
         onScroll={(e) => {
           const { scrollTop, clientHeight, scrollHeight } = e.currentTarget
-          if (rows < shown.length && scrollHeight - scrollTop - clientHeight < 1500) setRows(moreRows(rows))
+          if (to < shown.length && scrollHeight - scrollTop - clientHeight < 1500) older()
+          else if (from > 0 && scrollTop < 1500) newer() // the browser keeps the place
         }}
         style={{ ...s.scrollArea, outline: 'none' }}
       >
@@ -861,6 +882,9 @@ export function RecordingsView(): ReactElement {
               </button>
             </div>
           )}
+          {!searchActive && from > 0 && (
+            <button style={{ ...s.toolbarButton, alignSelf: 'center' }} onClick={newer}>Show newer recordings</button>
+          )}
           {searchActive ? null : recordings.length === 0 && !historyUnreadable ? (
             <div style={s.emptyState}>
               <div style={{
@@ -900,7 +924,7 @@ export function RecordingsView(): ReactElement {
               const dayWithText = new Set(recordings.filter((r) => r.status === 'completed' && r.transcription?.trim()).map((r) => dayKeyOf(r.timestamp)))
               let lastDayKey: string | null = null
 
-              return shown.slice(0, rows).map((rec) => {
+              return shown.slice(from, to).map((rec) => {
                 const dayKey = dayKeyOf(rec.timestamp)
                 const showDayHeader = dayKey !== lastDayKey
                 lastDayKey = dayKey
@@ -999,8 +1023,8 @@ export function RecordingsView(): ReactElement {
               })
             })()
           )}
-          {!searchActive && rows < shown.length && (
-            <button style={{ ...s.toolbarButton, alignSelf: 'center' }} onClick={() => setRows(moreRows(rows))}>Show older recordings</button>
+          {!searchActive && to < shown.length && (
+            <button style={{ ...s.toolbarButton, alignSelf: 'center' }} onClick={older}>Show older recordings</button>
           )}
         </div>
       </div>
