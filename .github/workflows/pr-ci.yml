@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        trial: [install, update, update-not-started, update-from-app]
+        trial: [install, update, update-not-started, update-from-app, update-cancelled]
     defaults:
       run:
         shell: bash
