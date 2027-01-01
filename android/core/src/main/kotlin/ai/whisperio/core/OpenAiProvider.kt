@@ -7,13 +7,15 @@ import okhttp3.OkHttpClient
  *
  * [baseUrl] null/blank = official API. A custom base must pass [BaseUrlPolicy]; the caller should
  * then supply [HttpClients.localClient] (the default client is TLS-only). Tests pass a
- * MockWebServer URL with a local client.
+ * MockWebServer URL with a local client, and [atOpenAi] to be treated as the official API.
  */
 class OpenAiProvider(
     private val apiKey: String?,
     private val model: String,
     baseUrl: String? = null,
     private val client: OkHttpClient = HttpClients.secureClient,
+    private val atOpenAi: Boolean = OpenAiModels.isOpenAi(baseUrl),
+    private val now: () -> Long = System::currentTimeMillis,
 ) : TranscriptionProvider {
     override val id = ProviderId.OPENAI
     private val base = baseUrl?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_BASE
@@ -23,9 +25,23 @@ class OpenAiProvider(
         val key = requireKey(id, apiKey)
         val url = baseUrlOrThrow(id, base).child("audio/transcriptions")
         ProviderCatalog.info(id).maxUploadBytes?.let { checkUploadSize(request.audio, it) }
-        val apiModel = model.trim().ifEmpty { "whisper-1" }
-        val text = client.postOpenAiStyle(id, url, key, apiModel, request, sendPrompt = true)
-        return TranscriptionResult(text, id, apiModel)
+        suspend fun ask(model: String): TranscriptionResult {
+            // The new model takes a list, and refuses both fields together.
+            val languageField = if (atOpenAi && model == OpenAiModels.SPEECH) "languages[]" else "language"
+            return TranscriptionResult(client.postOpenAiStyle(id, url, key, model, request, sendPrompt = true, languageField), id, model)
+        }
+        val wanted = OpenAiModels.current(model, atOpenAi)
+        try {
+            return ask(wanted)
+        } catch (first: ProviderError.Http) {
+            val hasOld = atOpenAi && wanted == OpenAiModels.SPEECH && now() < OpenAiModels.OLD_SPEECH_ENDS
+            if (!hasOld || first.status !in setOf(400, 404)) throw first
+            try {
+                return ask(OpenAiModels.OLD_SPEECH)
+            } catch (_: ProviderError.Http) {
+                throw first // about the model that stays
+            }
+        }
     }
 
     companion object {

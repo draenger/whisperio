@@ -21,8 +21,8 @@ data class ProviderInfo(
 object ProviderCatalog {
     val all: List<ProviderInfo> = listOf(
         ProviderInfo(
-            ProviderId.OPENAI, "OpenAI", "whisper-1",
-            listOf("whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"),
+            ProviderId.OPENAI, "OpenAI", OpenAiModels.SPEECH,
+            listOf(OpenAiModels.SPEECH),
             "https://api.openai.com/v1", usesVocabulary = true,
             maxUploadBytes = MAX_UPLOAD_BYTES,
         ),
@@ -34,8 +34,8 @@ object ProviderCatalog {
             maxUploadBytes = MAX_UPLOAD_BYTES,
         ),
         ProviderInfo(
-            ProviderId.MISTRAL, "Mistral", "voxtral-small-latest",
-            listOf("voxtral-small-latest", "voxtral-mini-latest"),
+            ProviderId.MISTRAL, "Mistral", "voxtral-small-transcribe-3",
+            listOf("voxtral-small-transcribe-3", "voxtral-mini-transcribe-3"),
             "https://api.mistral.ai/v1", usesVocabulary = false,
             maxUploadBytes = MAX_UPLOAD_BYTES,
         ),
@@ -52,8 +52,8 @@ object ProviderCatalog {
             maxUploadBytes = 100L * 1024 * 1024,
         ),
         ProviderInfo(
-            ProviderId.ASSEMBLYAI, "AssemblyAI", "universal",
-            listOf("universal", "best"),
+            ProviderId.ASSEMBLYAI, "AssemblyAI", "universal-2",
+            listOf("universal-2", "assemblyai-stt-3-7"),
             "https://api.assemblyai.com/v2", usesVocabulary = false,
             maxUploadBytes = 100L * 1024 * 1024,
         ),
@@ -66,6 +66,14 @@ object ProviderCatalog {
     )
 
     fun info(id: ProviderId): ProviderInfo = all.first { it.id == id }
+
+    /** The saved model, or its replacement when the provider has retired it. */
+    fun currentModel(id: ProviderId, saved: String, baseUrl: String?): String = when (id) {
+        ProviderId.OPENAI -> OpenAiModels.current(saved, OpenAiModels.isOpenAi(baseUrl))
+        ProviderId.MISTRAL -> MistralProvider(null, saved).apiModel()
+        ProviderId.ASSEMBLYAI -> AssemblyAiProvider(null, saved).apiModel()
+        else -> saved
+    }
 }
 
 val ProviderId.displayName: String get() = ProviderCatalog.info(this).displayName

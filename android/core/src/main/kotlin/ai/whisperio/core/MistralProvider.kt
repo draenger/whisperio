@@ -13,8 +13,10 @@ class MistralProvider(
     override val isConfigured get() = !apiKey.isNullOrBlank()
 
     internal fun apiModel(): String = when (val m = model.trim()) {
-        "", "voxtral-small" -> "voxtral-small-latest"
-        "voxtral-mini" -> "voxtral-mini-latest"
+        // The -latest names are of a chat model and of one that goes away in April 2027:
+        // https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-files (read on 2027-01-01).
+        "", "voxtral-small", "voxtral-small-latest" -> "voxtral-small-transcribe-3"
+        "voxtral-mini", "voxtral-mini-latest" -> "voxtral-mini-transcribe-3"
         else -> m
     }
 

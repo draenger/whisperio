@@ -1,6 +1,8 @@
 package ai.whisperio.android.settings
 
 import ai.whisperio.android.di.ModelCatalog
+import ai.whisperio.core.OpenAiModels
+import ai.whisperio.core.ProviderCatalog
 import ai.whisperio.android.security.SecretStore
 import ai.whisperio.core.Categories
 import ai.whisperio.core.ChainSettings
@@ -33,7 +35,7 @@ class SettingsRepository(
 ) : SettingsSource {
 
     private object K {
-        val order = stringPreferencesKey("provider_order") // "openai:whisper-1,groq:whisper-large-v3-turbo"
+        val order = stringPreferencesKey("provider_order") // "openai:gpt-transcribe,groq:whisper-large-v3-turbo"
         val fallback = booleanPreferencesKey("fallback_enabled")
         val consent = booleanPreferencesKey("cloud_consent_granted")
         val language = stringPreferencesKey("language")
@@ -141,13 +143,16 @@ class SettingsRepository(
         ProviderId.entries.map { ProviderSlot(it, catalog.defaultModel(it)) }
 
     private fun decode(p: Preferences): AppSettings {
+        val openAi = p[K.baseUrl(ProviderId.OPENAI)]
+        fun default(id: ProviderId) =
+            if (id == ProviderId.OPENAI && !OpenAiModels.isOpenAi(openAi)) OpenAiModels.ELSEWHERE else catalog.defaultModel(id)
         val saved = p[K.order].orEmpty().split(',').mapNotNull { token ->
             val id = ProviderId.fromWire(token.substringBefore(':').trim()) ?: return@mapNotNull null
-            val model = token.substringAfter(':', "").trim().ifEmpty { catalog.defaultModel(id) }
-            ProviderSlot(id, model)
+            val model = token.substringAfter(':', "").trim().ifEmpty { default(id) }
+            ProviderSlot(id, ProviderCatalog.currentModel(id, model, openAi))
         }.distinctBy { it.id }
         // Providers missing from the saved order (added in a later version) are appended with their default model.
-        val order = saved + defaultOrder().filter { d -> saved.none { it.id == d.id } }
+        val order = saved + defaultOrder().filter { d -> saved.none { it.id == d.id } }.map { it.copy(model = default(it.id)) }
         return AppSettings(
             order = order,
             baseUrls = ProviderId.entries.mapNotNull { id -> p[K.baseUrl(id)]?.takeIf { it.isNotBlank() }?.let { id to it } }.toMap(),
@@ -187,6 +192,10 @@ class SettingsRepository(
     }
 
     suspend fun setBaseUrl(id: ProviderId, url: String?) = store.edit {
+        // OpenAI's default model is not a choice for another server: that one gets its own default.
+        if (id == ProviderId.OPENAI && OpenAiModels.isOpenAi(it[K.baseUrl(id)]) && !OpenAiModels.isOpenAi(url)) {
+            it[K.order]?.let { o -> it[K.order] = o.split(',').joinToString(",") { t -> if (t == "${id.wire}:${OpenAiModels.SPEECH}") "${id.wire}:" else t } }
+        }
         if (url.isNullOrBlank()) it.remove(K.baseUrl(id)) else it[K.baseUrl(id)] = url.trim()
     }
 

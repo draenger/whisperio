@@ -10,6 +10,7 @@ import ai.whisperio.android.ui.common.SectionTitle
 import ai.whisperio.android.ui.common.keyUiText
 import ai.whisperio.android.ui.common.liveStatus
 import ai.whisperio.android.ui.common.providerLabel
+import ai.whisperio.core.OpenAiModels
 import ai.whisperio.core.ProviderId
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -185,7 +186,10 @@ fun SettingsScreen(
                     last = s.order.lastIndex,
                     id = slot.id,
                     model = slot.model,
-                    models = state.models[slot.id].orEmpty(),
+                    models = state.models[slot.id].orEmpty().let {
+                        val elsewhere = slot.id == ProviderId.OPENAI && !OpenAiModels.isOpenAi(s.baseUrls[slot.id])
+                        if (elsewhere) (OpenAiModels.chipsElsewhere + it).distinct() else it
+                    },
                     hasKey = slot.id in state.configured,
                     lost = slot.id in state.lost,
                     check = state.keyChecks[slot.id] ?: KeyUi.Idle,

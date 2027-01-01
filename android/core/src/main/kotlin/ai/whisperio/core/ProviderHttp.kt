@@ -143,10 +143,11 @@ internal suspend fun OkHttpClient.postOpenAiStyle(
     model: String,
     request: TranscriptionRequest,
     sendPrompt: Boolean,
+    languageField: String = "language",
 ): String {
     val body = formBody {
         addFormDataPart("model", model)
-        if (!isAutoLanguage(request.language)) addFormDataPart("language", request.language.trim())
+        if (!isAutoLanguage(request.language)) addFormDataPart(languageField, request.language.trim())
         if (sendPrompt && request.vocabulary.isNotBlank()) addFormDataPart("prompt", request.vocabulary)
         addAudio(request.audio)
     }

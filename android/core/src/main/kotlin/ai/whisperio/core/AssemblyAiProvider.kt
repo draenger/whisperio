@@ -1,8 +1,10 @@
 package ai.whisperio.core
 
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -26,10 +28,17 @@ class AssemblyAiProvider(
     override val isConfigured get() = !apiKey.isNullOrBlank()
 
     internal fun apiModel(): String = when (val m = model.trim()) {
-        "", "universal-2" -> "universal"
-        "universal-1" -> "best"
+        "", "universal", "universal-1", "best" -> "universal-2"
         else -> m
     }
+
+    /**
+     * For the field `speech_models`; the older `speech_model` is ignored by now. The newest model does not know every
+     * language; with a second one behind it, language detection can still pick that.
+     * https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model (read on 2027-01-01)
+     */
+    private fun apiModels(): List<String> = apiModel()
+        .let { if (it == "assemblyai-stt-3-7") listOf(it, "universal-2") else listOf(it) }
 
     override suspend fun transcribe(request: TranscriptionRequest): TranscriptionResult {
         val key = requireKey(id, apiKey)
@@ -48,7 +57,7 @@ class AssemblyAiProvider(
         val auto = isAutoLanguage(request.language)
         val json = buildJsonObject {
             put("audio_url", audioUrl)
-            put("speech_model", m)
+            putJsonArray("speech_models") { apiModels().forEach { add(it) } }
             if (auto) put("language_detection", true) else put("language_code", request.language.trim())
         }.toString()
         val create = Request.Builder().url(base.child("transcript"))

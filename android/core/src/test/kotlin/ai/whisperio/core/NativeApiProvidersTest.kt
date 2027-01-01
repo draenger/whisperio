@@ -201,7 +201,7 @@ class NativeApiProvidersTest {
         val p = AssemblyAiProvider("aai-key", "universal-2", server.base("/v2"), client, delayFn = { delays += it })
         val r = p.transcribe(req("en"))
         assertEquals("assembly text", r.text)
-        assertEquals("universal", r.model)
+        assertEquals("universal-2", r.model)
         assertEquals(listOf(2000L, 2000L, 2000L), delays)
 
         assertEquals(5, seen.size)
@@ -219,7 +219,8 @@ class NativeApiProvidersTest {
         assertTrue(create.getHeader("Content-Type")!!.startsWith("application/json"))
         val json = kotlinx.serialization.json.Json.parseToJsonElement(create.body.readUtf8()) as kotlinx.serialization.json.JsonObject
         assertEquals("https://cdn.example/audio-1", json.string("audio_url"))
-        assertEquals("universal", json.string("speech_model"))
+        assertEquals("[\"universal-2\"]", json["speech_models"].toString())
+        assertNull(json["speech_model"])
         assertEquals("en", json.string("language_code"))
         assertNull(json["language_detection"])
 
@@ -233,19 +234,19 @@ class NativeApiProvidersTest {
     @Test fun assemblyAiAutoLanguageUsesDetection() = runBlocking<Unit> {
         val seen = mutableListOf<RecordedRequest>()
         server.dispatcher = assemblyDispatcher(listOf("completed"), seen)
-        AssemblyAiProvider("k", "universal-1", server.base("/v2"), client, delayFn = {}).transcribe(req("auto"))
+        AssemblyAiProvider("k", "assemblyai-stt-3-7", server.base("/v2"), client, delayFn = {}).transcribe(req("auto"))
         val json = kotlinx.serialization.json.Json.parseToJsonElement(seen[1].body.readUtf8()) as kotlinx.serialization.json.JsonObject
-        assertEquals("best", json.string("speech_model"))
+        assertEquals("[\"assemblyai-stt-3-7\",\"universal-2\"]", json["speech_models"].toString())
         assertEquals("true", json.string("language_detection"))
         assertNull(json["language_code"])
     }
 
     @Test fun assemblyAiModelAliases() {
         fun m(s: String) = AssemblyAiProvider("k", s).apiModel()
-        assertEquals("universal", m(""))
-        assertEquals("universal", m("universal-2"))
-        assertEquals("best", m("universal-1"))
-        assertEquals("universal", m("universal"))
+        assertEquals("universal-2", m(""))
+        assertEquals("universal-2", m("universal-2"))
+        assertEquals("universal-2", m("universal-1"))
+        assertEquals("universal-2", m("universal"))
     }
 
     @Test fun assemblyAiErrorStatusIsRedactedFailure() {

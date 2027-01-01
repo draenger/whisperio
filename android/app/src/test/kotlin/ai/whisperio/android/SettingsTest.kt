@@ -136,6 +136,24 @@ class SettingsRepositoryTest {
         assertNull(r.current().autoDeleteDays)
     }
 
+    @Test fun savedModelsThatAreGoneAreReplaced() = runBlocking {
+        val r = repo()
+        r.setOrder(listOf(ProviderSlot(ProviderId.OPENAI, "whisper-1"), ProviderSlot(ProviderId.MISTRAL, "voxtral-small-latest")))
+        assertEquals(listOf("gpt-transcribe", "voxtral-small-transcribe-3"), r.current().order.take(2).map { it.model })
+        r.setBaseUrl(ProviderId.OPENAI, "https://proxy.example/v1")
+        assertEquals("whisper-1", r.current().order.first().model)
+    }
+
+    @Test fun anotherServerDoesNotInheritTheDefaultOfOpenAi() = runBlocking {
+        val r = repo()
+        r.setOrder(listOf(ProviderSlot(ProviderId.OPENAI, "gpt-transcribe")))
+        r.setBaseUrl(ProviderId.OPENAI, "https://proxy.example/v1")
+        assertEquals("whisper-1", r.current().order.first().model)
+        r.setModel(ProviderId.OPENAI, "gpt-transcribe") // chosen for that server
+        r.setBaseUrl(ProviderId.OPENAI, "https://other.example/v1")
+        assertEquals("gpt-transcribe", r.current().order.first().model)
+    }
+
     @Test fun moveReordersAndPersists() = runBlocking {
         val r = repo()
         r.move(ProviderId.GROQ, -1)

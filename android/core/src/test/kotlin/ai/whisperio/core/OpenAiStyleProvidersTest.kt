@@ -62,6 +62,45 @@ class OpenAiStyleProvidersTest {
         assertEquals(listOf("model", "file"), server.takeRequest().partNames())
     }
 
+    private fun official(model: String = "", now: Long = OpenAiModels.OLD_SPEECH_ENDS - 1) =
+        OpenAiProvider("k", model, server.base("/v1"), client, atOpenAi = true, now = { now })
+
+    @Test fun openAiItselfIsAskedForTheNewModel() = runBlocking<Unit> {
+        for (saved in listOf("", "whisper-1", "gpt-4o-transcribe")) {
+            server.enqueueJson("""{"text":"x"}""")
+            assertEquals("gpt-transcribe", official(saved).transcribe(req("pl")).model)
+            // `language` and `languages[]` together are refused.
+            assertEquals(mapOf("model" to "gpt-transcribe", "languages[]" to "pl"), server.takeRequest().fields())
+        }
+    }
+
+    @Test fun openAiOldModelIsTriedOnceWhileItExists() = runBlocking<Unit> {
+        for (code in listOf(400, 404)) {
+            server.enqueueJson("{}", code)
+            server.enqueueJson("""{"text":"old"}""")
+            assertEquals("gpt-4o-transcribe", official().transcribe(req("pl")).model)
+            server.takeRequest()
+            assertEquals(mapOf("model" to "gpt-4o-transcribe", "language" to "pl"), server.takeRequest().fields())
+        }
+        server.enqueueJson("{}", 404)
+        assertFailsWith<ProviderError.Http> { official(now = OpenAiModels.OLD_SPEECH_ENDS).transcribe(req()) }
+        server.enqueueJson("{}", 401) // a wrong key is not about the model
+        assertFailsWith<ProviderError.Http> { official().transcribe(req()) }
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test fun openAiReportsTheModelThatStaysWhenBothAreRefused() = runBlocking<Unit> {
+        server.enqueueJson("""{"error":{"message":"first"}}""", 400)
+        server.enqueueJson("""{"error":{"message":"second"}}""", 400)
+        assertTrue(assertFailsWith<ProviderError.Http> { official().transcribe(req()) }.detail.contains("first"))
+    }
+
+    @Test fun anotherServerIsAskedOnce() = runBlocking<Unit> {
+        server.enqueueJson("{}", 404)
+        assertFailsWith<ProviderError.Http> { OpenAiProvider("k", "", server.base("/v1"), client).transcribe(req()) }
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun openAiTrailingSlashBase() = runBlocking<Unit> {
         server.enqueueJson("""{"text":"x"}""")
         OpenAiProvider("k", "m", server.base("/v1") + "/", client).transcribe(req())
@@ -190,21 +229,21 @@ class OpenAiStyleProvidersTest {
         assertEquals("/v1/audio/transcriptions", rec.path)
         assertEquals("Bearer mk", rec.getHeader("Authorization"))
         assertEquals(listOf("model", "language", "file"), rec.partNames())
-        assertEquals(mapOf("model" to "voxtral-mini-latest", "language" to "fr"), rec.fields())
+        assertEquals(mapOf("model" to "voxtral-mini-transcribe-3", "language" to "fr"), rec.fields())
     }
 
     @Test fun mistralModelAliases() {
         fun m(s: String) = MistralProvider("k", s).apiModel()
-        assertEquals("voxtral-small-latest", m(""))
-        assertEquals("voxtral-small-latest", m("voxtral-small"))
-        assertEquals("voxtral-mini-latest", m("voxtral-mini"))
-        assertEquals("voxtral-small-latest", m("voxtral-small-latest"))
+        assertEquals("voxtral-small-transcribe-3", m(""))
+        assertEquals("voxtral-small-transcribe-3", m("voxtral-small"))
+        assertEquals("voxtral-mini-transcribe-3", m("voxtral-mini"))
+        assertEquals("voxtral-small-transcribe-3", m("voxtral-small-latest"))
     }
 
     @Test fun mistralAutoOmitsLanguage() = runBlocking<Unit> {
         server.enqueueJson("""{"text":"x"}""")
         MistralProvider("k", "", server.base("/v1"), client).transcribe(req("auto"))
-        assertEquals(mapOf("model" to "voxtral-small-latest"), server.takeRequest().fields())
+        assertEquals(mapOf("model" to "voxtral-small-transcribe-3"), server.takeRequest().fields())
     }
 
     @Test fun mistralNon2xx() {

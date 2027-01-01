@@ -59,12 +59,12 @@ android/
 
 | id | Request | Auth | Default model | Vocabulary sent as |
 |---|---|---|---|---|
-| `openai` | `POST {base}/audio/transcriptions` multipart (`model`, `language`?, `prompt`?, `file`). Default base `https://api.openai.com/v1`, overridable (BaseUrlPolicy). | `Authorization: Bearer` | `whisper-1` (chips `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`) | `prompt` |
+| `openai` | `POST {base}/audio/transcriptions` multipart (`model`, `language`?, `prompt`?, `file`). Default base `https://api.openai.com/v1`, overridable (BaseUrlPolicy). | `Authorization: Bearer` | `gpt-transcribe`, language sent as `languages[]`; on 400/404 once more with `gpt-4o-transcribe` until 2027-02-26. At another address: `whisper-1`, `language`, no second try | `prompt` |
 | `groq` | `POST https://api.groq.com/openai/v1/audio/transcriptions`, same fields | Bearer | `whisper-large-v3-turbo` (chip `whisper-large-v3`; iOS's `distil-whisper-large-v3-en` dropped — retired by Groq, verify against `/v1/models` during implementation) | `prompt` |
-| `mistral` | `POST https://api.mistral.ai/v1/audio/transcriptions` (`model`, `language`?, `file`) | Bearer | `voxtral-small-latest` (`voxtral-mini-latest`) | — |
+| `mistral` | `POST https://api.mistral.ai/v1/audio/transcriptions` (`model`, `language`?, `file`) | Bearer | `voxtral-small-transcribe-3` (`voxtral-mini-transcribe-3`) | — |
 | `elevenlabs` | `POST https://api.elevenlabs.io/v1/speech-to-text` (`model_id`, `language_code`?, `keyterms`? JSON array, `file`) | `xi-api-key` | `scribe_v1`; `scribe_v2` when keyterms present | `keyterms` (each ≤50 chars, ≤5 words, no `<>{}[]\`) |
 | `deepgram` | `POST https://api.deepgram.com/v1/listen?model=…&smart_format=true[&language=…]`, raw body | `Authorization: Token` | `nova-3` (`nova-2`, `whisper-cloud`→`whisper-large`) | — |
-| `assemblyai` | `POST /v2/upload` raw → `POST /v2/transcript` JSON `{audio_url, speech_model, language_code \| language_detection:true}` → poll `GET /v2/transcript/{id}` every 2 s, max 150 polls | raw `authorization` | `universal` (`best`) | — |
+| `assemblyai` | `POST /v2/upload` raw → `POST /v2/transcript` JSON `{audio_url, speech_models, language_code \| language_detection:true}` → poll `GET /v2/transcript/{id}` every 2 s, max 150 polls | raw `authorization` | `universal-2` (`assemblyai-stt-3-7`, with `universal-2` behind it) | — |
 | `selfhosted` | `POST {url}/audio/transcriptions` (`/v1` appended if missing), OpenAI fields minus `prompt` | optional Bearer | `whisper-1` | — |
 
 Responses parsed exactly as iOS: `{text}`; Deepgram `results.channels[0].alternatives[0].transcript`; AssemblyAI `text` when `status == completed`, error on `status == error`.
