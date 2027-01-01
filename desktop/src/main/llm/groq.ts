@@ -6,6 +6,7 @@
 // prompt/language, JSON `{ text }` response), just a fixed Groq base URL and
 // Groq's own model catalog. Mirrors mobile/WhisperioApp/Sources/WhisperioApp/Engine/GroqProvider.swift.
 import { apiError } from '../apiError'
+import { onCancelled } from '../stt/cancel'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { audioMimeFromFilename } from './audioMime'
@@ -145,5 +146,7 @@ export function groqTranscribe(
     })
     request.write(body)
     request.end()
+    // First the answer: an ended request would look like a failure.
+    onCancelled((err) => { settle(reject)(err); request.abort() })
   })
 }

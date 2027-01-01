@@ -1,3 +1,4 @@
+import { onCancelled } from './stt/cancel'
 import { aiServerKeyFor, hostOf, ownAiServer, undecidedAiServer } from '../shared/aiServer'
 import { notifyError } from './errorHandler'
 import { AppSettings, getActiveVocabulary, type CleanupMode } from './settingsManager'
@@ -250,6 +251,7 @@ export async function applyCleanup(settings: AppSettings, raw: string, context: 
   activeCleanupAbort?.abort()
   const controller = new AbortController()
   activeCleanupAbort = controller
+  onCancelled(() => controller.abort())
 
   let timer: ReturnType<typeof setTimeout> | undefined
   try {

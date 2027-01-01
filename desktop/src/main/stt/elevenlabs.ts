@@ -1,4 +1,5 @@
 import { apiError } from '../apiError'
+import { onCancelled } from './cancel'
 import { net } from 'electron'
 import { recordTranscriptionError } from '../errorHandler'
 import { guardRedirects, GUARDED_REDIRECT } from '../llm/redirectGuard'
@@ -128,6 +129,8 @@ export function elevenLabsTranscribe(apiKey: string, audioBuffer: Buffer, filena
     })
     request.write(body)
     request.end()
+    // First the answer: an ended request would look like a failure.
+    onCancelled((err) => { settle(reject)(err); request.abort() })
   })
 }
 

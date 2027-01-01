@@ -6,6 +6,7 @@
 // transcript is nested in the JSON response. Mirrors
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/DeepgramProvider.swift.
 import { apiError } from '../apiError'
+import { onCancelled } from '../stt/cancel'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from '../stt/common'
@@ -102,6 +103,8 @@ function deepgramRequest(url: string, apiKey: string, audioBuffer: Buffer, timeo
     })
     request.write(audioBuffer)
     request.end()
+    // First the answer: an ended request would look like a failure.
+    onCancelled((err) => { settle(reject)(err); request.abort() })
   })
 }
 

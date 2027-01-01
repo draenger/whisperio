@@ -8,6 +8,7 @@
 import { app } from 'electron'
 import { recordTranscriptionError } from '../errorHandler'
 import { netFetch } from '../netFetch'
+import { onCancelled, throwIfCancelled } from '../stt/cancel'
 import { PATIENT_TIMEOUT_MS } from '../stt/common'
 import { markRetryable } from '../stt/retry'
 import { assemblyAISegments, type SpeakerSegment, type AssemblyAIUtterance } from '../dictation/conversation'
@@ -57,10 +58,12 @@ function isDev(): boolean {
 async function assemblyRequest(url: string, init: RequestInit, step: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  onCancelled(() => controller.abort())
   let response: Response
   try {
     response = await netFetch(url, { ...init, signal: controller.signal })
   } catch (err) {
+    throwIfCancelled()
     const error = err instanceof Error ? err : new Error(String(err))
     recordTranscriptionError(error, 'assemblyai')
     throw error
@@ -141,6 +144,7 @@ async function assemblyAIRun(
   // 3. Poll until the job settles.
   for (let i = 0; i < (speakerLabels ? MAX_POLLS_CONVERSATION : MAX_POLLS); i++) {
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
+    throwIfCancelled()
     const state = (await assemblyRequest(
       `${ASSEMBLYAI_BASE}/transcript/${job.id}`,
       { method: 'GET', headers: { authorization: apiKey } },

@@ -18,6 +18,7 @@ import { serverOrigin } from '../shared/serverOrigin'
 import { noteAudioWentTo } from './recordingStore'
 import { chosenProviders, isProviderConfigured, PROVIDER_LABELS } from './stt/chosen'
 import { isDev, PATIENT_TIMEOUT_MS, STT_TIMEOUT_MS } from './stt/common'
+import { isCancelled, throwIfCancelled } from './stt/cancel'
 import { withOneRetry } from './stt/retry'
 import { noteTranscriptionAnswer } from './keyStates'
 import { lastOpenAiSttModel, openAiTranscribe, whisperTranscribe } from './stt/openai'
@@ -111,7 +112,10 @@ export async function transcribeAudio(
       if (options.recordingId) await noteAudioWentTo(options.recordingId, place)
     }
     try {
-      const send = (): Promise<string> => transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
+      const send = async (): Promise<string> => {
+        throwIfCancelled()
+        return transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
+      }
       // With another provider behind it there is no need to wait.
       text = i === configuredChain.length - 1 ? await withOneRetry(send, noteActivity) : await send()
       noteTranscriptionAnswer(settings, provider)
@@ -138,6 +142,7 @@ export async function transcribeAudio(
       }
       break
     } catch (err) {
+      throwIfCancelled() // nobody else gets it, and there is nothing to report
       const e = err instanceof Error ? err : new Error(String(err))
       noteTranscriptionAnswer(settings, provider, e)
       if (!firstError) firstError = e
@@ -153,6 +158,7 @@ export async function transcribeAudio(
 
   // Cleanup runs AFTER the STT chain and is fail-soft: a cleanup problem must
   // never discard a good transcript or re-bill the next STT provider.
+  if (isCancelled()) return expandSnippets(text, settings.snippets) // for the history; nothing more is sent
   noteActivity?.() // cleanup starting
   let finalText: string
   try {

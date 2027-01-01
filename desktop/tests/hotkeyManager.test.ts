@@ -194,7 +194,9 @@ describe('hotkeyManager', () => {
     })
 
     it('a second press soon after cancels, and a late text is not pasted', async () => {
+      const { withCancel } = await import('../src/main/stt/cancel')
       await pressTwice(press)
+      await expect(withCancel(sessionId, async () => 'sent')).rejects.toThrow('You cancelled')
       expect(mod.getState()).toBe('idle')
       await result('too late')
       expect(mockAutoPaste).not.toHaveBeenCalled()

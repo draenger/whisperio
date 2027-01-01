@@ -6,6 +6,7 @@
 // base URL and Mistral's own model catalog. Mirrors
 // mobile/WhisperioApp/Sources/WhisperioApp/Engine/MistralProvider.swift.
 import { apiError } from '../apiError'
+import { onCancelled } from '../stt/cancel'
 import { net, app } from 'electron'
 import { guardRedirects, GUARDED_REDIRECT } from './redirectGuard'
 import { audioMimeFromFilename } from './audioMime'
@@ -163,5 +164,7 @@ function send(
     })
     request.write(body)
     request.end()
+    // First the answer: an ended request would look like a failure.
+    onCancelled((err) => { settle(reject)(err); request.abort() })
   })
 }

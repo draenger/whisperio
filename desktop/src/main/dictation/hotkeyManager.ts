@@ -25,6 +25,7 @@ import { watchKeyRelease, setKeyHoldNotifier } from './keyHold'
 // surfaced via handleCommandError — see that class's doc comment for why
 // command mode can't just fail soft the way transcript cleanup does.
 import { canTranscribe, rewriteClipboardForCommand } from '../transcribe'
+import { cancelDictationRequest } from '../stt/cancel'
 import { handleCommandError, notifyError, notifyInfo } from '../errorHandler'
 import { createWatchdog, onTranscriptionActivity } from './watchdog'
 import { guard, guardOn } from '../ipcValidation'
@@ -579,6 +580,7 @@ async function activateCommand(): Promise<void> {
 function cancel(): void {
   if (isConversation()) return stopCapture()
   cancelHoldWatch()
+  cancelDictationRequest(currentSessionId)
   // Invalidate so any in-flight transcription's result is dropped rather than
   // pasted after the user cancelled.
   invalidateSession()

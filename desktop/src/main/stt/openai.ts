@@ -1,4 +1,5 @@
 import { apiError } from '../apiError'
+import { onCancelled } from './cancel'
 import { net } from 'electron'
 import { recordTranscriptionError } from '../errorHandler'
 import { guardRedirects, GUARDED_REDIRECT } from '../llm/redirectGuard'
@@ -156,6 +157,8 @@ export function whisperTranscribe(apiKey: string, audioBuffer: Buffer, filename:
     })
     request.write(body)
     request.end()
+    // First the answer: an ended request would look like a failure.
+    onCancelled((err) => { settle(reject)(err); request.abort() })
   })
 }
 

@@ -2,6 +2,7 @@ import { apiError } from '../apiError'
 import { recordTranscriptionError } from '../errorHandler'
 import { audioMimeFromFilename } from '../llm/audioMime'
 import { netFetch } from '../netFetch'
+import { onCancelled, throwIfCancelled } from './cancel'
 import { isDev } from './common'
 
 /** Speech-to-text models on Replicate. */
@@ -63,6 +64,7 @@ export async function replicateTranscribe(
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REPLICATE_TIMEOUT_MS)
+  onCancelled(() => controller.abort())
 
   let response: Response
   try {
@@ -77,6 +79,7 @@ export async function replicateTranscribe(
       signal: controller.signal
     })
   } catch (err) {
+    throwIfCancelled()
     // Our own timeout aborts the fetch ("This operation was aborted"): say what happened,
     // like the other providers' 45 s timeouts do.
     const error = controller.signal.aborted

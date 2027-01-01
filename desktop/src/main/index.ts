@@ -15,6 +15,7 @@ import { writeTemplate } from './templateWriter'
 import { deletePage, eraseNotepad, pageDays, readPage, sealNotepad, startNewNotepad, writePage } from './notepad'
 import { chosenProviders, enginesToPickFrom } from './stt/chosen'
 import { clockLooksRight } from './clockGuard'
+import { withCancel } from './stt/cancel'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, rebuildMenu, setTrayRecording } from './tray'
 import { loadSettings, saveSettings, canReadSettingsNow, wereSettingsUnreadable, type LoadedSettings } from './settingsManager'
@@ -516,7 +517,7 @@ app.whenReady().then(() => {
   ipcMain.handle('usage:reset', guard(() => resetUsage()))
 
   // Register transcription IPC handler
-  ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown, recordingId?: unknown) => {
+  ipcMain.handle('dictation:transcribe', guard(async (_event, audioBuffer: Buffer, filename: string, wavArg?: unknown, recordingId?: unknown, sessionId?: unknown) => {
     // Reset the local whisper-server idle clock so an actively-used server is
     // not reclaimed by the idle sweep mid-session (no-op when it's not running).
     markServerUsed()
@@ -532,11 +533,12 @@ app.whenReady().then(() => {
     // Additive: optional WAV rendition for whisper.cpp only (see audioFormat.ts).
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
+    const session = typeof sessionId === 'number' ? sessionId : undefined
     if (typeof recordingId === 'string') {
-      return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: true, recordingId })
+      return withCancel(session, () => transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: true, recordingId }))
     }
     const asked: string[] = []
-    const text = await transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, onAsk: (place) => { if (!asked.includes(place)) asked.push(place) } })
+    const text = await withCancel(session, () => transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, onAsk: (place) => { if (!asked.includes(place)) asked.push(place) } }))
     if (!settings.saveRecordings && settings.keepText && text.trim()) {
       const provider = chosenProviders(settings)[0] ?? 'openai'
       // The text is pasted either way.
