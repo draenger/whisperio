@@ -684,6 +684,68 @@ export async function saveRecording(
   })
 }
 
+/** A dictation of a user who keeps the text but not the audio: there is no file, and the entry says so with an empty name. */
+export function saveTextOnly(metadata: { text: string; duration: number; provider: string; audioWentTo: AudioTrail }): Promise<RecordingEntry> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const now = Date.now()
+    const entry: RecordingEntry = {
+      id: generateId(), filename: '', filepath: '', size: 0, timestamp: now, updatedAt: now, status: 'completed',
+      duration: metadata.duration, provider: metadata.provider, transcription: metadata.text, audioWentTo: metadata.audioWentTo
+    }
+    index.recordings.push(entry)
+    saveIndex(index)
+    return entry
+  })
+}
+
+/** Throws when the file cannot be deleted now: then the entry still has to lead to it. */
+function removeAudioFile(r: RecordingEntry): void {
+  if (isInsideRecordingsDir(r.filepath) && existsSync(r.filepath)) unlinkWithRetry(r.filepath)
+  Object.assign(r, { filename: '', filepath: '', size: 0 })
+}
+
+/** Deletes the audio and keeps the text. False when there is no text: then the audio is all there is. */
+export function deleteAudio(id: string): Promise<boolean> {
+  return enqueue(() => {
+    const index = loadIndexForWrite()
+    const r = index.recordings.find((e) => e.id === id && !e.deletedAt)
+    if (!r?.transcription?.trim() || r.status !== 'completed') return false
+    removeAudioFile(r)
+    r.updatedAt = Date.now()
+    saveIndex(index)
+    return true
+  })
+}
+
+/**
+ * Deletes what is older than `days`: whole recordings, or only the audio of those that have a text. One whose
+ * file is in use now waits for the next time. Returns how many were changed.
+ */
+export function deleteOlderThan(days: number, what: 'audio' | 'all'): Promise<number> {
+  return enqueue(() => {
+    if (!(days > 0)) return 0
+    const index = loadIndexForWrite()
+    const now = Date.now()
+    const cutoff = now - days * 86_400_000
+    let changed = 0
+    index.recordings = index.recordings.map((r) => {
+      if (r.deletedAt || r.status === 'pending' || !(r.timestamp < cutoff)) return r
+      if (what === 'audio' && (!r.filename || r.status !== 'completed' || !r.transcription?.trim())) return r
+      const copy = { ...r, updatedAt: now }
+      try {
+        removeAudioFile(copy)
+      } catch {
+        return r
+      }
+      changed++
+      return what === 'audio' ? copy : tombstone(copy, now, now)
+    })
+    if (changed > 0) saveIndex(index)
+    return changed
+  })
+}
+
 export function updateRecording(id: string, updates: Partial<RecordingEntry>): Promise<RecordingEntry | null> {
   return enqueue(() => {
     const index = loadIndexForWrite()

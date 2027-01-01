@@ -211,6 +211,9 @@ export function SettingsForm(): ReactElement {
   const [inputDeviceId, setInputDeviceId] = useState('')
   const [outputDeviceId, setOutputDeviceId] = useState('')
   const [saveRecordings, setSaveRecordings] = useState(true)
+  const [keepText, setKeepText] = useState(false)
+  const [deleteAfterDays, setDeleteAfterDays] = useState(0)
+  const [deleteAfterWhat, setDeleteAfterWhat] = useState<'audio' | 'all'>('audio')
   const [recordingSounds, setRecordingSounds] = useState(true)
   const [silenceGate, setSilenceGate] = useState(false)
   const [silenceGateThresholdDbfs, setSilenceGateThresholdDbfs] = useState(-50)
@@ -265,6 +268,9 @@ export function SettingsForm(): ReactElement {
       setInputDeviceId(settings.inputDeviceId ?? '')
       setOutputDeviceId(settings.outputDeviceId ?? '')
       setSaveRecordings(settings.saveRecordings ?? true)
+      setKeepText(settings.keepText === true)
+      setDeleteAfterDays(settings.deleteAfterDays ?? 0)
+      setDeleteAfterWhat(settings.deleteAfterWhat === 'all' ? 'all' : 'audio')
       setRecordingSounds(settings.recordingSounds ?? true)
       setSilenceGate(settings.silenceGate ?? false)
       setSilenceGateThresholdDbfs(settings.silenceGateThresholdDbfs ?? -50)
@@ -370,6 +376,9 @@ export function SettingsForm(): ReactElement {
       inputDeviceId,
       outputDeviceId,
       saveRecordings,
+      keepText,
+      deleteAfterDays,
+      deleteAfterWhat,
       recordingSounds,
       silenceGate,
       silenceGateThresholdDbfs,
@@ -420,7 +429,7 @@ export function SettingsForm(): ReactElement {
     groqApiKey, deepgramApiKey, assemblyaiApiKey, mistralApiKey,
     sttApiKey, sttApiKeyServer, transcriptionLanguage, prompt,
     vocabulary, removedDefaultVocabulary, aiPostProcessing, launchAtStartup, allowUrlControl, allowUrlStart, checkForUpdates, dictationHotkey,
-    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
+    dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
     contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
@@ -763,6 +772,12 @@ export function SettingsForm(): ReactElement {
                       inputDeviceId={inputDeviceId}
                       setInputDeviceId={setInputDeviceId}
                       saveRecordings={saveRecordings}
+                      keepText={keepText}
+                      setKeepText={setKeepText}
+                      deleteAfterDays={deleteAfterDays}
+                      setDeleteAfterDays={setDeleteAfterDays}
+                      deleteAfterWhat={deleteAfterWhat}
+                      setDeleteAfterWhat={setDeleteAfterWhat}
                       recordingSounds={recordingSounds}
                       setRecordingSounds={setRecordingSounds}
                       silenceGate={silenceGate}

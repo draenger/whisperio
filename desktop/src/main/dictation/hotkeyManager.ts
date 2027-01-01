@@ -638,7 +638,7 @@ async function handleResult(
     setState('pasting')
     hideOverlay()
     restoreTargetWindow()
-    pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: loadSettings().saveRecordings !== false })
+    pasted = await autoPaste(text.trim(), { target, cancelled: superseded, inHistory: loadSettings().saveRecordings !== false || loadSettings().keepText === true })
     if (pasted && (shouldSend || alwaysSend)) {
       // Small delay so the paste lands before Enter
       await new Promise((r) => setTimeout(r, 100))

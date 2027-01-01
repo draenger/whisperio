@@ -153,6 +153,9 @@ export interface AppSettings {
   inputDeviceId: string
   outputDeviceId: string
   saveRecordings: boolean
+  keepText: boolean
+  deleteAfterDays: number
+  deleteAfterWhat: 'audio' | 'all'
   /** A quiet sound at the start and end of a recording while another program covers the bar. */
   recordingSounds: boolean
   silenceGate: boolean
@@ -330,6 +333,8 @@ export interface RecordingsAPI {
   // handler) and is NOT added here; wiring it up is a follow-up outside this
   // package's assigned files.
   cleanup: (id: string, options: CleanupRequestOptions) => Promise<CleanupRequestResult>
+  /** Deletes the audio and keeps the text. False when there is no text. */
+  deleteAudio: (id: string) => Promise<boolean>
   /** The user's own categories. */
   categories: () => Promise<{ id: string; label: string }[]>
   /** The id of the new one, or of the one with this name already. Null when it could not be made. */

@@ -19,6 +19,7 @@ export function RecordingDetail({
   onBack,
   onCopy,
   copied,
+  onDeleteAudio,
   categories,
   onCategory,
   onNewCategory,
@@ -49,6 +50,7 @@ export function RecordingDetail({
   onBack: () => void
   onCopy: () => void
   copied: boolean
+  onDeleteAudio: () => void
   categories: Category[]
   onCategory: (id: string) => void
   onNewCategory: (label: string) => void
@@ -77,7 +79,8 @@ export function RecordingDetail({
 }): ReactElement {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
-  const [audioGone, setAudioGone] = useState(false)
+  const [audioGone, setAudioGone] = useState(!rec.filename)
+  const [audioConfirm, setAudioConfirm] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const failed = rec.status === 'failed'
@@ -89,6 +92,7 @@ export function RecordingDetail({
     window.api.recordings.getAudio(rec.id).then((buf) => {
       if (cancelled) return
       setAudioGone(!buf)
+      if (!buf) setAudioUrl(null)
       if (!buf) return
       const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer)
       const blob = new Blob([bytes as BlobPart], { type: mimeFromName(rec.filename) })
@@ -233,7 +237,7 @@ export function RecordingDetail({
       />
 
       {audioGone && (
-        <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>The audio file is not on this computer, so it cannot be played or transcribed again.</div>
+        <div style={{ ...s.playerCard, fontSize: 13, color: theme.textMuted }}>{rec.filename ? 'The audio file is not on this computer, so it cannot be played or transcribed again.' : 'Only the text was kept. There is no audio to play or to transcribe again.'}</div>
       )}
       {!failed && !audioGone && (
         <div style={s.playerCard}>
@@ -348,6 +352,16 @@ export function RecordingDetail({
             templates={cleanupTemplates}
             onSelect={onCleanup}
           />
+        )}
+        {rec.status === 'completed' && rec.transcription && !audioGone && (
+          <button
+            onClick={() => { if (audioConfirm) onDeleteAudio(); setAudioConfirm(!audioConfirm) }}
+            onBlur={() => setAudioConfirm(false)}
+            disabled={reprocessing}
+            style={{ ...ghostBtn, color: theme.danger }}
+          >
+            {audioConfirm ? 'Delete the audio for good?' : 'Delete audio, keep text'}
+          </button>
         )}
         <button
           onClick={onDelete}

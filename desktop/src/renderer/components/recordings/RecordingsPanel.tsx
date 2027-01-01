@@ -398,6 +398,12 @@ export function RecordingsView(): ReactElement {
     }
   }, [loadRecordings])
 
+  const handleDeleteAudio = async (id: string): Promise<void> => {
+    setActionError(null)
+    const ok = await window.api.recordings.deleteAudio(id).catch(() => false)
+    if (!ok) setActionError('The audio was not deleted. Please try again.')
+    await loadRecordings()
+  }
   const changeCategory = async (change: () => Promise<unknown>): Promise<void> => {
     setActionError(null)
     try {
@@ -502,6 +508,7 @@ export function RecordingsView(): ReactElement {
           }}
           onCopy={() => selectedRec.transcription && handleCopy(selectedRec.id, selectedRec.transcription)}
             copied={copiedId === selectedRec.id}
+            onDeleteAudio={() => handleDeleteAudio(selectedRec.id)}
             categories={categories}
             onCategory={(id) => changeCategory(() => window.api.recordings.update(selectedRec.id, { category: id }))}
             onNewCategory={(label) => handleNewCategory(selectedRec.id, label)}

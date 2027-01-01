@@ -61,7 +61,7 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string } = {}
+  options: { fromDictation?: boolean; /** The recording is in the history. */ kept?: boolean; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void } = {}
 ): Promise<string> {
   const settings = getEffectiveSettings()
   const noteActivity = options.fromDictation ? noteTranscriptionActivity : undefined
@@ -98,7 +98,11 @@ export async function transcribeAudio(
       continue
     }
     // Before it is sent, so that it is true when the provider fails too. One without a key gets nothing.
-    if (options.recordingId && isProviderConfigured(settings, provider)) void noteAudioWentTo(options.recordingId, placeOf(provider, settings))
+    if (isProviderConfigured(settings, provider)) {
+      const place = placeOf(provider, settings)
+      options.onAsk?.(place)
+      if (options.recordingId) void noteAudioWentTo(options.recordingId, place)
+    }
     try {
       const send = (): Promise<string> => transcribeWithProvider(settings, provider, audio.buffer, audio.filename, noteActivity, options.fromDictation !== true)
       // With another provider behind it there is no need to wait.

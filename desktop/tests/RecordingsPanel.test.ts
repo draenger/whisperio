@@ -206,6 +206,30 @@ describe('RecordingsPanel — summary of a day', () => {
   })
 })
 
+describe('RecordingsPanel — text without audio', () => {
+  it('deletes the audio only after a second click', async () => {
+    const deleteAudio = vi.fn().mockResolvedValue(true)
+    mockApi({ recordings: { deleteAudio, getAudio: vi.fn().mockResolvedValue(new Uint8Array([1])) } })
+    render(createElement(RecordingsView))
+    await openDetail()
+    fireEvent.click(await screen.findByText('Delete audio, keep text'))
+    expect(deleteAudio).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Delete the audio for good?'))
+    await waitFor(() => expect(deleteAudio).toHaveBeenCalledWith('rec-1'))
+  })
+
+  it('says that only the text was kept, and offers nothing that needs the audio', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue([{ ...RECORDING, filename: '', size: 0 }]), getAudio: vi.fn().mockResolvedValue(null) } })
+    render(createElement(RecordingsView))
+    await screen.findByText(/we need to finish the report/)
+    expect(screen.queryByLabelText('Reprocess')).toBeNull()
+    await openDetail()
+    expect(screen.getByText(/Only the text was kept/)).toBeTruthy()
+    expect(screen.queryByText('Delete audio, keep text')).toBeNull()
+    expect(screen.getByText('Re-transcribe').closest('button')!.disabled).toBe(true)
+  })
+})
+
 describe('RecordingsPanel — categories', () => {
   const other = { ...RECORDING, id: 'rec-2', transcription: 'buy milk', category: 'mine' }
 

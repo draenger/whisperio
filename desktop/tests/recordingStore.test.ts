@@ -39,6 +39,9 @@ import {
   forgetDeletedTexts,
   fillCategories,
   noteAudioWentTo,
+  saveTextOnly,
+  deleteAudio,
+  deleteOlderThan,
   clearCategory,
   deleteAllRecordings,
   deleteRecordingsByDate,
@@ -132,6 +135,63 @@ describe('recordingStore', () => {
     await noteAudioWentTo(old.id, 'groq')
     expect(getRecording(old.id)!.audioWentTo).toEqual(['groq'])
     await expect(noteAudioWentTo('gone', 'groq')).resolves.toBeUndefined()
+  })
+
+  describe('text without audio, and old recordings', () => {
+    const DAY = 86_400_000
+    const made = async (days: number, over: object = { status: 'completed', transcription: 'text' }): Promise<string> => {
+      const { id } = await saveRecording(Buffer.from('a'), { duration: 1, provider: 'openai' })
+      await updateRecording(id, { timestamp: Date.now() - days * DAY, ...over })
+      return id
+    }
+
+    it('keeps a text without any file, and it can be deleted like the others', async () => {
+      const before = readdirSync(getRecordingsDir()).length
+      const r = await saveTextOnly({ text: 'hello', duration: 3, provider: 'groq', audioWentTo: ['groq'] })
+      expect(readdirSync(getRecordingsDir()).filter((f) => f !== 'index.json')).toHaveLength(before)
+      expect(getRecording(r.id)).toMatchObject({ transcription: 'hello', status: 'completed', size: 0 })
+      expect(getRecordingAudio(r.id)).toBeNull()
+      expect(await deleteRecording(r.id)).toBe(true)
+      expect(getRecordings()).toEqual([])
+    })
+
+    it('deletes the audio and keeps the text, but never audio that has none', async () => {
+      const id = await made(0)
+      const file = getRecording(id)!.filepath
+      expect(await deleteAudio(id)).toBe(true)
+      expect(existsSync(file)).toBe(false)
+      expect(getRecording(id)).toMatchObject({ transcription: 'text', filename: '', size: 0 })
+      const failed = await made(0, { status: 'failed', error: 'x' })
+      expect(await deleteAudio(failed)).toBe(false)
+      expect(getRecordingAudio(failed)).not.toBeNull()
+    })
+
+    it('by age, only the audio: new ones, failed ones and the texts stay', async () => {
+      const [old, fresh, failed] = [await made(8), await made(6), await made(8, { status: 'failed', error: 'x' })]
+      expect(await deleteOlderThan(7, 'audio')).toBe(1)
+      expect(getRecordingAudio(old)).toBeNull()
+      expect(getRecording(old)!.transcription).toBe('text')
+      expect(getRecordingAudio(fresh)).not.toBeNull()
+      expect(getRecordingAudio(failed)).not.toBeNull()
+      expect(await deleteOlderThan(7, 'audio')).toBe(0)
+    })
+
+    it('by age, everything: nothing of it stays on the disk, and one in progress is left alone', async () => {
+      const old = await made(31, { status: 'completed', transcription: 'SECRET' })
+      const file = getRecording(old)!.filepath
+      const pending = await made(31, { status: 'pending' })
+      const fresh = await made(29)
+      expect(await deleteOlderThan(30, 'all')).toBe(1)
+      expect(getRecordings().map((r) => r.id).sort()).toEqual([pending, fresh].sort())
+      expect(existsSync(file)).toBe(false)
+      expect(readFileSync(join(getRecordingsDir(), 'index.json'), 'utf-8')).not.toContain('SECRET')
+    })
+
+    it('never means never', async () => {
+      await made(4000)
+      for (const days of [0, -1, NaN]) expect(await deleteOlderThan(days, 'all')).toBe(0)
+      expect(getRecordings()).toHaveLength(1)
+    })
   })
 
   describe('the text of a deleted recording', () => {

@@ -1,4 +1,5 @@
 import { sanitizeCategories, type CustomCategory } from '../shared/categories'
+import { DELETE_AFTER_DAYS } from '../shared/retention'
 import { serverOrigin } from '../shared/serverOrigin'
 import { app } from 'electron'
 import { clampRestoreDelay } from './dictation/clipboardRestore'
@@ -178,6 +179,11 @@ export interface AppSettings {
   inputDeviceId: string
   outputDeviceId: string
   saveRecordings: boolean
+  /** With saveRecordings off: the text still goes into the history. */
+  keepText: boolean
+  /** Recordings older than this many days are deleted. 0 = never. */
+  deleteAfterDays: number
+  deleteAfterWhat: 'audio' | 'all'
   /** A quiet sound at the start and end of a recording while another program covers the bar. */
   recordingSounds: boolean
   /** Skip uploading recordings that contain no speech (RMS energy gate). */
@@ -369,6 +375,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   inputDeviceId: '',
   outputDeviceId: '',
   saveRecordings: true,
+  keepText: false,
+  deleteAfterDays: 0,
+  deleteAfterWhat: 'audio',
   recordingSounds: true,
   silenceGate: false,
   silenceGateThresholdDbfs: -50,
@@ -602,6 +611,9 @@ export function loadSettings(): AppSettings {
   // Snippets migration: pre-snippets files have no key -> [] (fresh array, not
   // the shared default); a hand-edited non-array or bad entries are filtered.
   merged.snippets = sanitizeSnippets(merged.snippets)
+  // Anything that is not one of the choices means never: a typing error in the file must not delete a history.
+  if (!DELETE_AFTER_DAYS.includes(merged.deleteAfterDays)) merged.deleteAfterDays = 0
+  if (merged.deleteAfterWhat !== 'all') merged.deleteAfterWhat = 'audio'
   merged.customCategories = sanitizeCategories(merged.customCategories)
   return merged
 }

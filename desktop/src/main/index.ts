@@ -11,7 +11,7 @@ import { reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
-import { enginesToPickFrom } from './stt/chosen'
+import { chosenProviders, enginesToPickFrom } from './stt/chosen'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
@@ -41,7 +41,10 @@ import { openSettingsWindow } from './settingsWindow'
 import { getRecentErrors, notifyError, notifyInfo, setErrorClickHandler } from './errorHandler'
 import { openRecordingsWindow } from './recordingsWindow'
 import {
+  deleteAudio,
   deleteDigest,
+  deleteOlderThan,
+  saveTextOnly,
   forgetDeletedTexts,
   getDigests,
   getRecordings,
@@ -98,7 +101,7 @@ import {
   pushSecrets as githubPushSecrets,
   pullSecrets as githubPullSecrets
 } from './githubSync'
-import { getUsage, resetUsage } from './usageTracker'
+import { estimateAudioSeconds, getUsage, resetUsage } from './usageTracker'
 // Context-aware tone (v1.5 Work Item B). index.ts is the ONE place in main
 // that decides WHEN to capture a live context snapshot (recording save time
 // and live-dictation transcribe time) — context.ts itself never decides that,
@@ -212,6 +215,12 @@ function announceRecovered(): void {
   notifyInfo('Recording recovered', 'It was interrupted before it was transcribed. You will find it in Recordings.')
 }
 
+/** As the user set it in Audio. At start and once a day, not at the click: a wrong choice can still be changed. */
+async function deleteOldRecordings(): Promise<void> {
+  const { deleteAfterDays, deleteAfterWhat } = loadSettings()
+  if (deleteAfterDays > 0 && (await deleteOlderThan(deleteAfterDays, deleteAfterWhat)) > 0) sendToAllWindows('recordings:changed')
+}
+
 /** What the last run could not finish: safety copies become recordings, "Processing..." becomes a retry. */
 async function recoverLastRun(): Promise<void> {
   try {
@@ -221,6 +230,7 @@ async function recoverLastRun(): Promise<void> {
     const recovered = await recoverLeftoverDrafts()
     if (recovered > 0) announceRecovered()
     else if (stuck > 0) sendToAllWindows('recordings:changed')
+    await deleteOldRecordings()
   } catch (err) {
     // Locked or unreadable history: nothing was touched, the next start tries again.
     console.error('[Whisperio] Recovery postponed:', (err as Error).name)
@@ -483,10 +493,22 @@ app.whenReady().then(() => {
     // Additive: optional WAV rendition for whisper.cpp only (see audioFormat.ts).
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
-    return transcribeAudio(audioBuffer, filename, context, wav, {
-      fromDictation: true,
-      ...(typeof recordingId === 'string' ? { kept: true, recordingId } : {})
-    })
+    if (typeof recordingId === 'string') {
+      return transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, kept: true, recordingId })
+    }
+    const asked: string[] = []
+    const text = await transcribeAudio(audioBuffer, filename, context, wav, { fromDictation: true, onAsk: (place) => { if (!asked.includes(place)) asked.push(place) } })
+    if (!settings.saveRecordings && settings.keepText && text.trim()) {
+      const provider = chosenProviders(settings)[0] ?? 'openai'
+      // The text is pasted either way.
+      await saveTextOnly({ text, duration: Math.round(estimateAudioSeconds(audioBuffer, filename)), provider, audioWentTo: asked })
+        .then(() => sendToAllWindows('recordings:changed'))
+        .catch((err) => {
+          console.error('[Whisperio] The text was not added to the history:', err instanceof Error ? err.name : 'Error')
+          notifyInfo('Not in the history', 'The text was transcribed, but it could not be added to the history.')
+        })
+    }
+    return text
   }))
 
   ipcMain.on('settings:openTab', guardOn((_e, tab: unknown) => {
@@ -526,6 +548,7 @@ app.whenReady().then(() => {
   try { sweepShreddedOrphans() } catch { /* best-effort */ }
   void resumeAudioMigration()
   void recoverLastRun()
+  setInterval(() => { deleteOldRecordings().catch((err) => console.error('[Whisperio] Old recordings were not deleted:', (err as Error).name)) }, 86_400_000)
   ipcMain.handle('recordings:list', guard(() => getRecordings()))
   ipcMain.handle('recordings:get', guard((_e, id: string) => getRecording(id)))
   ipcMain.handle('recordings:save', guard(async (_e, audioBuffer: Buffer, metadata: { duration: number; provider: string; sessionId?: number }) => {
@@ -558,6 +581,7 @@ app.whenReady().then(() => {
     updateRecording(String(id), sanitizeRecordingUpdate(updates))
   ))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
+  ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))
   ipcMain.handle('recordings:deleteAll', guard(async () => {
     const report = await deleteAllRecordings(rekeyOpenDrafts)
     deleteLeftoverDrafts()

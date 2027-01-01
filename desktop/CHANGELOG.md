@@ -29,6 +29,10 @@
 - First start: choose a provider, paste the key, and see whether the microphone and the hotkey work, all on one page.
 - A recording says who got its audio: "Stayed on this computer", or the names of the providers, also of one that failed. For
   recordings made before this version it says "Not known".
+- Recordings can be kept as text only: for every new dictation (Settings, Audio) or for one recording with "Delete audio,
+  keep text".
+- Delete old recordings by themselves, after 7, 30 or 90 days or a year: only the audio, or the text too. It is off until you
+  choose it.
 - Categories for recordings: Work, Personal, Ideas, Messages, Code, To-do and your own. Choose one in the recording, and show
   only one category above the list.
 - "Sort with AI" gives a category to the recordings of a day that have none, when you press it. Same question before the
