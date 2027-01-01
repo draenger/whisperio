@@ -2,7 +2,7 @@ import { fullAddress, serverOrigin } from '../shared/serverOrigin'
 import { isLocalHost } from './llm/provider'
 import { managedServerCanStart } from './localServer'
 import { netFetch } from './netFetch'
-import { SELFHOSTED_MODEL } from '../shared/selfhostedModel'
+import { modelFor } from '../shared/serverModel'
 
 export interface ServerCheck {
   /** True only when something that turns speech into text has answered at this address. */
@@ -51,7 +51,7 @@ const askEmpty = async (url: string, asked: Asked): Promise<Response> => {
 async function askWithSilence(url: string, asked: Asked): Promise<'ok' | 'elsewhere' | number> {
   const form = new FormData()
   form.append('file', new Blob([new Uint8Array(silence())], { type: 'audio/wav' }), 'audio.wav')
-  form.append('model', asked.model || SELFHOSTED_MODEL)
+  form.append('model', asked.model)
   form.append('response_format', 'json')
   const response = await post(url, asked, form)
   if (!response.ok) {
@@ -94,7 +94,7 @@ export async function checkOwnServer(address: unknown, key: unknown, keyServer: 
   if (managedServerCanStart(full, typeof model === 'string' ? model : '')) return { ok: true, message: 'Whisperio starts this model when you dictate.' }
   const token = typeof key === 'string' && origin === keyServer ? key.trim() : ''
   if (/[^\x20-\x7e]/.test(token)) return { ok: false, message: 'The key has a character that no key has. Copy it again.' }
-  const asked = { key: token, model: typeof model === 'string' ? model.trim() : '' }
+  const asked = { key: token, model: modelFor(full, typeof model === 'string' ? model : '') }
   try {
     const answer = await ask(full, asked)
     if (answer === 'ok') return { ok: true, message: `${host} answers and can turn speech into text.` }
