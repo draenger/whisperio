@@ -38,7 +38,7 @@ final class SettingsStore: ObservableObject {
         let legacyPlaintext = loaded.plaintextSecretLabels
         loaded.hydrateSecrets(read: Keychain.get)
         settings = loaded
-        savedServerKey = (loaded.selfHostedKey, loaded.selfHostedKeyServer)
+        savedServerKeys = Self.serverKeys(of: loaded)
         // The keyboard shows it before anything is saved, for example right after an update.
         SharedStore.setAudioPrivacy(dictationPrivacy)
 
@@ -102,32 +102,38 @@ final class SettingsStore: ObservableObject {
         return s.dictationSlots.first { $0.provider == id } ?? ProviderSlot(provider: id)
     }
 
-    /// The key of the own server and the server it is for, as last saved.
-    private var savedServerKey: (key: String, server: String)
+    /// A key and the only server it may go to.
+    private struct ServerKey: Equatable { let key: String, server: String }
+
+    private static func serverKeys(of s: WhisperioSettings) -> [Keychain.Item: ServerKey] {
+        [.openAIKey: ServerKey(key: s.openAIKey, server: s.openAIKeyServer),
+         .selfHostedKey: ServerKey(key: s.selfHostedKey, server: s.selfHostedKeyServer)]
+    }
+
+    /// As last saved.
+    private var savedServerKeys: [Keychain.Item: ServerKey]
 
     private func save() {
         // The keyboard extension can't read the engine chain itself, so the app records for its
         // privacy chip where the audio may go (a no-op until the group container exists).
         SharedStore.setAudioPrivacy(dictationPrivacy)
-        // The key of the own server is in the Keychain and the server it is for is not. When either
-        // changes, the saved settings say "for no server" until the new key is really stored: an app
-        // killed in between, or a Keychain that refuses, must not leave a key with another server.
-        let serverKey = (key: settings.selfHostedKey, server: settings.selfHostedKeyServer)
-        let serverKeyChanged = serverKey != savedServerKey
-        if serverKeyChanged { persistBlob(serverKeyStored: false) }
-        var serverKeyStored = true
+        // Such a key is in the Keychain and the server it is for is not. When either changes, the saved
+        // settings say "for no server" until the new key is really stored: an app killed in between, or
+        // a Keychain that refuses, must not leave a key with another server.
+        let keys = Self.serverKeys(of: settings)
+        var notStored = Set(keys.keys.filter { keys[$0] != savedServerKeys[$0] })
+        if !notStored.isEmpty { persistBlob(notStored: notStored) }
         // Secrets go to the Keychain only; everything else is persisted to UserDefaults with
         // the key fields blanked so no API secret is ever written in plaintext.
         settings.persistSecrets { value, item in
-            if !Keychain.set(value, for: item), item == .selfHostedKey { serverKeyStored = false }
+            if Keychain.set(value, for: item), notStored.remove(item) != nil { savedServerKeys[item] = keys[item] }
         }
-        if serverKeyStored { savedServerKey = serverKey }
-        persistBlob(serverKeyStored: serverKeyStored || !serverKeyChanged)
+        persistBlob(notStored: notStored)
     }
 
-    private func persistBlob(serverKeyStored: Bool) {
+    private func persistBlob(notStored: Set<Keychain.Item>) {
         var sanitized = settings.scrubbedOfSecrets()
-        if !serverKeyStored { sanitized.forgetKeyServer() }
+        for item in notStored { sanitized.forgetKeyServer(of: item) }
         if let data = try? JSONEncoder().encode(sanitized) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
@@ -223,7 +229,7 @@ final class SettingsStore: ObservableObject {
     // out of).
     func makeChatClient() -> ChatLLM {
         let s = settings
-        let openAIReady = s.cloudConsentGranted && !s.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
+        let openAIReady = s.cloudConsentGranted && !s.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty
 
         // Explicit local-model pick: run the on-device GGUF only when it's actually downloaded;
         // otherwise fall through to the honest unconfigured path below (never the keyed cloud the
@@ -257,7 +263,7 @@ final class SettingsStore: ObservableObject {
         let usesKeyedOpenAI = openAIReady
             && s.intelligenceProvider != .appleIntelligence
             && s.intelligenceProvider != .localModel
-        let key = usesKeyedOpenAI ? s.openAIKey : ""
+        let key = usesKeyedOpenAI ? s.openAIKeyForServer : ""
         return OpenAIChatClient(apiKey: key, baseURL: s.openAIBaseURL)
     }
 
@@ -316,7 +322,7 @@ final class SettingsStore: ObservableObject {
         case .localWhisper:
             return LocalWhisperProvider(modelRawValue: model)
         case .openAI:
-            return OpenAIProvider(apiKey: s.openAIKey, baseURL: s.openAIBaseURL,
+            return OpenAIProvider(apiKey: s.openAIKeyForServer, baseURL: s.openAIBaseURL,
                                   model: model, language: s.language,
                                   prompt: s.customVocabulary)
         case .elevenLabs:
@@ -366,7 +372,10 @@ extension SettingsStore {
         // No API key for a local model — model selection happens only via ModelsView's
         // Get/Use flow, never this onboarding key-paste path.
         case .localWhisper: break
-        case .openAI: s.openAIKey = trimmed
+        // OpenAI itself has just accepted this key, so it must not go to an address left in the settings.
+        case .openAI:
+            s.openAIBaseURL = ""
+            s.openAIKeyForServer = trimmed
         case .elevenLabs: s.elevenLabsKey = trimmed
         case .groq: s.groqKey = trimmed
         case .deepgram: s.deepgramKey = trimmed

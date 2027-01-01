@@ -144,6 +144,8 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
     // Cloud (BYO key) — empty until the user opts in and pastes a key at runtime.
     public var openAIKey: String
     public var openAIBaseURL: String
+    /// The server that key was entered for. It is not sent to any other. See `openAIKeyForServer`.
+    public private(set) var openAIKeyServer: String
     public var whisperModel: String
     public var elevenLabsKey: String
     /// ElevenLabs Scribe model id (e.g. "scribe_v2", "scribe_v1"). Empty means "follow
@@ -356,6 +358,7 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         }
         self.openAIKey = openAIKey
         self.openAIBaseURL = openAIBaseURL
+        self.openAIKeyServer = Self.openAIServer(at: openAIBaseURL)
         self.whisperModel = whisperModel
         self.elevenLabsKey = elevenLabsKey
         self.elevenLabsModel = elevenLabsModel
@@ -445,6 +448,8 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         }
         openAIKey = try c.decodeIfPresent(String.self, forKey: .openAIKey) ?? d.openAIKey
         openAIBaseURL = try c.decodeIfPresent(String.self, forKey: .openAIBaseURL) ?? d.openAIBaseURL
+        // Saved by a version that did not remember it: the key belongs to the address next to it.
+        openAIKeyServer = try c.decodeIfPresent(String.self, forKey: .openAIKeyServer) ?? Self.openAIServer(at: openAIBaseURL)
         whisperModel = try c.decodeIfPresent(String.self, forKey: .whisperModel) ?? d.whisperModel
         elevenLabsKey = try c.decodeIfPresent(String.self, forKey: .elevenLabsKey) ?? d.elevenLabsKey
         elevenLabsModel = try c.decodeIfPresent(String.self, forKey: .elevenLabsModel) ?? d.elevenLabsModel
@@ -529,8 +534,33 @@ public struct WhisperioSettings: Codable, Sendable, Equatable {
         }
     }
 
-    /// For the saved copy while the key itself is not stored: the key is then for no server.
-    public mutating func forgetKeyServer() { selfHostedKeyServer = "" }
+    /// The server at an OpenAI base URL: OpenAI itself when the field is empty.
+    private static func openAIServer(at address: String) -> String {
+        address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? BaseURLPolicy.server(of: "https://api.openai.com") : BaseURLPolicy.server(of: address)
+    }
+
+    /// The OpenAI key for the address in `openAIBaseURL`, or "" when it was entered for another one.
+    /// Setting it ties the key to the current address.
+    public var openAIKeyForServer: String {
+        get { !openAIKeyServer.isEmpty && openAIKeyServer == Self.openAIServer(at: openAIBaseURL) ? openAIKey : "" }
+        set {
+            openAIKey = newValue
+            openAIKeyServer = Self.openAIServer(at: openAIBaseURL)
+        }
+    }
+
+    /// Whether an OpenAI key is saved that is not sent to the current address.
+    public var hasOpenAIKeyOfAnotherServer: Bool { !openAIKey.isEmpty && openAIKeyForServer.isEmpty }
+
+    /// For the saved copy while a key itself is not stored: that key is then for no server.
+    public mutating func forgetKeyServer(of item: Keychain.Item) {
+        switch item {
+        case .openAIKey: openAIKeyServer = ""
+        case .selfHostedKey: selfHostedKeyServer = ""
+        default: break
+        }
+    }
 
     /// Whether a key is saved that is not sent to the current address, so the settings can say so.
     public var hasKeyOfAnotherServer: Bool { !selfHostedKey.isEmpty && selfHostedKeyForServer.isEmpty }

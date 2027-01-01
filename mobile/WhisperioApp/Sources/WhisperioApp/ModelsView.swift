@@ -83,7 +83,7 @@ struct ModelsView: View {
     /// display: which provider/model would actually serve, and whether it's on-device or cloud.
     private func resolvedLLM(_ s: WhisperioSettings) -> (provider: String, model: String, isCloud: Bool) {
         let openAIReady = s.cloudConsentGranted
-            && !s.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
+            && !s.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty
 
         // Explicit local-model pick — name the selected GGUF (whether or not it's on disk yet, so
         // the panel matches the Intelligence picker's selection; the model line states download state).
@@ -255,7 +255,7 @@ struct ModelsView: View {
                 case .appleIntelligence: return .active
                 case .auto:
                     let openAIReady = settings.settings.cloudConsentGranted &&
-                        !settings.settings.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
+                        !settings.settings.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty
                     return openAIReady ? .ready : .active
                 }
             case .unavailable(let reason):

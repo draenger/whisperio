@@ -109,7 +109,7 @@ struct SettingsView: View {
     }
 
     private var hasOpenAIKey: Bool {
-        !settings.settings.openAIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !settings.settings.openAIKeyForServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var interruptionBehaviorBinding: Binding<String> {
@@ -516,9 +516,14 @@ struct SettingsView: View {
             }
             switch id {
             case .openAI:
-                keyField("OpenAI API key", binding(\.openAIKey))
+                keyField("OpenAI API key", binding(\.openAIKeyForServer))
                 plainField("Base URL (optional, self-hosted)", "https://api.openai.com/v1", binding(\.openAIBaseURL))
                 baseURLNotice(.openAI, settings.settings.openAIBaseURL)
+                if settings.settings.hasOpenAIKeyOfAnotherServer {
+                    Text("The saved key is for another address and is not sent here. Enter the key for this one.")
+                        .font(WZFont.mono(11)).foregroundStyle(t.muted).lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 plainField("Model (optional)", "whisper-1", binding(\.whisperModel))
                 Text("Same setting as the chips above — tap a chip or type any newer model id here. Empty means whisper-1.")
                     .font(WZFont.mono(11)).foregroundStyle(t.faint).lineSpacing(3)
@@ -668,7 +673,7 @@ struct SettingsView: View {
     /// backend would serve instead of a vague "automatic".
     private var autoIntelligenceResolution: String {
         let s = settings.settings
-        let openAIReady = s.cloudConsentGranted && !s.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
+        let openAIReady = s.cloudConsentGranted && !s.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty
         if openAIReady { return "OpenAI" }
         if AppleIntelligenceService.isAvailableNow { return "Apple Intelligence" }
         // makeChatClient()'s last on-device rung: a downloaded local model beats "not configured".
@@ -693,7 +698,7 @@ struct SettingsView: View {
             // on-device Apple Intelligence, then a downloaded local model, else the (unconfigured)
             // OpenAI dead-end. Resolving to .localModel here keeps the OpenAI chat-model chips from
             // showing when auto would actually serve on-device.
-            let openAIReady = s.cloudConsentGranted && !s.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
+            let openAIReady = s.cloudConsentGranted && !s.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty
             if openAIReady { return .openAI }
             if AppleIntelligenceService.isAvailableNow { return .appleIntelligence }
             if LocalLLMModelStore.isDownloaded(s.localLLMModel) { return .localModel }
@@ -1823,7 +1828,7 @@ struct SettingsView: View {
             if url.isEmpty { return ("Add your server URL", false) }
             if case .failure = BaseURLPolicy.validate(url, assumeHTTPForBareHost: true) { return ("Rejected · use https", false) }
             return ("Connected · \(url)", true)
-        case .openAI: key = settings.settings.openAIKey
+        case .openAI: key = settings.settings.openAIKeyForServer
         case .elevenLabs: key = settings.settings.elevenLabsKey
         case .replicate: key = settings.settings.replicateKey
         case .groq: key = settings.settings.groqKey

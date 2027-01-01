@@ -30,7 +30,7 @@ extension WhisperioSettings {
         let value: String
         switch id {
         case .onDevice, .localWhisper: return true
-        case .openAI: value = openAIKey
+        case .openAI: value = openAIKeyForServer
         case .elevenLabs: value = elevenLabsKey
         case .groq: value = groqKey
         case .deepgram: value = deepgramKey

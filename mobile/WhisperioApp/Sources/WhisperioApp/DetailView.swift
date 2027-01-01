@@ -401,7 +401,7 @@ struct DetailView: View {
         s.cloudConsentGranted = true
         settings.settings = s
         showConsent = false
-        if settings.settings.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty {
+        if settings.settings.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { openSettings() }
         } else {
             toast("Cloud rewrite enabled")

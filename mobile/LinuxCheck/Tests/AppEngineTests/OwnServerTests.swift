@@ -147,6 +147,31 @@ extension AudioRecipientTests {
         #expect(SettingsStore().settings.selfHostedKeyForServer.isEmpty)
     }
 
+    @Test func theOpenAIKeyIsNotSentToANewAddress() async throws {
+        let s = try launch([:])
+        s.settings = WhisperioSettings(modelOrder: [ProviderSlot(provider: .openAI)], openAIKey: Self.secret, cloudConsentGranted: true)
+        s.settings.openAIBaseURL = "https://proxy.example.com/v1"
+        RecordingHosts.start()
+        _ = await s.makeChain().transcribe(clip)
+        #expect(!s.makeChatClient().isConfigured)
+        #expect(RecordingHosts.seen.isEmpty)
+        #expect(SettingsStore().settings.openAIKeyForServer.isEmpty)
+        s.settings.openAIKeyForServer = "other"
+        _ = await s.makeChain().transcribe(clip)
+        #expect(Set(RecordingHosts.seen) == ["proxy.example.com"])
+        #expect(SettingsStore().settings.openAIKeyForServer == "other")
+    }
+
+    @Test func anOpenAIKeyThatCouldNotBeSavedLeavesNoOldOneForTheNewAddress() throws {
+        let s = try launch([:])
+        s.settings = WhisperioSettings(openAIKey: "old")
+        s.settings.openAIBaseURL = "https://proxy.example.com/v1"
+        KeychainStub.refuseWrites = true
+        s.settings.openAIKeyForServer = Self.secret
+        KeychainStub.refuseWrites = false
+        #expect(SettingsStore().settings.openAIKeyForServer.isEmpty)
+    }
+
     /// The address is saved on every keystroke.
     @Test func noAddressOnTheWayToAnotherOneGetsTheKey() throws {
         let s = try launch([:])

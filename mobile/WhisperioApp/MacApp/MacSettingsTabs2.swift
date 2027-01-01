@@ -231,7 +231,7 @@ struct MacProvidersTab: View {
 
     private func key(for id: ProviderID) -> String {
         switch id {
-        case .openAI: return settings.settings.openAIKey
+        case .openAI: return settings.settings.openAIKeyForServer
         case .elevenLabs: return settings.settings.elevenLabsKey
         case .groq: return settings.settings.groqKey
         case .deepgram: return settings.settings.deepgramKey
@@ -352,7 +352,7 @@ struct MacProvidersTab: View {
     /// never claims a readiness the factory wouldn't grant.
     private var openAIIntelligenceReady: Bool {
         settings.settings.cloudConsentGranted &&
-            !settings.settings.openAIKey.trimmingCharacters(in: .whitespaces).isEmpty
+            !settings.settings.openAIKeyForServer.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// True exactly when makeChatClient would serve via Apple Intelligence for the current
@@ -484,9 +484,14 @@ struct MacProvidersTab: View {
     private func providerConfig(_ id: ProviderID) -> some View {
         switch id {
         case .openAI:
-            secureField("API Key", binding(\.openAIKey), placeholder: "sk-…")
+            secureField("API Key", binding(\.openAIKeyForServer), placeholder: "sk-…")
             plainField("Base URL (optional)", binding(\.openAIBaseURL), placeholder: "https://api.openai.com/v1")
             baseURLNotice(.openAI, settings.settings.openAIBaseURL)
+            if settings.settings.hasOpenAIKeyOfAnotherServer {
+                Text("The saved key is for another address and is not sent here. Enter the key for this one.")
+                    .font(WZFont.ui(12.5)).foregroundStyle(t.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             plainField("Model (optional)", binding(\.whisperModel), placeholder: "whisper-1")
         case .elevenLabs:
             secureField("API Key", binding(\.elevenLabsKey), placeholder: "xi-…")

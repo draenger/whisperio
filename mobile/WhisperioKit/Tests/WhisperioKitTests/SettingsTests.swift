@@ -540,4 +540,35 @@ import Foundation
         s.selfHostedURL = "http://other.local"
         #expect(s.selfHostedKeyForServer.isEmpty)
     }
+
+    // MARK: - The OpenAI key
+
+    @Test func theOpenAIKeyGoesOnlyToTheAddressItWasEnteredFor() throws {
+        var s = WhisperioSettings(openAIKey: "secret")
+        for same in ["", " ", "https://api.openai.com/v1", "https://API.openai.com"] {
+            s.openAIBaseURL = same
+            #expect(s.openAIKeyForServer == "secret", "\(same)")
+            #expect(s.hasSetup(.openAI))
+        }
+        for other in ["https://api.openai.co", "https://proxy.example.com/v1", "http://127.0.0.1:8080", "nonsense ://"] {
+            s.openAIBaseURL = other
+            #expect(s.openAIKeyForServer.isEmpty, "\(other)")
+            #expect(s.hasOpenAIKeyOfAnotherServer)
+            #expect(!s.hasSetup(.openAI))
+        }
+        s.openAIBaseURL = "https://proxy.example.com/v1"
+        s.openAIKeyForServer = "proxy"
+        s = try JSONDecoder().decode(WhisperioSettings.self, from: JSONEncoder().encode(s))
+        #expect(s.openAIKeyForServer == "proxy")
+        s.openAIBaseURL = ""
+        #expect(s.openAIKeyForServer.isEmpty)
+    }
+
+    @Test func anOpenAIKeyFromAnOlderVersionStaysWithItsAddress() throws {
+        let legacy = Data(#"{"openAIBaseURL": "https://proxy.example.com/v1", "openAIKey": "old"}"#.utf8)
+        var s = try JSONDecoder().decode(WhisperioSettings.self, from: legacy)
+        #expect(s.openAIKeyForServer == "old")
+        s.openAIBaseURL = ""
+        #expect(s.openAIKeyForServer.isEmpty)
+    }
 }

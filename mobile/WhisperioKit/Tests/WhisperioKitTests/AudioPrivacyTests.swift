@@ -100,9 +100,11 @@ import Testing
         var s = settings([.openAI])
         #expect(s.dictationPrivacyNote == "Your audio is sent to OpenAI.")
         s.openAIBaseURL = "https://proxy.example.com/v1"
+        s.openAIKeyForServer = "k"
         #expect(s.dictationPrivacyNote == "Your audio is sent to proxy.example.com.")
         #expect(s.consentRecipients(asking: .openAI).first == "proxy.example.com")
         s.openAIBaseURL = "https://api.openai.com/v1"
+        s.openAIKeyForServer = "k"
         #expect(s.dictationPrivacyNote == "Your audio is sent to OpenAI.")
     }
 
