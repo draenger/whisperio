@@ -236,6 +236,17 @@ describe('a full disk', () => {
   })
 })
 
+describe('a recording that the full disk took only a part of', () => {
+  it('is gone for good when the person discards it later', async () => {
+    drafts.startDraft(1, 'dictation', 'openai')
+    drafts.appendDraft(1, piece(0))
+    expect(drafts.releaseDraft(1)).toBe(true)
+    drafts.dropDraft(1)
+    expect(files()).toEqual([])
+    expect(await drafts.recoverLeftoverDrafts()).toBe(0)
+  })
+})
+
 describe('changing the privacy settings while recording', () => {
   it('switching "Save recordings" off removes the dictation from disk, but not a conversation', () => {
     drafts.startDraft(1, 'dictation', 'openai')

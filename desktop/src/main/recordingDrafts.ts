@@ -40,6 +40,8 @@ const DELETE_MARK = '.delete'
 
 /** Drafts of this run, by dictation session. */
 const drafts = new Map<number, OpenDraft>()
+/** What releaseDraft() left on disk, by session. */
+const released = new Map<number, string>()
 
 function draftsDir(): string {
   return join(app.getPath('userData'), 'drafts')
@@ -102,7 +104,10 @@ export function draftId(sessionId: number | undefined): string | undefined {
 export function releaseDraft(sessionId: number | undefined): boolean {
   const d = sessionId === undefined ? undefined : closeDraft(sessionId)
   if (!d || !existsSync(d.path)) return false
-  if (d.frames > 0) return true
+  if (d.frames > 0) {
+    released.set(sessionId!, d.path)
+    return true
+  }
   secureDeleteFile(d.path)
   return false
 }
@@ -187,8 +192,9 @@ export function rekeyOpenDrafts(): () => void {
 
 /** The recording is safe in the history, or the user threw it away. */
 export function dropDraft(sessionId: number): void {
-  const d = closeDraft(sessionId)
-  if (d && existsSync(d.path)) secureDeleteFile(d.path)
+  const path = closeDraft(sessionId)?.path ?? released.get(sessionId)
+  released.delete(sessionId)
+  if (path && existsSync(path)) deleteForGood(path)
 }
 
 function readHeader(path: string): { header: DraftHeader; file: Buffer; start: number } | null {

@@ -17,6 +17,8 @@ export interface UnsavedAudio {
   seconds: number
   /** Who got the audio so far. */
   wentTo: string[]
+  /** The session that recorded it. On a full disk its first part can be on disk (recordingDrafts.ts). */
+  recordedIn?: number
 }
 
 interface Waiting extends UnsavedAudio {
@@ -31,6 +33,7 @@ const sending = new Map<number, UnsavedAudio>()
 const waiting: Waiting[] = []
 
 export function holdAudio(sessionId: number, clip: UnsavedAudio): void {
+  clip.recordedIn ??= sessionId
   sending.set(sessionId, clip)
 }
 

@@ -64,7 +64,8 @@ const mockEnsureOverlayReady = vi.fn()
 const mockBroadcastToOverlays = vi.fn()
 const mockSendToPrimaryOverlay = vi.fn()
 
-vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: vi.fn(), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
+vi.mock('../src/main/recordingDrafts', () => ({ startDraft: vi.fn(), dropDraft: (...a: unknown[]) => mockDropDraft(...a), releaseDraft: vi.fn(), recoverDraft: vi.fn(async () => false) }))
+const mockDropDraft = vi.fn()
 
 vi.mock('../src/main/dictation/overlayWindow', () => ({
   showOverlay: (...args: unknown[]) => mockShowOverlay(...args),
@@ -266,12 +267,23 @@ describe('hotkeyManager', () => {
       expect(mockNotifyInfo).toHaveBeenCalledWith('Whisperio', expect.stringContaining('Try again or Save'))
     })
 
+    it('gets a new bar when the page of the old one crashes', async () => {
+      await dictateInVain()
+      mockHideOverlay()
+      mod.recorderGone()
+      await vi.advanceTimersByTimeAsync(10)
+      expect(waiting()).toBe(1)
+      expect(mockShowOverlay.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(mockHideOverlay.mock.invocationCallOrder.at(-1)!)
+    })
+
     it('survives the next dictation, and two of them wait one after the other', async () => {
       await dictateInVain()
       vi.advanceTimersByTime(2000)
       await dictateInVain()
       expect(waiting()).toBe(2)
+      mockDropDraft.mockReset()
       click('discard')
+      expect(mockDropDraft).toHaveBeenCalledWith(lastSession() - 1)
       expect(waiting()).toBe(1)
     })
 
@@ -281,10 +293,12 @@ describe('hotkeyManager', () => {
       click('save')
       await vi.advanceTimersByTimeAsync(10)
       expect(waiting()).toBe(1)
+      expect(mockDropDraft).not.toHaveBeenCalled()
       save.mockResolvedValue(true)
       click('save')
       await vi.advanceTimersByTimeAsync(10)
       expect(waiting()).toBe(0)
+      expect(mockDropDraft).toHaveBeenCalledWith(lastSession()) // the part that is still on a full disk
       click('save')
       expect(save).toHaveBeenCalledTimes(2)
     })

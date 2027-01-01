@@ -317,7 +317,8 @@ async function retryUnsaved(): Promise<void> {
 async function saveUnsaved(): Promise<void> {
   const clip = unsavedActions ? takeUnsaved() : undefined
   if (!clip) return
-  if (!(await unsavedActions!.save(clip).catch(() => false))) putBackUnsaved(clip)
+  if (await unsavedActions!.save(clip).catch(() => false)) dropDraft(clip.recordedIn!)
+  else putBackUnsaved(clip)
   refreshUnsaved()
 }
 
@@ -331,7 +332,8 @@ const guardedUnsaved = guardOn((_event, action: unknown) => {
   if (action === 'retry') void retryUnsaved()
   else if (action === 'save') void saveUnsaved()
   else if (action === 'discard') {
-    takeUnsaved()
+    const clip = takeUnsaved()
+    if (clip) dropDraft(clip.recordedIn!)
     refreshUnsaved()
   }
 })
@@ -500,14 +502,15 @@ function keepInHistory(sessionId: number): void {
 export function recorderGone(): void {
   micLive = false
   updateMicSign()
-  if (state === 'idle' || !capture) return
+  // Maybe that was the only bar.
+  const bringBack = (): void => void ensureOverlayReady().then(refreshUnsaved)
+  if (state === 'idle' || !capture) return unsavedCount() > 0 ? bringBack() : undefined
   audioFailed(capture.sessionId)
   keepInHistory(capture.sessionId)
   invalidateSession()
   unregisterEscape()
   setState('idle')
-  // Maybe that was the only bar.
-  if (unsavedCount() > 0) void ensureOverlayReady().then(refreshUnsaved)
+  if (unsavedCount() > 0) bringBack()
   else hideBar()
 }
 
