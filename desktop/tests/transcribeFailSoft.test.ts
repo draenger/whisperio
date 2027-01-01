@@ -38,9 +38,10 @@ vi.mock('../src/main/localServer', () => ({
 }))
 
 const mockRecordSTT = vi.fn()
+let audioSeconds = 0
 vi.mock('../src/main/usageTracker', () => ({
   recordSTT: (...a: unknown[]) => mockRecordSTT(...a),
-  estimateAudioSeconds: () => 1
+  estimateAudioSeconds: () => audioSeconds
 }))
 
 vi.mock('../src/main/recordingStore', () => ({
@@ -86,6 +87,7 @@ vi.mock('electron', () => ({
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
+import { onTranscriptionActivity } from '../src/main/dictation/watchdog'
 import {
   transcribeAudio,
   transcribeConversation,
@@ -100,6 +102,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   __resetCleanupCandidatesCacheForTests()
   appState.packaged = false
+  audioSeconds = 0
   settings = {}
   mockGetEffectiveSettings.mockImplementation(() => settings)
   vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -122,6 +125,8 @@ interface NetClientCase {
   label: string
   setup: () => void
   run: () => Promise<unknown>
+  /** How long it may take. Nobody waits in front of a conversation, and an hour of audio needs its time. */
+  seconds: number
 }
 
 const NET_CLIENTS: NetClientCase[] = [
@@ -130,42 +135,48 @@ const NET_CLIENTS: NetClientCase[] = [
     provider: 'openai',
     label: 'OpenAI',
     setup: () => (settings = { providerChain: ['openai'], openaiApiKey: 'sk' }),
-    run: () => transcribeAudio(AUDIO, 'a.webm')
+    run: () => transcribeAudio(AUDIO, 'a.webm'),
+    seconds: 45
   },
   {
     name: 'ElevenLabs STT',
     provider: 'elevenlabs',
     label: 'ElevenLabs',
     setup: () => (settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el' }),
-    run: () => transcribeAudio(AUDIO, 'a.webm')
+    run: () => transcribeAudio(AUDIO, 'a.webm'),
+    seconds: 45
   },
   {
     name: 'ElevenLabs diarized (conversation)',
     provider: 'elevenlabs',
     label: 'ElevenLabs',
     setup: () => (settings = { providerChain: ['elevenlabs'], elevenlabsApiKey: 'el' }),
-    run: () => transcribeConversation(AUDIO, 'a.webm')
+    run: () => transcribeConversation(AUDIO, 'a.webm'),
+    seconds: 900
   },
   {
     name: 'OpenAI diarized (conversation)',
     provider: 'openai',
     label: 'OpenAI',
     setup: () => (settings = { providerChain: ['openai'], openaiApiKey: 'sk' }),
-    run: () => transcribeConversation(AUDIO, 'a.webm')
+    run: () => transcribeConversation(AUDIO, 'a.webm'),
+    seconds: 900
   }
 ]
 
-describe.each(NET_CLIENTS)('$name fail-soft paths', ({ provider, label, setup, run }) => {
+describe.each(NET_CLIENTS)('$name fail-soft paths', ({ provider, label, setup, run, seconds }) => {
   beforeEach(setup)
 
-  it('times out after 45s, aborts the request and records the error', async () => {
+  it('times out in the end, aborts the request and records the error', async () => {
     vi.useFakeTimers()
     const req = scriptedNetRequest()
     mockNetRequest.mockReturnValue(req)
 
     const p = run()
-    const assertion = expect(p).rejects.toThrow(`${label} transcription request timed out after 45s`)
-    await vi.advanceTimersByTimeAsync(45_000)
+    const assertion = expect(p).rejects.toThrow(`${label} transcription request timed out after ${seconds}s`)
+    await vi.advanceTimersByTimeAsync(seconds * 1000 - 1)
+    expect(req.abort).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
     await assertion
     expect(req.abort).toHaveBeenCalledTimes(1)
     expect(mockRecordError).toHaveBeenCalledWith(expect.any(Error), provider)
@@ -488,6 +499,28 @@ describe('buildCleanupCandidates edges', () => {
 
 describe('a slow server of the user\'s own', () => {
   beforeEach(() => { settings = { providerChain: ['selfhosted'], openaiBaseUrl: 'http://127.0.0.1:9000/v1' } })
+
+  it('a long dictation gets more time, and the watchdog hears that it is still running', async () => {
+    vi.useFakeTimers()
+    audioSeconds = 60
+    const heard = vi.fn()
+    const stop = onTranscriptionActivity(heard)
+    const req = scriptedNetRequest()
+    mockNetRequest.mockReturnValue(req)
+    const p = transcribeAudio(AUDIO, 'a.webm', null, { buffer: WAV_BUF, filename: 'audio.wav' }, { fromDictation: true })
+    const assertion = expect(p).rejects.toThrow('timed out after 165s')
+    heard.mockClear()
+    await vi.advanceTimersByTimeAsync(55_000)
+    expect(heard).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(109_000)
+    expect(req.abort).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await assertion
+    heard.mockClear()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(heard).not.toHaveBeenCalled()
+    stop()
+  })
 
   it.each([['Re-transcribe', {}, 15 * 60], ['a live dictation', { fromDictation: true }, 45]])('%s waits as long as it should', async (_n, options, seconds) => {
     vi.useFakeTimers()

@@ -387,9 +387,9 @@ describe('selfhosted (directUrl) provider', () => {
     expect(bodyStr).toContain('name="response_format"')
     expect(bodyStr).toContain('json')
     expect(bodyStr).toContain('name="temperature"')
-    // directUrl path must NOT send model/prompt fields
-    expect(bodyStr).not.toContain('name="model"')
-    expect(bodyStr).not.toContain('name="prompt"')
+    // An own server may hold several models, and the vocabulary is for it too.
+    expect(bodyStr).toContain('name="model"')
+    expect(bodyStr).toContain('name="prompt"')
     // no Authorization header since apiKey is ''
     expect(mockReq.setHeader).not.toHaveBeenCalledWith('Authorization', expect.anything())
   })

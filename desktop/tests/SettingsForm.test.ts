@@ -695,6 +695,17 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(screen.getByText('Try it now')).toBeTruthy()
   })
 
+  it.each(['MacIntel', 'Linux x86_64'])('the first steps on %s offer no model that the app cannot start', async (platform) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await screen.findByText('Get started')
+    fireEvent.click(screen.getByLabelText(/A model on this computer/))
+    expect(screen.queryByText('Set up the local model')).toBeNull()
+    expect(screen.getByText(/Whisperio cannot start a model on this system/)).toBeTruthy()
+    expect(screen.getByText('Enter its address')).toBeTruthy()
+  })
+
   it('the first steps with a local model lead to its settings and turn the cloud off', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))

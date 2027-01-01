@@ -332,6 +332,27 @@ describe('RecordingsPanel — thousands of recordings', () => {
     act(() => first.focus())
     fireEvent.keyDown(first, { key: 'End' })
     expect(document.activeElement!.id).toBe('recording-r249')
+    expect(drawn()).toBe(100) // only the end, not everything before it
+  })
+
+  it('goes on above and below what is drawn, and "Home" goes back to the first', async () => {
+    mockApi({ recordings: { list: vi.fn().mockResolvedValue(many) } })
+    render(createElement(RecordingsView))
+    await screen.findByText('note 0')
+    const press = (from: string, key: string): string => {
+      const row = document.getElementById(from)!
+      act(() => row.focus())
+      fireEvent.keyDown(row, { key })
+      return document.activeElement!.id
+    }
+    expect(press('recording-r99', 'ArrowDown')).toBe('recording-r100')
+    press('recording-r0', 'End')
+    expect(press('recording-r150', 'ArrowUp')).toBe('recording-r149')
+    expect(press('recording-r149', 'Home')).toBe('recording-r0')
+    expect(drawn()).toBe(100)
+    press('recording-r0', 'End')
+    fireEvent.click(screen.getByText('Show newer recordings'))
+    expect(document.getElementById('recording-r50')).toBeTruthy()
   })
 })
 

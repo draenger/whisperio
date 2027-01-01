@@ -92,6 +92,14 @@ describe('autoPaste (linux / xdotool)', () => {
     expect(h.execFile).toHaveBeenCalledWith('xdotool', ['key', 'ctrl+v'], expect.anything(), expect.any(Function))
   })
 
+  it.each([['Gnome-terminal', 'ctrl+shift+v'], ['konsole\n', 'ctrl+shift+v'], ['kitty', 'ctrl+shift+v'], ['firefox', 'ctrl+v'], ['XTerm', 'ctrl+v']])(
+    'in %j the text is pasted with %s', async (windowClass, keys) => {
+      h.execFile.mockImplementation((_cmd: string, args: string[], _o: unknown, cb: (e: null, o: string, s: string) => void) => cb(null, args[0] === 'getactivewindow' ? windowClass : '', ''))
+      const m = await load('linux')
+      await run(m.autoPaste('hello'))
+      expect(h.execFile.mock.calls.filter((c) => c[1][0] === 'key').map((c) => c[1])).toEqual([['key', keys]])
+    })
+
   it('sendEnter fires Return via xdotool', async () => {
     const m = await load('linux')
     m.sendEnter()

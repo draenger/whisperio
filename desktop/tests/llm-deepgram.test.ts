@@ -235,6 +235,21 @@ describe('deepgramTranscribe', () => {
     })
   })
 
+  it('a conversation may take longer than a dictation', async () => {
+    vi.useFakeTimers()
+    try {
+      const req = createMockNetRequest({ kind: 'hang' })
+      mockNetRequest.mockReturnValue(req)
+      const assertion = expect(deepgramTranscribeDiarized(KEY, Buffer.from('a'), 'nova-3')).rejects.toThrow('timed out after 900s')
+      await vi.advanceTimersByTimeAsync(899_999)
+      expect(req.abort).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   describe('secret hygiene', () => {
     it('keeps the API key out of every error message and log', async () => {
       const logs: string[] = []
