@@ -155,7 +155,7 @@ export function SelfhostedSettings({
           <label htmlFor="stt-server-url" style={s.label}>Server URL</label>
           <input id="stt-server-url" type="text" value={openaiBaseUrl} onChange={(e) => setOpenaiBaseUrl(e.target.value)} placeholder="http://localhost:8080/v1" style={s.input} />
           <span style={s.hint}>
-            {!startsModels() && 'Whisperio cannot start a model on this system. Start a server yourself, for example whisper-server of whisper.cpp, and enter its address. '}
+            {!startsModels() && 'Whisperio cannot start a model on this system. Start a server yourself, for example whisper-server of whisper.cpp, and enter its address. For whisper-server that is http://localhost:8080, without /v1. '}
             Any OpenAI-compatible STT server. http:// only for local/private hosts — public endpoints require https://.
           </span>
           <label htmlFor="stt-server-model" style={{ ...s.label, marginTop: '8px' }}>Model Name</label>
