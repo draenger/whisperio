@@ -21,6 +21,19 @@ export function applyLaunchAtStartup(app: LoginItemApp, isPackaged: boolean, exe
   return true
 }
 
+/** What Windows says about it, which a switch in Task Manager or a policy may have changed. Null when not known. */
+export function startsWithSystem(
+  app: { getLoginItemSettings(options: { path: string }): { executableWillLaunchAtLogin?: boolean } },
+  isPackaged: boolean, platform: string, execPath: string
+): boolean | null {
+  if (!isPackaged || platform !== 'win32') return null
+  try {
+    return app.getLoginItemSettings({ path: execPath }).executableWillLaunchAtLogin ?? null
+  } catch {
+    return null
+  }
+}
+
 interface FatalApp {
   exit(code?: number): void
 }

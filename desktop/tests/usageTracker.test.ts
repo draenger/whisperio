@@ -219,15 +219,16 @@ describe('usageTracker', () => {
       expect(getUsage()).toEqual({})
     })
 
-    it('is resilient to a corrupt usage.json — fails soft to empty rather than throwing', () => {
+    it('a damaged usage.json is not "nothing was used", and counting goes on', async () => {
       writeFileSync(USAGE_PATH, '{ this is not valid json')
-      expect(() => getUsage()).not.toThrow()
-      expect(getUsage()).toEqual({})
+      expect(() => getUsage()).toThrow()
+      await recordLLM({ provider: 'openai', inputTokens: 1, outputTokens: 1 })
+      expect(getUsage().openai[monthKey()].requests).toBe(1)
     })
 
-    it('treats a non-object JSON payload (e.g. an array) as empty too', () => {
+    it('treats a non-object JSON payload (e.g. an array) as damaged too', () => {
       writeFileSync(USAGE_PATH, JSON.stringify([1, 2, 3]))
-      expect(getUsage()).toEqual({})
+      expect(() => getUsage()).toThrow()
     })
 
     it('resetUsage wipes all recorded usage', async () => {

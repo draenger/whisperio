@@ -1028,6 +1028,9 @@ function deleteAudioOf(entries: RecordingEntry[]): void {
   if (stuck.length > 0) writeOrphans(Array.from(new Set([...readOrphans(), ...stuck.filter(isValidOrphanName)])))
 }
 
+/** Audio of deleted recordings that is still on the disk, because another program holds it. */
+export const audioStillThere = (): number => readOrphans().filter((f) => existsSync(join(getRecordingsDir(), f))).length
+
 export function deleteRecording(id: string): Promise<boolean> {
   return enqueue(() => {
     const index = loadIndexForWrite()

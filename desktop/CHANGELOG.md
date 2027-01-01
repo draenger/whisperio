@@ -18,7 +18,10 @@
   how many keys could not be stored.
 - "Erase all" and switching on encryption count safety copies that could not be deleted. Such a copy is deleted at the next
   start and does not come back as a recording.
-- A usage reset that failed does not show zeros.
+- A usage reset that failed does not show zeros, and numbers that cannot be read are not "No usage".
+- When an audio file of a deleted recording is held by another program, or the notepad could not be read, Recordings say so.
+- When a finished dictation could not be written to Recordings, the app says that it may still show "Processing...".
+- General says when Windows will not start the app, although the switch is on.
 
 ### Updates
 - When the newest release has no file for your system, which happens on a Mac when Windows comes first, the app says so

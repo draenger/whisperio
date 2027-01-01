@@ -151,6 +151,10 @@ export function SettingsForm(): ReactElement {
   /** The keys as main has them. Only a key that differs is sent back. */
   const knownKeys = useRef<Record<string, string>>({})
   const [keysUnreadable, setKeysUnreadable] = useState(false)
+  /** False = Windows says it will not start the app, whatever the switch says. */
+  const [starts, setStarts] = useState<boolean | null>(null)
+  const askWindows = useCallback(() => { void window.api.settings.startsWithSystem?.().then(setStarts, () => setStarts(null)) }, [])
+  useEffect(askWindows, [askWindows])
   /** The warning comes before the answer to the save that caused it. */
   const keyWarning = useRef(false)
   const [keysRefused, setKeysRefused] = useState(false)
@@ -446,6 +450,7 @@ export function SettingsForm(): ReactElement {
     setKeysRefused(keyWarning.current)
     if (!ok) return
     knownKeys.current = keysOf(payload)
+    askWindows()
     setSaved(true)
     // Saved pulse duration per docs/design/wz-shell-excerpts.jsx's auto-save
     // affordance contract (1400ms) — the footer flips back to the resting
@@ -459,7 +464,7 @@ export function SettingsForm(): ReactElement {
     dictateAndSendHotkey, commandHotkey, hotkeyMode, inputDeviceId, outputDeviceId, saveRecordings, keepText, deleteAfterDays, deleteAfterWhat, recordingSounds, silenceGate, trimSilence, silenceGateThresholdDbfs, restoreClipboard, lockTargetWindow, dictateAlwaysSends, clipboardRestoreDelayMs,
     outputRecordingHotkey, cleanupEnabled, cleanupMode, cleanupAuto, cleanupTemplates,
     aiProvider, aiBaseUrl, aiServerKey, aiServerKeyServer, aiModel, anthropicApiKey,
-    contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets
+    contextAwareTone, toneMap, windowTitlePermissionEnabled, snippets, askWindows
   ])
 
   // Auto-save: persist whenever any setting changes (debounced). Skips the initial
@@ -722,6 +727,7 @@ export function SettingsForm(): ReactElement {
                   {activeTab === 'general' && (
                     <GeneralTab
                       launchAtStartup={launchAtStartup}
+                      notStarted={launchAtStartup && starts === false}
                       setLaunchAtStartup={setLaunchAtStartup}
                       checkForUpdates={checkForUpdates}
                       setCheckForUpdates={setCheckForUpdates}

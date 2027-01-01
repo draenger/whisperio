@@ -63,21 +63,26 @@ export function monthKey(date: Date = new Date()): string {
   return `${year}-${month}`
 }
 
+/** {} when there is no file; throws when there is one that cannot be read. */
+function readStoreFile(filePath: string): UsageStore {
+  if (!existsSync(filePath)) return {}
+  const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf-8'))
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not a usage store')
+  return parsed as UsageStore
+}
+
 /**
  * Read the persisted usage store. Fail-soft: a missing file is simply "no
  * usage yet" ({}), and a corrupt/unreadable file (truncated by a crash, hand
  * edited, etc.) is treated the same way rather than throwing — losing usage
- * *statistics* is never worth risking a crash in a metering path.
+ * *statistics* is never worth risking a crash in a metering path. A file that another program
+ * holds throws: it must not be written over, and the callers below catch that.
  */
 function loadStore(): UsageStore {
-  const filePath = getUsagePath()
-  if (!existsSync(filePath)) return {}
   try {
-    const raw = readFileSync(filePath, 'utf-8')
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    return parsed as UsageStore
+    return readStoreFile(getUsagePath())
   } catch (err) {
+    if ((err as NodeJS.ErrnoException).code) throw err
     console.error(
       '[Whisperio] usage.json was unreadable, treating usage as empty:',
       err instanceof Error ? err.message : String(err)
@@ -406,8 +411,9 @@ export function estimateAudioSeconds(audioBuffer: Buffer, filename: string): num
  * far). Never throws — a corrupt/unreadable usage.json resolves to `{}`.
  */
 export function getUsage(): UsageStore {
+  let filePath: string
   try {
-    return loadStore()
+    filePath = getUsagePath()
   } catch (err) {
     console.error(
       '[Whisperio] usageTracker.getUsage failed (non-fatal):',
@@ -415,6 +421,7 @@ export function getUsage(): UsageStore {
     )
     return {}
   }
+  return readStoreFile(filePath) // throws: "cannot be read" is not "nothing was used"
 }
 
 /** Wipe all recorded usage and return the (empty) result. Throws when the file could not be written. */

@@ -351,6 +351,18 @@ describe('RecordingsPanel — deleting recordings next to a written page', () =>
   })
 })
 
+describe('RecordingsPanel — what a deletion leaves behind', () => {
+  it('says that an audio file is still there, and that the notepad could not be read', async () => {
+    const deleteByDate = vi.fn().mockResolvedValue(undefined)
+    mockApi({ recordings: { deleteByDate, audioStillThere: vi.fn().mockResolvedValue(1), pageDays: vi.fn().mockRejectedValue(new Error('no')) } })
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Delete this day'))
+    fireEvent.click(await screen.findByText('Confirm?'))
+    await screen.findByText(/using 1 audio file of what you deleted.*notepad cannot be read/)
+    expect(deleteByDate).toHaveBeenCalled()
+  })
+})
+
 describe('RecordingsPanel — a week', () => {
   it('shows its numbers without asking anybody, and asks before the text leaves', async () => {
     const summarizeDay = vi.fn().mockResolvedValue({ status: 'confirm', recipient: 'OpenAI', count: 1 })

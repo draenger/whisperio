@@ -218,6 +218,8 @@ export interface SettingsAPI {
   askMicrophoneAccess: () => Promise<boolean>
   keyStorageAvailable: () => Promise<boolean>
   linuxKeyringWarning: () => Promise<string | null>
+  /** Whether Windows will start the app at login. Null = not known. */
+  startsWithSystem: () => Promise<boolean | null>
   onSecureStorageWarning: (callback: (message: string) => void) => () => void
 }
 
@@ -334,6 +336,8 @@ export interface RecordingsAPI {
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
   /** The notepad page of that day stays unless `pageToo`. */
   deleteByDate: (date: string, pageToo?: boolean) => Promise<void>
+  /** Audio files of deleted recordings that another program holds: they go at the next start. */
+  audioStillThere: () => Promise<number>
   getAudio: (id: string) => Promise<Buffer | null>
   /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
   reprocess: (id: string, wav?: ArrayBuffer | null, only?: string) => Promise<RecordingEntry | null>

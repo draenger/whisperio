@@ -119,6 +119,14 @@ function finishRecorder(capture: Capture): Promise<Blob> {
   })
 }
 
+/** The recording stays "Processing..." until the next start, which offers to transcribe it again (main/recordingStore.ts). */
+function reportStuck(): void {
+  void window.api.dictation.reportError?.(
+    'Recordings could not be updated',
+    'The last recording may say "Processing..." there. After the next start of Whisperio you can transcribe it again.'
+  )?.catch(() => {})
+}
+
 /**
  * The only code in the app that opens an audio stream, and it holds at most one. Which window runs it
  * and when is decided in the main process (dictation/hotkeyManager.ts).
@@ -319,6 +327,7 @@ export function useDictation(): UseDictationReturn {
             })
           } catch (updateErr) {
             console.error('[Whisperio] Failed to update recording:', updateErr)
+            reportStuck()
           }
         }
         await window.api.dictation.sendResult('', sessionId, 'silent')
@@ -370,6 +379,7 @@ export function useDictation(): UseDictationReturn {
           })
         } catch (updateErr) {
           console.error('[Whisperio] Failed to update recording:', updateErr)
+          reportStuck()
         }
       }
 
@@ -388,6 +398,7 @@ export function useDictation(): UseDictationReturn {
           })
         } catch (updateErr) {
           console.error('[Whisperio] Failed to mark recording as failed:', updateErr)
+          reportStuck()
         }
       }
       try {

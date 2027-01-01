@@ -206,6 +206,13 @@ describe('SettingsForm — settings.load() failure handling', () => {
     }
   }
 
+  it('says so when Windows will not start the app, whatever the switch says', async () => {
+    mockCoreApi({ load: vi.fn().mockResolvedValue({ launchAtStartup: true }) })
+    Object.assign(window.api.settings, { startsWithSystem: vi.fn().mockResolvedValue(false) })
+    render(createElement(SettingsForm))
+    expect(await screen.findByText(/Windows will not start Whisperio/)).toBeTruthy()
+  })
+
   it('saving another setting does not touch a key that could not be read', async () => {
     const load = vi.fn().mockResolvedValue({ providerChain: ['openai'], openaiApiKey: '', groqApiKey: 'gsk-old', restoreClipboard: true, unreadableKeys: ['openaiApiKey'] })
     mockCoreApi({ load })

@@ -225,6 +225,8 @@ export interface SettingsAPI {
   askMicrophoneAccess: () => Promise<boolean>
   keyStorageAvailable: () => Promise<boolean>
   linuxKeyringWarning: () => Promise<string | null>
+  /** Whether Windows will start the app at login. Null = not known. */
+  startsWithSystem: () => Promise<boolean | null>
   onSecureStorageWarning: (callback: (message: string) => void) => () => void
 }
 
@@ -341,6 +343,8 @@ export interface RecordingsAPI {
   deleteAll: (notepadToo?: boolean) => Promise<{ undeleted: number; plaintext?: boolean } | void>
   /** The notepad page of that day stays unless `pageToo`. */
   deleteByDate: (date: string, pageToo?: boolean) => Promise<void>
+  /** Audio files of deleted recordings that another program holds: they go at the next start. */
+  audioStillThere: () => Promise<number>
   getAudio: (id: string) => Promise<Buffer | null>
   /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
   reprocess: (id: string, wav?: ArrayBuffer | null, only?: string) => Promise<RecordingEntry | null>
@@ -713,6 +717,7 @@ const settingsApi: SettingsAPI = {
   askMicrophoneAccess: () => ipcRenderer.invoke('settings:askMicrophoneAccess'),
   keyStorageAvailable: () => ipcRenderer.invoke('settings:keyStorageAvailable'),
   linuxKeyringWarning: () => ipcRenderer.invoke('settings:linuxKeyringWarning'),
+  startsWithSystem: () => ipcRenderer.invoke('settings:startsWithSystem'),
   onSecureStorageWarning: (callback) => {
     const handler = (_e: unknown, message: string): void => callback(message)
     ipcRenderer.on('settings:secure-storage-warning', handler)
@@ -745,6 +750,7 @@ const recordingsApi: RecordingsAPI = {
   delete: (id) => ipcRenderer.invoke('recordings:delete', id),
   deleteAll: (notepadToo) => ipcRenderer.invoke('recordings:deleteAll', notepadToo),
   deleteByDate: (date, pageToo) => ipcRenderer.invoke('recordings:deleteByDate', date, pageToo),
+  audioStillThere: () => ipcRenderer.invoke('recordings:audioStillThere'),
   getAudio: (id) => ipcRenderer.invoke('recordings:getAudio', id),
   reprocess: (id, wav, only) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null, only),
   engines: (id) => ipcRenderer.invoke('recordings:engines', id),

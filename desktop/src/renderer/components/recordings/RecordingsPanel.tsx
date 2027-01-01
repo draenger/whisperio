@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useSyncExternalStore, Fragment, type ReactElement, type KeyboardEvent } from 'react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore, Fragment, type ReactElement, type KeyboardEvent } from 'react'
 import { isIndexUnavailable as isIndexUnavailableError, HISTORY_UNREADABLE_MESSAGE } from '../../recordings/historyError'
 import { useTheme } from '../../ThemeContext'
 import { TitleBar } from '../common/TitleBar'
@@ -316,6 +316,17 @@ export function RecordingsView(): ReactElement {
     return () => clearTimeout(t)
   }, [deleteConfirmId])
 
+  /** What a deletion left behind, in words. */
+  const notepadUnread = useRef(false)
+  const sayWhatStays = useCallback(async (askedAboutNotepad: boolean): Promise<void> => {
+    const files = await Promise.resolve(window.api.recordings.audioStillThere?.()).catch(() => 0) ?? 0
+    const said = [
+      files > 0 && `Another program is using ${files} audio file${files === 1 ? '' : 's'} of what you deleted. Whisperio deletes ${files === 1 ? 'it' : 'them'} at the next start.`,
+      askedAboutNotepad && notepadUnread.current && 'Your notepad cannot be read right now, so nothing in it was deleted.'
+    ].filter(Boolean)
+    if (said.length > 0) setActionError(said.join(' '))
+  }, [])
+
   /** True only when the recording is gone. */
   const handleDelete = useCallback(async (id: string): Promise<boolean> => {
     if (deleteConfirmId !== id) {
@@ -327,13 +338,14 @@ export function RecordingsView(): ReactElement {
       setActionError(null)
       await window.api.recordings.delete(id)
       await loadRecordings()
+      await sayWhatStays(false)
       return true
     } catch (err) {
       console.error('[Whisperio] Failed to delete recording:', err)
       setActionError('Failed to delete recording. Please try again.')
       return false
     }
-  }, [deleteConfirmId, loadRecordings])
+  }, [deleteConfirmId, loadRecordings, sayWhatStays])
 
   /** The button that had the focus is gone: go on with the next recording, or the list itself. */
   const focusAfterDelete = (id: string): void => {
@@ -345,12 +357,13 @@ export function RecordingsView(): ReactElement {
   /** A day, or 'all': the question that also asks about the notepad. Until it is answered nothing of the notepad is deleted. */
   const [asking, setAsking] = useState<string | null>(null)
   const askAboutNotepad = (scope: string): void => {
+    notepadUnread.current = false
     Promise.resolve().then(() => window.api.recordings.pageDays()).then((days) => {
       if (scope === 'all' ? days.length === 0 : !days.includes(scope)) return
       setDeleteAllConfirm(false)
       setDeleteDayConfirm({})
       setAsking(scope)
-    }).catch(() => { /* it cannot be read, and it stays */ })
+    }).catch(() => { notepadUnread.current = true })
   }
 
   const handleDeleteAll = async (): Promise<void> => {
@@ -370,6 +383,7 @@ export function RecordingsView(): ReactElement {
       const res = await window.api.recordings.deleteAll(notepadToo)
       const warn = undeletedMessage(res ? res.undeleted : 0, res ? res.plaintext === true : false)
       if (warn) setActionError(warn)
+      else await sayWhatStays(true)
       setDeleteAllConfirm(false)
       setErased((n) => n + 1)
       await loadRecordings()
@@ -400,6 +414,7 @@ export function RecordingsView(): ReactElement {
       setErased((n) => n + 1)
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))
       await loadRecordings()
+      await sayWhatStays(true)
     } catch (err) {
       console.error('[Whisperio] Failed to delete recordings for day:', dateKey, err)
       setDeleteDayConfirm((prev) => ({ ...prev, [dateKey]: false }))

@@ -18,7 +18,7 @@ import { clockLooksRight } from './clockGuard'
 import { parseControlArgv, hasUrlArg, createOpenUrlHandler, createUrlDispatcher, dispatchCliCommand, shouldRegisterProtocol } from './cliControl'
 import { createTray, destroyTray, setTrayRecording } from './tray'
 import { loadSettings, saveSettings } from './settingsManager'
-import { applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
+import { startsWithSystem, applyLaunchAtStartup, handleStartupFailure } from './startupSettings'
 import {
   unreadableKeys,
   getEffectiveSettings,
@@ -56,7 +56,7 @@ import {
   saveRecording,
   deleteRecording,
   deleteAllRecordings,
-  deleteRecordingsByDate,
+  audioStillThere, deleteRecordingsByDate,
   getRecordingAudio,
   resumeAudioMigration,
   updateRecording,
@@ -442,6 +442,7 @@ app.whenReady().then(() => {
   // "...unavailable, new keys are kept for this session only"). Never gates
   // any functionality — keys entered while storage is unavailable still work
   // for the session, they are just not persisted (fail closed).
+  ipcMain.handle('settings:startsWithSystem', guard(() => startsWithSystem(app, isPackaged, process.platform, process.execPath)))
   ipcMain.handle('settings:linuxKeyringWarning', guard(() => (isLinuxKeyringIssue() ? LINUX_KEYRING_WARNING : null)))
   // Device names are hidden until the app may use the microphone. Ask for that, without opening it.
   ipcMain.handle('settings:askMicrophoneAccess', guard(() =>
@@ -626,6 +627,7 @@ app.whenReady().then(() => {
     updateRecording(String(id), sanitizeRecordingUpdate(updates))
   ))
   ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
+  ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))
   ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))
   ipcMain.handle('recordings:deleteAll', guard(async (_e, notepadToo?: unknown) => {
     // First: if it fails, nothing is deleted, and that is what the window says.

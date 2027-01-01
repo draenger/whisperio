@@ -45,6 +45,7 @@ const THEME_MODE_OPTIONS: { value: ThemeMode; label: string }[] = [
 
 export function GeneralTab({
   launchAtStartup,
+  notStarted,
   setLaunchAtStartup,
   checkForUpdates,
   setCheckForUpdates,
@@ -64,6 +65,8 @@ export function GeneralTab({
   theme
 }: {
   launchAtStartup: boolean
+  /** The switch is on, and Windows says no. */
+  notStarted?: boolean
   setLaunchAtStartup: (v: boolean) => void
   checkForUpdates: boolean
   setCheckForUpdates: (v: boolean) => void
@@ -95,6 +98,7 @@ export function GeneralTab({
           onChange={setLaunchAtStartup}
           theme={theme}
         />
+        {notStarted && <span role="alert" style={{ ...s.hint, color: theme.danger }}>Windows will not start Whisperio. Check Startup apps in the Windows settings.</span>}
         <ToggleRow
           label="Check for updates"
           description="Periodically contact GitHub to look for new Whisperio releases"

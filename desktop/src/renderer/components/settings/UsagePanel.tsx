@@ -85,13 +85,15 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
   const [rows, setRows] = useState<UsageRow[] | null>(null)
   const [resetting, setResetting] = useState(false)
 
+  const [unreadable, setUnreadable] = useState(false)
+
   const refresh = useCallback(async () => {
     try {
       setRows(toCurrentMonthRows(await window.api.usage.get()))
+      setUnreadable(false)
     } catch {
-      // Fail-soft: an unreachable usage bridge shows an empty table, never an
-      // error — this panel is informational, not load-bearing.
       setRows([])
+      setUnreadable(true)
     }
   }, [])
 
@@ -115,6 +117,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
     try {
       setRows(toCurrentMonthRows(await window.api.usage.reset()))
       setNotReset(false)
+      setUnreadable(false)
     } catch {
       setNotReset(true)
     } finally {
@@ -160,7 +163,7 @@ export function UsagePanel({ s, theme }: { s: SettingsStyles; theme: Theme }): R
       {rows === null && <span style={s.hint}>Loading…</span>}
 
       {rows !== null && rows.length === 0 && (
-        <span style={s.hint}>No usage recorded yet this month.</span>
+        <span style={s.hint}>{unreadable ? 'The numbers cannot be read right now.' : 'No usage recorded yet this month.'}</span>
       )}
 
       {rows !== null && rows.length > 0 && (

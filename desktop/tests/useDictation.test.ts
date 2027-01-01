@@ -104,6 +104,21 @@ afterEach(() => {
   delete window.api
 })
 
+describe('useDictation — a history that cannot be changed', () => {
+  it('pastes the text, and says that Recordings may still show "Processing..."', async () => {
+    const { update, sendResult } = mockApi({ saveRecordings: true })
+    const reportError = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.dictation, { reportError })
+    update.mockRejectedValue(new Error('locked'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderHook(() => useDictation())
+    await act(async () => { await result.current.startRecording(1) })
+    await act(async () => { await result.current.stopAndTranscribe(1) })
+    expect(reportError).toHaveBeenCalledWith('Recordings could not be updated', expect.stringContaining('Processing'))
+    expect(sendResult).toHaveBeenCalledWith('hello world', 1)
+  })
+})
+
 describe('useDictation — saveRecordings gate', () => {
   it('does not call recordings.save when settings.saveRecordings is false', async () => {
     const { save, update, transcribe, sendResult } = mockApi({ saveRecordings: false })

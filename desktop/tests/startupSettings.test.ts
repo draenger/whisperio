@@ -7,7 +7,7 @@ vi.mock('../src/main/settingsManager', () => ({
   areSettingsUnavailable: () => mockAreUnavailable()
 }))
 
-import { applyLaunchAtStartup } from '../src/main/startupSettings'
+import { applyLaunchAtStartup, startsWithSystem } from '../src/main/startupSettings'
 
 describe('applyLaunchAtStartup', () => {
   const app = { setLoginItemSettings: vi.fn() }
@@ -32,6 +32,16 @@ describe('applyLaunchAtStartup', () => {
   it('does nothing in dev (not packaged)', () => {
     expect(applyLaunchAtStartup(app, false, '/x/electron.exe')).toBe(false)
     expect(app.setLoginItemSettings).not.toHaveBeenCalled()
+  })
+})
+
+describe('startsWithSystem', () => {
+  it('asks Windows, and says "not known" everywhere else', () => {
+    const app = { getLoginItemSettings: vi.fn(() => ({ executableWillLaunchAtLogin: false })) }
+    expect(startsWithSystem(app, true, 'win32', 'W.exe')).toBe(false)
+    expect(app.getLoginItemSettings).toHaveBeenCalledWith({ path: 'W.exe' })
+    expect(startsWithSystem(app, false, 'win32', 'W.exe')).toBeNull()
+    expect(startsWithSystem(app, true, 'darwin', 'W')).toBeNull()
   })
 })
 

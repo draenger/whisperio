@@ -136,10 +136,10 @@ describe('UsagePanel', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 
-  it('fails soft to an empty table if the usage bridge rejects', async () => {
+  it('numbers that cannot be read are not "nothing used"', async () => {
     // @ts-expect-error minimal test double — only usage.get/reset are exercised
     window.api = { settings: { load: vi.fn().mockResolvedValue({ openaiBaseUrl: 'http://127.0.0.1:8178', aiBaseUrl: 'http://localhost:11434' }) }, usage: { get: vi.fn().mockRejectedValue(new Error('not wired yet')), reset: vi.fn() } }
     render(createElement(UsagePanel, { s: FAKE_STYLES, theme: darkTheme }))
-    await waitFor(() => expect(screen.getByText('No usage recorded yet this month.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('The numbers cannot be read right now.')).toBeTruthy())
   })
 })

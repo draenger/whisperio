@@ -29,7 +29,7 @@ vi.mock('fs', async (importOriginal) => {
   }
 })
 
-import {
+import { audioStillThere,
   getRecordingsDir,
   saveRecording,
   updateRecording,
@@ -583,6 +583,20 @@ describe('recordingStore', () => {
     // or a TOCTOU gap after existsSync) throws EBUSY/EPERM, which used to reject the
     // whole enqueue()'d mutation before saveIndex ran — the recording would reappear
     // as if delete never happened. It must still converge (tombstone written).
+    it('counts the audio that another program holds', async () => {
+      const entry = await saveRecording(Buffer.from('data'), { duration: 5, provider: 'openai' })
+      const real = vi.mocked(unlinkSync).getMockImplementation()
+      vi.mocked(unlinkSync).mockImplementation(() => { throw new Error('EBUSY') })
+      try {
+        await deleteRecording(entry.id)
+        expect(audioStillThere()).toBe(1)
+      } finally {
+        vi.mocked(unlinkSync).mockImplementation(real!)
+      }
+      unlinkSync(entry.filepath)
+      expect(audioStillThere()).toBe(0)
+    })
+
     it('still tombstones the entry when unlinkSync throws (locked file)', async () => {
       const entry = await saveRecording(Buffer.from('data'), { duration: 5, provider: 'openai' })
       const unlinkSpy = vi.mocked(unlinkSync).mockImplementationOnce(() => {
