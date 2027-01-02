@@ -92,6 +92,7 @@ import {
   __resetCleanupCandidatesCacheForTests,
   CLEANUP_TIMEOUT_MS
 } from '../src/main/transcribe'
+import { recordSTT } from '../src/main/usageTracker'
 import { getDefaultModel } from '../src/main/llm/models'
 
 const baseSettings = {
@@ -123,6 +124,15 @@ describe('cleanup isolated from the STT chain', () => {
     expect(out).toBe('raw text')
     expect(mockNetRequest).toHaveBeenCalledTimes(1)
     expect(mockNotifyError).not.toHaveBeenCalled()
+  })
+
+  it('the usage counts the known length of a file, and an estimate without one', async () => {
+    mockLoadSettings.mockReturnValue({ ...baseSettings, cleanupAuto: false })
+    mockNetRequest.mockImplementation(() => createMockNetRequest(200, JSON.stringify({ text: 'x' })))
+    await transcribeAudio(Buffer.from('a'), 't.webm', null, null, { seconds: 61.5 })
+    await transcribeAudio(Buffer.from('a'), 't.webm')
+    expect(vi.mocked(recordSTT).mock.calls.map(([o]) => o.audioSeconds)).toEqual([61.5, 1])
+    mockNetRequest.mockReset()
   })
 
   it('selectProvider throwing is also fail-soft', async () => {

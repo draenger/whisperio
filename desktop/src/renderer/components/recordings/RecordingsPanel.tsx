@@ -23,6 +23,8 @@ import { DeleteQuestion } from './DeleteQuestion'
 import { Notepad } from './Notepad'
 import { dropPages } from './pageSaver'
 import { WeekRecap } from './WeekRecap'
+import { addFile, readFile, takesFiles, TranscribeFile, useWhereFilesGo } from './TranscribeFile'
+import { canUnpack } from '../../../shared/soundFile'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
@@ -39,6 +41,16 @@ let working: readonly string[] = []
 /** Why the last attempt failed, until it was seen. Here for the same reason. */
 let reprocessError: string | null = null
 
+/** The file that is being transcribed. Without an id it is still being read. `cancelled` = the person does not want it any more. */
+interface FileAtWork { name: string; id?: string; cancelled?: true }
+let fileAtWork: FileAtWork | null = null
+/** A text that is in no history. It is here until the person closes it, and nowhere else. */
+let fileText: { name: string; text: string } | null = null
+/** What main calls the file that is not saved. */
+const UNSAVED_FILE = 'file'
+/** What became of it, for a screen reader. */
+let fileSaid = ''
+
 const workingListeners = new Set<() => void>()
 
 function setWorking(ids: readonly string[]): void {
@@ -48,6 +60,15 @@ function setWorking(ids: readonly string[]): void {
 
 function setReprocessError(message: string | null): void {
   reprocessError = message
+  workingListeners.forEach((tell) => tell())
+}
+function setFileAtWork(file: FileAtWork | null, said: string): void {
+  fileAtWork = file
+  fileSaid = said
+  workingListeners.forEach((tell) => tell())
+}
+function setFileText(text: typeof fileText): void {
+  fileText = text
   workingListeners.forEach((tell) => tell())
 }
 function onWorkingChange(tell: () => void): () => void {
@@ -458,8 +479,8 @@ export function RecordingsView(): ReactElement {
   }
 
   const workingIds = useSyncExternalStore(onWorkingChange, () => working)
-  const handleReprocess = useCallback(async (id: string, only?: string) => {
-    if (working.includes(id)) return // answers at once, so a double click cannot send the recording twice
+  const handleReprocess = useCallback(async (id: string, only?: string): Promise<RecordingEntry | null> => {
+    if (working.includes(id)) return null // answers at once, so a double click cannot send the recording twice
     setWorking([...working, id])
     try {
       setActionError(null)
@@ -468,21 +489,79 @@ export function RecordingsView(): ReactElement {
       const settings = await window.api.settings.load()
       if (planAudioFormats(only ? [only] : settings.providerChain, settings.experimentalParakeet === true).needsWav) {
         try {
-          const audio = await window.api.recordings.getAudio(id)
+          const audio = canUnpack(await window.api.recordings.get(id)) ? await window.api.recordings.getAudio(id) : null
           if (audio) wav = await webmToWav(new Uint8Array(audio).buffer)
         } catch (err) {
           console.error('[Whisperio] The recording could not be converted for a local model:', (err as Error)?.name)
         }
       }
-      await window.api.recordings.reprocess(id, wav, ...(only ? [only] : []))
+      const entry = fileAtWork?.id === id && fileAtWork.cancelled // while it was being prepared: nobody has got it
+        ? await window.api.recordings.update(id, { status: 'failed', error: 'This transcription was cancelled.' })
+        : await window.api.recordings.reprocess(id, wav, ...(only ? [only] : []))
       await loadRecordings()
+      return entry
     } catch (err) {
       console.error('[Whisperio] Failed to reprocess recording:', err)
       setReprocessError(`Failed to reprocess recording, nothing was changed. ${friendlyError(err instanceof Error ? err.message : '')}`.trim())
+      return null
     } finally {
       setWorking(working.filter((other) => other !== id))
     }
   }, [loadRecordings])
+
+  const fileShown = useSyncExternalStore(onWorkingChange, () => fileAtWork)
+  const fileNews = useSyncExternalStore(onWorkingChange, () => fileSaid)
+  const textShown = useSyncExternalStore(onWorkingChange, () => fileText)
+  const whereFiles = useWhereFilesGo()
+  /** For who saves no recordings. Gives what to say about it. */
+  const transcribeUnsaved = async (name: string, { bytes, seconds }: { bytes: ArrayBuffer; seconds: number }, needsWav: boolean): Promise<string> => {
+    const cancelled = (): boolean => (fileAtWork as FileAtWork | null)?.cancelled === true
+    setFileAtWork({ name, id: UNSAVED_FILE }, fileSaid)
+    try {
+      const wav = needsWav && canUnpack({ fromFile: true, duration: seconds }) ? await webmToWav(bytes.slice(0)).catch(() => null) : null
+      if (cancelled()) return 'Cancelled.'
+      const { text, inHistory } = await window.api.recordings.transcribeUnsaved(bytes, seconds, wav)
+      if (inHistory) return 'The file was transcribed. The text is in the list.'
+      setFileText({ name, text })
+      return 'The file was transcribed. The text is above the list.'
+    } catch (err) {
+      if (cancelled()) return 'Cancelled.'
+      throw new Error(`${name}: ${friendlyError(err instanceof Error ? err.message : '').replace(/([^.!?)])$/, '$1.')}`)
+    }
+  }
+  const handleFile = async (file: File): Promise<void> => {
+    if (fileAtWork) return
+    setActionError(null)
+    setFileText(null)
+    setFileAtWork({ name: file.name }, 'Transcribing the file.')
+    let said = ''
+    try {
+      const read = await readFile(file)
+      const settings = await window.api.settings.load()
+      if (settings.saveRecordings === false) {
+        said = await transcribeUnsaved(file.name, read, planAudioFormats(settings.providerChain, settings.experimentalParakeet === true).needsWav)
+        return
+      }
+      const id = await addFile(read)
+      setFileAtWork({ name: file.name, id }, fileSaid)
+      const entry = await handleReprocess(id)
+      // It was not even asked for. "Processing..." would stand there for nothing.
+      if (!entry) await window.api.recordings.update(id, { status: 'failed', error: 'This file was not transcribed yet. Choose Transcribe again.' }).catch(() => null)
+      if (entry?.status === 'completed' && entry.transcription) said = 'The file was transcribed. The text is in the list.'
+      else if ((fileAtWork as FileAtWork | null)?.cancelled) said = 'Cancelled. The file is in the list, where you can transcribe it again.'
+      else if (entry?.error) setReprocessError(`${file.name}: ${friendlyError(entry.error).replace(/([^.!?)])$/, '$1.')} A copy of the file is in the list, where you can transcribe it again.`)
+    } catch (err) {
+      setReprocessError(err instanceof Error ? err.message : 'The file was not transcribed. Please try again.')
+    } finally {
+      setFileAtWork(null, said)
+    }
+  }
+  const cancelFile = (): void => {
+    if (!fileAtWork?.id) return
+    setFileAtWork({ ...fileAtWork, cancelled: true }, fileSaid)
+    void window.api.recordings.cancelReprocess(fileAtWork.id)
+    document.getElementById('transcribe-file')?.focus() // the button that had it goes away
+  }
 
   const handleDeleteAudio = async (id: string): Promise<void> => {
     setActionError(null)
@@ -530,7 +609,7 @@ export function RecordingsView(): ReactElement {
   /** The button says "Saved" for the eyes; this says it to a screen reader. */
   const savedStatus = (
     <span role="status" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
-      {savedKey ? 'The file was saved.' : ''}
+      {savedKey ? 'The file was saved.' : fileNews}
     </span>
   )
 
@@ -683,6 +762,7 @@ export function RecordingsView(): ReactElement {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: theme.text }}>{recordings.length} recording{recordings.length !== 1 ? 's' : ''}</span>
           {recordings.length > 0 && <span style={s.recordingCount}>Latest first. Click any row for details.</span>}
+          {whereFiles && <span style={s.recordingCount}>{whereFiles}</span>}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
           <button
@@ -724,6 +804,7 @@ export function RecordingsView(): ReactElement {
               {capturePausedAt === null ? 'Pause' : 'Resume'}
             </button>
           )}
+          {takesFiles() && <TranscribeFile busy={fileShown !== null} where={whereFiles} onFile={(file) => void handleFile(file)} onError={setActionError} style={{ ...s.toolbarButton, opacity: fileShown ? 0.5 : 1 }} theme={theme} />}
           <button
             onClick={() => setNotepad((on) => !on)}
             aria-expanded={notepad}
@@ -792,6 +873,24 @@ export function RecordingsView(): ReactElement {
           )}
         </div>
       </div>
+
+      {fileShown && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 20px', fontSize: 12, color: theme.textSecondary }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileShown.cancelled ? 'Cancelling' : 'Transcribing'} {fileShown.name}…</span>
+          {fileShown.id && !fileShown.cancelled && <button onClick={cancelFile} style={s.toolbarButton}>Cancel</button>}
+        </div>
+      )}
+
+      {textShown && (
+        <section aria-label={`Text of ${textShown.name}`} style={{ margin: '10px 14px', padding: '10px 12px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bgSecondary, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: theme.text }}>
+          <div style={{ maxHeight: 240, overflowY: 'auto', whiteSpace: 'pre-wrap', userSelect: 'text' }} tabIndex={0}>{textShown.text}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <button onClick={() => void handleCopy('file-text', textShown.text)} style={s.toolbarButton}>{copiedId === 'file-text' ? 'Copied' : 'Copy'}</button>
+            <button onClick={() => { setFileText(null); document.getElementById('transcribe-file')?.focus() }} style={s.toolbarButton}>Close</button>
+            <span style={{ fontSize: 12, color: theme.textMuted }}>{textShown.name}. You save no recordings, so this text is only here until you close it.</span>
+          </div>
+        </section>
+      )}
 
       {asking === 'all' && (
         <div style={{ margin: '10px 20px 4px' }}>

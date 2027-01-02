@@ -282,6 +282,8 @@ export interface SettingsAPI {
 }
 
 export interface RecordingEntry {
+  /** The copy of a file that the user gave. */
+  fromFile?: true
   id: string
   filename: string
   filepath: string
@@ -411,6 +413,12 @@ export interface RecordingsAPI {
   getAudio: (id: string) => Promise<Buffer | null>
   /** `wav`: the same recording as WAV, needed when a local model is in the chain. */
   reprocess: (id: string, wav?: ArrayBuffer | null, only?: string) => Promise<RecordingEntry | null>
+  /** Ends a transcription that reprocess started. */
+  cancelReprocess: (id: string) => Promise<void>
+  /** A sound file of the user, as a recording that waits for reprocess. */
+  addFile: (bytes: ArrayBuffer, seconds: number) => Promise<RecordingEntry>
+  /** The same for who saves no recordings: the sound is not written anywhere. cancelReprocess('file') ends it. */
+  transcribeUnsaved: (bytes: ArrayBuffer, seconds: number, wav: ArrayBuffer | null) => Promise<{ text: string; inHistory: boolean }>
   /** The engines this recording could be transcribed with now. `on` = turned on in Providers, `goesTo` null = stays here. */
   engines: (id: string) => Promise<{ id: string; label: string; on: boolean; goesTo: string | null }[]>
   // ROUGH-FIRST on-demand cleanup (v1.4 PR2). See transcribe.ts's
@@ -851,6 +859,9 @@ const recordingsApi: RecordingsAPI = {
   deleteByDate: (date, pageToo) => ipcRenderer.invoke('recordings:deleteByDate', date, pageToo),
   audioStillThere: () => ipcRenderer.invoke('recordings:audioStillThere'),
   getAudio: (id) => ipcRenderer.invoke('recordings:getAudio', id),
+  cancelReprocess: (id) => ipcRenderer.invoke('recordings:cancelReprocess', id),
+  addFile: (bytes, seconds) => ipcRenderer.invoke('recordings:addFile', Buffer.from(bytes), seconds),
+  transcribeUnsaved: (bytes, seconds, wav) => ipcRenderer.invoke('recordings:transcribeUnsaved', Buffer.from(bytes), seconds, wav ? Buffer.from(wav) : null),
   reprocess: (id, wav, only) => ipcRenderer.invoke('recordings:reprocess', id, wav ? Buffer.from(wav) : null, only),
   engines: (id) => ipcRenderer.invoke('recordings:engines', id),
   cleanup: (id, options) => ipcRenderer.invoke('recordings:cleanup', id, options),

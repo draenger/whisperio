@@ -3,10 +3,19 @@ import type { DictationContext } from './context'
 import { AUDIO_GONE_MESSAGE, NOTHING_RECOGNISED, transcribeStoredConversation } from './conversationRecording'
 import { getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
 import type { ProviderId } from './settingsManager'
+import { withSignal } from './stt/cancel'
 import { pickedEngine } from './stt/chosen'
 import { transcribeAudio } from './transcribe'
 
-const running = new Set<string>()
+const running = new Map<string, AbortController>()
+
+export const isBeingTranscribed = (id: string): boolean => running.has(id)
+
+/** What is deleted must not go on being sent. */
+export const cancelAllReprocess = (): void => running.forEach((controller) => controller.abort())
+
+/** Ends the request. A recording without a text then says that it was cancelled, and can be transcribed again. */
+export const cancelReprocess = (id: unknown): void => running.get(String(id))?.abort()
 
 /**
  * "Re-transcribe": runs a stored recording through the current provider chain again, or through the one engine
@@ -14,11 +23,17 @@ const running = new Set<string>()
  */
 export async function reprocessRecording(id: string, wavArg?: unknown, only?: unknown): Promise<RecordingEntry | null> {
   const engine = pickedEngine(only)
+  return cancellable(id, () => reprocess(id, wavArg, engine))
+}
+
+/** Work that cancelReprocess ends by this id. */
+export async function cancellable<T>(id: string, work: () => Promise<T>): Promise<T> {
   // Settings and the recordings window each have a button for it.
   if (running.has(id)) throw new Error('This recording is already being transcribed.')
-  running.add(id)
+  const controller = new AbortController()
+  running.set(id, controller)
   try {
-    return await reprocess(id, wavArg, engine)
+    return await withSignal(controller.signal, work)
   } finally {
     running.delete(id)
   }
@@ -51,7 +66,9 @@ async function reprocess(id: string, wavArg: unknown, only: ProviderId | undefin
     // The window sends a WAV copy along when a local model is in the chain (audioFormat.ts).
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
-    const text = await transcribeAudio(audioBuffer, entry.filename, context, wav, { recordingId: id, ...(only ? { only } : {}) })
+    const text = await transcribeAudio(audioBuffer, entry.filename, context, wav, {
+      recordingId: id, ...(only ? { only } : {}), ...(entry.fromFile ? { ofTheUser: true, seconds: entry.duration } : {})
+    })
     if (!text.trim()) {
       if (entry.transcription) throw new Error(NOTHING_RECOGNISED)
       return updateRecording(id, { status: 'completed', transcription: '', error: NOTHING_RECOGNISED })

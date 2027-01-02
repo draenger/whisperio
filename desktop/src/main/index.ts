@@ -12,7 +12,8 @@ import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
-import { reprocessRecording } from './reprocess'
+import { addSoundFile, leftWaiting, transcribeUnsavedFile } from './addFile'
+import { cancelAllReprocess, cancelReprocess, reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
@@ -747,13 +748,17 @@ app.whenReady().then(() => {
     if (typeof text !== 'string' || text.length > MAX_TRANSCRIPTION) return null
     return editText(String(id), text, String(base), turn === undefined ? undefined : Number(turn)).finally(() => sendToAllWindows('recordings:changed'))
   }))
-  ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
+  ipcMain.handle('recordings:delete', guard((_e, id: string) => {
+    cancelReprocess(id)
+    return deleteRecording(id)
+  }))
   ipcMain.handle('recordings:roomMadeFrom', guard(() => roomMadeFrom()))
   ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))
   ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))
   ipcMain.handle('recordings:deleteAll', guard(async (_e, notepadToo?: unknown) => {
     // First: if it fails, nothing is deleted, and that is what the window says.
     if (notepadToo === true) eraseNotepad()
+    cancelAllReprocess()
     const report = await deleteAllRecordings(rekeyOpenDrafts)
     return withDraftsLeft(report, deleteLeftoverDrafts())
   }))
@@ -773,6 +778,32 @@ app.whenReady().then(() => {
     // The list that asked may be closed by now, and another one open.
     reprocessRecording(id, wav, only).finally(() => sendToAllWindows('recordings:changed'))
   ))
+  const filesOf = new WeakMap<Electron.WebContents, Set<string>>()
+  ipcMain.handle('recordings:addFile', guard(async ({ sender }, bytes: unknown, seconds: unknown) => {
+    try {
+      const entry = await addSoundFile(bytes, seconds)
+      let files = filesOf.get(sender)
+      if (!files) {
+        files = new Set()
+        filesOf.set(sender, files)
+        const gone = (): void => {
+          for (const id of files!) leftWaiting(id).then((changed) => { if (changed) sendToAllWindows('recordings:changed') }, () => {})
+          files!.clear()
+        }
+        sender.once('destroyed', gone)
+        sender.on('render-process-gone', gone)
+      }
+      files.add(entry.id)
+      if (sender.isDestroyed()) await leftWaiting(entry.id)
+      return entry
+    } finally {
+      sendToAllWindows('recordings:changed')
+    }
+  }))
+  ipcMain.handle('recordings:transcribeUnsaved', guard((_e, bytes: unknown, seconds: unknown, wav: unknown) =>
+    transcribeUnsavedFile(bytes, seconds, wav).finally(() => sendToAllWindows('recordings:changed'))
+  ))
+  ipcMain.handle('recordings:cancelReprocess', guard((_e, id: unknown) => cancelReprocess(id)))
   ipcMain.handle('recordings:categories', guard(() => customCategories()))
   ipcMain.handle('recordings:addCategory', guard((_e, label: unknown) => addCategory(label)))
   ipcMain.handle('recordings:removeCategory', guard((_e, id: unknown) => removeCategory(id).finally(() => sendToAllWindows('recordings:changed'))))

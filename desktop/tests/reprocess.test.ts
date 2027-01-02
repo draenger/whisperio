@@ -8,13 +8,42 @@ vi.mock('../src/main/transcribe', () => ({ transcribeAudio }))
 vi.mock('../src/main/conversationRecording', () => ({ transcribeStoredConversation, AUDIO_GONE_MESSAGE: 'The audio file is gone.', NOTHING_RECOGNISED: 'No speech was recognised' }))
 vi.mock('../src/main/stt/parakeet', () => ({ parakeetAllowed: () => false }))
 vi.mock('../src/main/stt/parakeetModel', () => ({ isParakeetModelReady: () => false }))
-import { reprocessRecording } from '../src/main/reprocess'
+import { cancelAllReprocess, cancelReprocess, reprocessRecording } from '../src/main/reprocess'
+import { onCancelled } from '../src/main/stt/cancel'
 
 const WEBM = Buffer.from('webm')
 beforeEach(() => {
   vi.clearAllMocks()
   store.getRecording.mockReturnValue({ id: 'r1', filename: 'r1.webm', provider: 'openai' })
   store.getRecordingAudio.mockReturnValue(WEBM)
+})
+
+describe('a file of the user', () => {
+  const file = { id: 'r1', filename: 'r1.webm', provider: 'openai', status: 'pending', duration: 61.5, fromFile: true }
+  beforeEach(() => { store.getRecording.mockReturnValue(file) })
+
+  it('its known length goes along, and the copy stays', async () => {
+    transcribeAudio.mockResolvedValue('text')
+    await reprocessRecording('r1')
+    expect(transcribeAudio.mock.calls[0][4]).toEqual({ recordingId: 'r1', ofTheUser: true, seconds: 61.5 })
+  })
+
+  it('"Delete All" ends every request', async () => {
+    transcribeAudio.mockImplementation(() => new Promise((_ok, fail) => onCancelled(fail)))
+    const asked = [reprocessRecording('r1'), reprocessRecording('r2')]
+    cancelAllReprocess()
+    for (const one of asked) expect(await one).toMatchObject({ error: 'This transcription was cancelled.' })
+  })
+
+  it('Cancel ends the request of this one, and it can be sent again', async () => {
+    transcribeAudio.mockImplementationOnce(() => new Promise((_ok, fail) => onCancelled(fail)))
+    const asked = reprocessRecording('r1')
+    cancelReprocess('another')
+    cancelReprocess('r1')
+    expect(await asked).toEqual({ status: 'failed', error: 'This transcription was cancelled.' })
+    transcribeAudio.mockResolvedValueOnce('text')
+    expect(await reprocessRecording('r1')).toMatchObject({ transcription: 'text' })
+  })
 })
 
 describe('reprocessRecording', () => {

@@ -187,7 +187,10 @@ const OPENAI_MAX_BYTES = 26_000_000
 export function refuseTooBigForOpenAi(audio: Buffer, what: 'conversation' | 'recording'): void {
   if (audio.length <= OPENAI_MAX_BYTES) return
   const way = what === 'conversation' ? 'Transcribe it again with ElevenLabs, Deepgram or AssemblyAI.' : 'Choose another provider in Settings.'
-  const err = new Error(`This ${what} has ${Math.ceil(audio.length / 1_048_576)} MB, and OpenAI takes at most 25 MB. ${way}`)
+  const megabytes = Math.ceil(audio.length / 1_048_576)
+  const err = new Error(megabytes > 25
+    ? `This ${what} has ${megabytes} MB, and OpenAI takes at most 25 MB. ${way}`
+    : `This ${what} is a little too large: OpenAI takes at most 25 MB together with the request. ${way}`)
   recordTranscriptionError(err, 'openai')
   throw err
 }
