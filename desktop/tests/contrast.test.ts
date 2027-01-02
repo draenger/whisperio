@@ -48,6 +48,7 @@ describe('text contrast is at least 4.5:1', () => {
           'muted on card': [hex(t['text-muted']), card],
           'muted on chip': [hex(t['text-muted']), hex(t['bg-tertiary'])],
           'accent on card': [hex(t['accent']), card],
+          'update ready on page': [hex(t['accent-light']), hex(t['bg'])],
           'text on accent': [hex(t['accent-ink']), hex(t['accent'])],
           'active tab': [hex(t['accent-light']), activeTab],
           'danger on card': [hex(t['danger']), card],

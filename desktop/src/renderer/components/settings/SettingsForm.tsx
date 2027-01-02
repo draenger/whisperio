@@ -783,7 +783,7 @@ export function SettingsForm(): ReactElement {
               ...s.versionBadge,
               flexShrink: 0,
               cursor: 'pointer',
-              color: updater?.status === 'downloaded' ? theme.accent : theme.textMuted
+              color: updater?.status === 'downloaded' ? theme.accentLight : theme.textMuted
             }}
             title={
               updater?.status === 'downloaded'

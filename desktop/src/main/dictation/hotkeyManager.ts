@@ -579,7 +579,7 @@ const guardedUnsaved = guardOn((_event, action: unknown) => {
 })
 
 /** How long the "Pasted" confirmation stays on screen. */
-const PASTED_MS = 1200
+const PASTED_MS = 1500
 let pastedTimer: ReturnType<typeof setTimeout> | null = null
 function clearPasted(): void {
   if (!pastedTimer) return

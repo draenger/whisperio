@@ -983,6 +983,25 @@ describe('hotkeyManager', () => {
     expect(mod.getState()).toBe('recording')
   })
 
+  it('the bar is away while the text is pasted, then says "Pasted" for a second and a half', async () => {
+    mod.registerHotkey()
+    const press = mockRegister.mock.calls[0][1] as () => Promise<void>
+    const handleResult = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (event: unknown, text: string) => Promise<void>
+    const barIsThere = (): boolean => mockShowOverlay.mock.invocationCallOrder.at(-1)! > (mockHideOverlay.mock.invocationCallOrder.at(-1) ?? 0)
+    await press()
+    await press()
+    let duringPaste: boolean | null = null
+    mockAutoPaste.mockImplementation(async () => { duringPaste = barIsThere(); return true })
+    await handleResult(OWN_FRAME, 'two words')
+    expect(duringPaste).toBe(false)
+    expect(mockBroadcastToOverlays).toHaveBeenCalledWith('dictation:pasted', 2)
+    await vi.advanceTimersByTimeAsync(1450)
+    expect(barIsThere()).toBe(true)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(barIsThere()).toBe(false)
+    expect(mockBroadcastToOverlays).toHaveBeenLastCalledWith('dictation:note', null)
+  })
+
   it('two presses while pasting give up', async () => {
     mod.registerHotkey()
     const activate = mockRegister.mock.calls[0][1] as () => Promise<void>
