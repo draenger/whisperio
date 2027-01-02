@@ -275,6 +275,8 @@ export interface SettingsAPI {
 }
 
 export interface RecordingEntry {
+  /** The copy of a file that the user gave. */
+  fromFile?: true
   id: string
   filename: string
   filepath: string

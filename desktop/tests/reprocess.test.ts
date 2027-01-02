@@ -10,7 +10,7 @@ vi.mock('../src/main/transcribe', () => ({ transcribeAudio }))
 vi.mock('../src/main/conversationRecording', () => ({ transcribeStoredConversation, AUDIO_GONE_MESSAGE: 'The audio file is gone.', NOTHING_RECOGNISED: 'No speech was recognised' }))
 vi.mock('../src/main/stt/parakeet', () => ({ parakeetAllowed: () => false }))
 vi.mock('../src/main/stt/parakeetModel', () => ({ isParakeetModelReady: () => false }))
-import { cancelReprocess, reprocessRecording } from '../src/main/reprocess'
+import { cancelAllReprocess, cancelReprocess, reprocessRecording } from '../src/main/reprocess'
 import { onCancelled } from '../src/main/stt/cancel'
 
 const WEBM = Buffer.from('webm')
@@ -42,6 +42,22 @@ describe('a file of the user', () => {
     transcribeAudio.mockResolvedValueOnce('text')
     await reprocessRecording('r1')
     expect(store.deleteAudio).toHaveBeenCalledTimes(1)
+  })
+
+  it('a copy that another program holds does not turn the text into a failure', async () => {
+    settings.saveRecordings = false
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    transcribeAudio.mockResolvedValueOnce('text')
+    store.deleteAudio.mockRejectedValueOnce(Object.assign(new Error("EBUSY: unlink 'C:/x'"), { code: 'EBUSY' }))
+    expect(await reprocessRecording('r1')).toMatchObject({ status: 'completed', transcription: 'text' })
+    expect(store.updateRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Delete All" ends every request', async () => {
+    transcribeAudio.mockImplementation(() => new Promise((_ok, fail) => onCancelled(fail)))
+    const asked = [reprocessRecording('r1'), reprocessRecording('r2')]
+    cancelAllReprocess()
+    for (const one of asked) expect(await one).toMatchObject({ error: 'This transcription was cancelled.' })
   })
 
   it('Cancel ends the request of this one, and it can be sent again', async () => {

@@ -45,7 +45,7 @@ function mockApi(overrides: Partial<Record<string, unknown>> = {}): {
   const api = {
     recordings: {
       list: vi.fn().mockResolvedValue([{ ...RECORDING }]),
-      getAudio: vi.fn().mockResolvedValue(new Uint8Array(4)),
+      get: vi.fn(async () => null), getAudio: vi.fn().mockResolvedValue(new Uint8Array(4)),
       delete: vi.fn().mockResolvedValue(true),
       deleteAll: vi.fn().mockResolvedValue(undefined),
       deleteByDate,

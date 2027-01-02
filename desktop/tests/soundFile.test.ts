@@ -48,7 +48,8 @@ it('a file waits in the history, and nobody has got it yet', async () => {
   await addSoundFile(WAV, 12.345)
   expect(h.saveRecording).toHaveBeenCalledWith(Buffer.from(WAV), { duration: 12.3, provider: 'groq', audioWentTo: [], fromFile: true })
   await addSoundFile(WAV, 'long')
-  expect(h.saveRecording.mock.calls[1][1]).toMatchObject({ duration: 0 })
+  await addSoundFile(WAV, 1e11) // what a forged header says would stay in the costs
+  for (const call of [1, 2]) expect(h.saveRecording.mock.calls[call][1]).toMatchObject({ duration: 0 })
 })
 
 it('the main process checks again, whatever a window sends', async () => {

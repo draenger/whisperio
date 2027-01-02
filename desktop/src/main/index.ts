@@ -13,7 +13,7 @@ import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, unche
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
 import { addSoundFile, leftWaiting } from './addFile'
-import { cancelReprocess, reprocessRecording } from './reprocess'
+import { cancelAllReprocess, cancelReprocess, reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
 import { sortDay, summarizeDay } from './daySummary'
@@ -748,13 +748,17 @@ app.whenReady().then(() => {
     if (typeof text !== 'string' || text.length > MAX_TRANSCRIPTION) return null
     return editText(String(id), text, String(base), turn === undefined ? undefined : Number(turn)).finally(() => sendToAllWindows('recordings:changed'))
   }))
-  ipcMain.handle('recordings:delete', guard((_e, id: string) => deleteRecording(id)))
+  ipcMain.handle('recordings:delete', guard((_e, id: string) => {
+    cancelReprocess(id)
+    return deleteRecording(id)
+  }))
   ipcMain.handle('recordings:roomMadeFrom', guard(() => roomMadeFrom()))
   ipcMain.handle('recordings:audioStillThere', guard(() => audioStillThere()))
   ipcMain.handle('recordings:deleteAudio', guard((_e, id: string) => deleteAudio(id).finally(() => sendToAllWindows('recordings:changed'))))
   ipcMain.handle('recordings:deleteAll', guard(async (_e, notepadToo?: unknown) => {
     // First: if it fails, nothing is deleted, and that is what the window says.
     if (notepadToo === true) eraseNotepad()
+    cancelAllReprocess()
     const report = await deleteAllRecordings(rekeyOpenDrafts)
     return withDraftsLeft(report, deleteLeftoverDrafts())
   }))

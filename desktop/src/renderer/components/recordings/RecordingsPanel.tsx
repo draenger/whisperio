@@ -24,6 +24,7 @@ import { Notepad } from './Notepad'
 import { dropPages } from './pageSaver'
 import { WeekRecap } from './WeekRecap'
 import { addFile, takesFiles, TranscribeFile, useWhereFilesGo } from './TranscribeFile'
+import { canUnpack } from '../../../shared/soundFile'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
 
@@ -480,7 +481,7 @@ export function RecordingsView(): ReactElement {
       const settings = await window.api.settings.load()
       if (planAudioFormats(only ? [only] : settings.providerChain, settings.experimentalParakeet === true).needsWav) {
         try {
-          const audio = await window.api.recordings.getAudio(id)
+          const audio = canUnpack(await window.api.recordings.get(id)) ? await window.api.recordings.getAudio(id) : null
           if (audio) wav = await webmToWav(new Uint8Array(audio).buffer)
         } catch (err) {
           console.error('[Whisperio] The recording could not be converted for a local model:', (err as Error)?.name)
@@ -512,6 +513,8 @@ export function RecordingsView(): ReactElement {
       const id = await addFile(file)
       setFileAtWork({ name: file.name, id }, fileSaid)
       const entry = await handleReprocess(id)
+      // It was not even asked for. "Processing..." would stand there for nothing.
+      if (!entry) await window.api.recordings.update(id, { status: 'failed', error: 'This file was not transcribed yet. Choose Transcribe again.' }).catch(() => null)
       if (entry?.status === 'completed' && entry.transcription) said = 'The file was transcribed. The text is in the list.'
       else if ((fileAtWork as FileAtWork | null)?.cancelled) said = 'Cancelled. The file is in the list, where you can transcribe it again.'
       else if (entry?.error) setReprocessError(`${file.name}: ${friendlyError(entry.error).replace(/([^.!?)])$/, '$1.')} A copy of the file is in the list, where you can transcribe it again.`)

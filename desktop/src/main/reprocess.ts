@@ -11,6 +11,9 @@ const running = new Map<string, AbortController>()
 
 export const isBeingTranscribed = (id: string): boolean => running.has(id)
 
+/** What is deleted must not go on being sent. */
+export const cancelAllReprocess = (): void => running.forEach((controller) => controller.abort())
+
 /** Ends the request. A recording without a text then says that it was cancelled, and can be transcribed again. */
 export const cancelReprocess = (id: unknown): void => running.get(String(id))?.abort()
 
@@ -67,7 +70,10 @@ async function reprocess(id: string, wavArg: unknown, only: ProviderId | undefin
     }
     const done = await updateRecording(id, { status: 'completed', transcription: text, originalText: undefined, error: undefined, ...(only ? { provider: only } : {}) })
     // Who keeps no recordings keeps no copy of a file either. It was needed until there was a text.
-    if (entry.fromFile && !loadSettings().saveRecordings) await deleteAudio(id)
+    if (entry.fromFile && !loadSettings().saveRecordings) {
+      // The text is there: a file that another program holds must not turn it into a failure.
+      await deleteAudio(id).catch((err) => console.error('[Whisperio] The copy of a file was not deleted:', (err as NodeJS.ErrnoException).code))
+    }
     return done
   } catch (err) {
     // A text from an earlier attempt is worth more than the news that this one failed.

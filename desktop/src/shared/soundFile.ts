@@ -1,6 +1,13 @@
 /** What a sound file is, read from its first bytes. Its name can say anything. */
 
 export const MAX_SOUND_FILE = 25 * 1024 * 1024
+/**
+ * A local model needs the sound unpacked, and that takes about 50 MB of memory for a minute: half a megabyte can hold
+ * hours. A length that cannot be read counts as too long.
+ */
+const MAX_UNPACKED_SECONDS = 3600
+export const canUnpack = (rec: { fromFile?: true; duration: number } | null | undefined): boolean =>
+  !rec?.fromFile || (rec.duration > 0 && rec.duration <= MAX_UNPACKED_SECONDS)
 /** For the dialog, and the first check. An .opus file is an Ogg file with another name. */
 export const SOUND_ENDINGS = ['.mp3', '.m4a', '.wav', '.ogg', '.opus'] as const
 

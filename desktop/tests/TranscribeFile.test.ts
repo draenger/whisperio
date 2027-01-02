@@ -13,7 +13,8 @@ const addFile = vi.fn()
 const reprocess = vi.fn()
 const cancelReprocess = vi.fn(async () => {})
 const getAudio = vi.fn()
-const update = vi.fn()
+const update = vi.fn(async (_id: string, _what: object): Promise<object | null> => null)
+const get = vi.fn()
 const OPENAI = { on: true, goesTo: 'OpenAI' as string | null }
 let engines = [OPENAI]
 let providerChain = ['openai']
@@ -29,7 +30,7 @@ beforeEach(() => {
   reprocess.mockResolvedValue({ id: 'rec-file', status: 'completed' })
   // @ts-expect-error only what this view asks for
   window.api = {
-    recordings: { list: vi.fn(async () => []), addFile, getAudio, update, engines: async () => engines, reprocess, cancelReprocess, onChanged: () => () => {} },
+    recordings: { list: vi.fn(async () => []), addFile, getAudio, get, update, engines: async () => engines, reprocess, cancelReprocess, onChanged: () => () => {} },
     settings: { load: vi.fn(async () => ({ providerChain })) },
     conversation: { available: async () => true, state: async () => ({ active: false, startedAt: null }), onState: () => () => {} }
   }
@@ -125,6 +126,7 @@ it('is not there on another system', async () => {
 
 it('Cancel while the sound is prepared for a local model: nobody gets it', async () => {
   providerChain = ['selfhosted']
+  get.mockResolvedValue({ id: 'rec-file', fromFile: true, duration: 3600 })
   let read = (_: null): void => {}
   getAudio.mockReturnValue(new Promise<null>((ok) => { read = ok }))
   update.mockResolvedValue({ id: 'rec-file', status: 'failed', error: 'This transcription was cancelled.' })
@@ -170,4 +172,19 @@ it('the window says who gets the file', async () => {
   expect(whereFilesGo([here, groq, { on: false, goesTo: 'Mistral' }])).toBe('A sound file stays on this computer. If that fails: Groq.')
   expect(whereFilesGo([groq, here])).toBe('A sound file goes to Groq. If that fails: this computer.')
   expect(whereFilesGo([{ on: false, goesTo: 'Mistral' }])).toMatch(/turn on a provider/)
+})
+
+it.each([3601, 0])('a sound of %s seconds is not unpacked for a local model: it could take all the memory', async (duration) => {
+  providerChain = ['selfhosted']
+  get.mockResolvedValue({ id: 'rec-file', fromFile: true, duration })
+  await choose(mp3())
+  await waitFor(() => expect(reprocess).toHaveBeenCalledWith('rec-file', null))
+  expect(getAudio).not.toHaveBeenCalled()
+})
+
+it('when it cannot even be asked for, the entry does not say "Processing..." forever', async () => {
+  reprocess.mockRejectedValue(new Error('no answer'))
+  await choose(mp3())
+  await waitFor(() => expect(update).toHaveBeenCalledWith('rec-file', expect.objectContaining({ status: 'failed' })))
+  expect(await said()).toMatch(/^Failed to reprocess recording/)
 })
