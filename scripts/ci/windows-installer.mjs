@@ -169,10 +169,12 @@ async function desktopOfAPerson() {
   say(`- NOTE the desktop before: ${rightsOf('explorer.exe').join('; ')}`)
   endDesktop()
   await until('the desktop is gone', 20, () => !rightsOf('explorer.exe').length)
-  execFileSync('runas', ['/trustlevel:0x20000', 'C:\\Windows\\explorer.exe'], { stdio: 'ignore' })
-  const now = await until('the desktop is back', 60, () => { const found = rightsOf('explorer.exe'); return found.length && found })
+  execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'start-as-person.ps1'), '-Program', 'C:\\Windows\\explorer.exe'], { stdio: 'ignore' })
+  let now = []
+  const readable = () => { now = rightsOf('explorer.exe'); return now.length > 0 && !now.some((line) => line.includes(' unknown ')) }
+  await until('the desktop is back', 60, readable).catch(() => {})
   await sleep(5000)
-  personsDesktop = now.every((line) => line.includes(' person '))
+  personsDesktop = now.length > 0 && now.every((line) => line.includes(' person '))
   check('the desktop runs without the rights of an administrator', personsDesktop, now.join('; '))
 }
 

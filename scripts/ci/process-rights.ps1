@@ -1,7 +1,9 @@
-# Who runs as an administrator: one line for each process with this name, "<id> <name> admin|person from <parent>". Only reads; for CI machines.
+# Who runs as an administrator: one line for each process with this name, "<id> <name> admin|person from <parent>", or "unknown"
+# and why Windows did not say. Only reads; for CI machines.
 # Helper processes of Chromium are left out.
 param([Parameter(Mandatory)][string]$Name)
 $ErrorActionPreference = 'Stop'
+try { [Diagnostics.Process]::EnterDebugMode() } catch { } # an administrator may then also open what runs with fewer rights
 Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
@@ -25,6 +27,8 @@ public static class Rights {
 }
 '@
 Get-CimInstance Win32_Process -Filter "Name='$Name'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object {
+  $id = $_.ProcessId; $name = $_.Name
   $parent = (Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue).ProcessName
-  "$($_.ProcessId) $($_.Name) $(if ([Rights]::Admin($_.ProcessId)) { 'admin' } else { 'person' }) from $parent"
+  $rights = try { if ([Rights]::Admin($_.ProcessId)) { 'admin' } else { 'person' } } catch { "unknown ($($_.Exception.GetBaseException().Message))" }
+  "$id $name $rights from $parent"
 }
