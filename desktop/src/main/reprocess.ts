@@ -9,6 +9,8 @@ import { transcribeAudio } from './transcribe'
 
 const running = new Map<string, AbortController>()
 
+export const isBeingTranscribed = (id: string): boolean => running.has(id)
+
 /** Ends the request. A recording without a text then says that it was cancelled, and can be transcribed again. */
 export const cancelReprocess = (id: unknown): void => running.get(String(id))?.abort()
 
@@ -57,7 +59,7 @@ async function reprocess(id: string, wavArg: unknown, only: ProviderId | undefin
     const wavBuffer = coerceWavArg(wavArg)
     const wav = wavBuffer ? { buffer: wavBuffer, filename: 'audio.wav' } : null
     const text = await transcribeAudio(audioBuffer, entry.filename, context, wav, {
-      recordingId: id, ...(only ? { only } : {}), ...(entry.fromFile && entry.duration ? { seconds: entry.duration } : {})
+      recordingId: id, ...(only ? { only } : {}), ...(entry.fromFile ? { ofTheUser: true, seconds: entry.duration } : {})
     })
     if (!text.trim()) {
       if (entry.transcription) throw new Error(NOTHING_RECOGNISED)

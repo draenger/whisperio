@@ -12,7 +12,7 @@ import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
-import { addSoundFile } from './addFile'
+import { addSoundFile, leftWaiting } from './addFile'
 import { cancelReprocess, reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
@@ -774,7 +774,28 @@ app.whenReady().then(() => {
     // The list that asked may be closed by now, and another one open.
     reprocessRecording(id, wav, only).finally(() => sendToAllWindows('recordings:changed'))
   ))
-  ipcMain.handle('recordings:addFile', guard((_e, bytes: unknown, seconds: unknown) => addSoundFile(bytes, seconds).finally(() => sendToAllWindows('recordings:changed'))))
+  const filesOf = new WeakMap<Electron.WebContents, Set<string>>()
+  ipcMain.handle('recordings:addFile', guard(async ({ sender }, bytes: unknown, seconds: unknown) => {
+    try {
+      const entry = await addSoundFile(bytes, seconds)
+      let files = filesOf.get(sender)
+      if (!files) {
+        files = new Set()
+        filesOf.set(sender, files)
+        const gone = (): void => {
+          for (const id of files!) leftWaiting(id).then((changed) => { if (changed) sendToAllWindows('recordings:changed') }, () => {})
+          files!.clear()
+        }
+        sender.once('destroyed', gone)
+        sender.on('render-process-gone', gone)
+      }
+      files.add(entry.id)
+      if (sender.isDestroyed()) await leftWaiting(entry.id)
+      return entry
+    } finally {
+      sendToAllWindows('recordings:changed')
+    }
+  }))
   ipcMain.handle('recordings:cancelReprocess', guard((_e, id: unknown) => cancelReprocess(id)))
   ipcMain.handle('recordings:categories', guard(() => customCategories()))
   ipcMain.handle('recordings:addCategory', guard((_e, label: unknown) => addCategory(label)))

@@ -28,13 +28,14 @@ export function nameByContent(filename: string, bytes: Uint8Array): string {
   return kind && kind !== 'webm' ? `${filename.replace(/\.[A-Za-z0-9]+$/, '')}.${kind}` : filename
 }
 
-export const WRONG_KIND = 'Whisperio can transcribe mp3, m4a, wav and ogg files.'
+export const WRONG_KIND = 'Whisperio can transcribe mp3, m4a, wav and ogg files. Save the sound as one of these first.'
+export const WRONG_INSIDE = 'This is not an mp3, m4a, wav or ogg file, although its name says so. Open it in the program it comes from, and save it as one of these.'
 export const TOO_LARGE = 'This file is larger than 25 MB. Cut it into parts, or save it with a lower quality.'
 
 /** Why this file cannot be transcribed, or null. */
 export const refusedByName = (name: string, size: number): string | null =>
-  !SOUND_ENDINGS.some((ending) => name.toLowerCase().endsWith(ending)) ? WRONG_KIND : size > MAX_SOUND_FILE ? TOO_LARGE : size === 0 ? 'This file is empty.' : null
+  !SOUND_ENDINGS.some((ending) => name.toLowerCase().endsWith(ending)) ? WRONG_KIND : size > MAX_SOUND_FILE ? TOO_LARGE : size === 0 ? 'This file is empty. Copy it again from where it came from.' : null
 export const refusedByContent = (bytes: Uint8Array): string | null => {
   const kind = soundKind(bytes)
-  return bytes.length > MAX_SOUND_FILE ? TOO_LARGE : !kind || kind === 'webm' || kind === 'flac' ? WRONG_KIND : null
+  return bytes.length > MAX_SOUND_FILE ? TOO_LARGE : !kind || kind === 'webm' || kind === 'flac' ? WRONG_INSIDE : null
 }

@@ -15,7 +15,7 @@ export async function addFile(file: File): Promise<string> {
   try {
     bytes = await file.arrayBuffer()
   } catch {
-    throw new Error('The file could not be read. It may have been moved, deleted or opened by another program.')
+    throw new Error('The file could not be read. It may have been moved, deleted or opened by another program. Check where it is, and choose it again.')
   }
   const head = new Uint8Array(bytes)
   const wrong = refusedByContent(head)
@@ -29,11 +29,41 @@ export async function addFile(file: File): Promise<string> {
   }
 }
 
+/** Who gets the next file, in a sentence. Empty when that is not known. */
+export function whereFilesGo(engines: readonly { on: boolean; goesTo: string | null }[]): string {
+  const [first, ...rest] = engines.filter((e) => e.on).map((e) => e.goesTo)
+  if (first === undefined) return 'To transcribe a file, turn on a provider in Settings, Providers.'
+  const names = [...new Set(rest)].map((place) => place ?? 'this computer')
+  return `${first === null ? 'A sound file stays on this computer.' : `A sound file goes to ${first}.`}${names.length > 0 ? ` If that fails: ${names.join(', ')}.` : ''}`
+}
+
+/** It changes in Settings, which can be another window. */
+export function useWhereFilesGo(): string {
+  const [where, setWhere] = useState('')
+  useEffect(() => {
+    if (!takesFiles()) return undefined
+    const look = (): void => {
+      Promise.resolve().then(() => window.api.recordings.engines('')).then((engines) => setWhere(whereFilesGo(engines)), () => setWhere(''))
+    }
+    look()
+    window.addEventListener('focus', look)
+    window.addEventListener('dragenter', look)
+    return () => {
+      window.removeEventListener('focus', look)
+      window.removeEventListener('dragenter', look)
+    }
+  }, [])
+  return where
+}
+
+const ONE_AT_WORK = 'One file is being transcribed. Wait until it is done.'
 const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') === true
 
 /** The button, and the whole window as a place to drop a file on. */
-export function TranscribeFile({ busy, onFile, onError, style, theme }: {
+export function TranscribeFile({ busy, where, onFile, onError, style, theme }: {
   busy: boolean
+  /** Who gets the file. */
+  where: string
   onFile: (file: File) => void
   onError: (message: string) => void
   style: CSSProperties
@@ -43,7 +73,7 @@ export function TranscribeFile({ busy, onFile, onError, style, theme }: {
   const [over, setOver] = useState(false)
   const take = (files: FileList | null | undefined): void => {
     if (!files?.length) return
-    if (busy) onError('One file is being transcribed. Wait until it is done.')
+    if (busy) onError(ONE_AT_WORK)
     else if (files.length > 1) onError('One file at a time, please.')
     else onFile(files[0])
   }
@@ -69,7 +99,8 @@ export function TranscribeFile({ busy, onFile, onError, style, theme }: {
 
   return (
     <>
-      <button type="button" disabled={busy} onClick={() => input.current?.click()} style={style} title="mp3, m4a, wav or ogg, up to 25 MB. It goes to the provider that you dictate with.">
+      {/* Not "disabled": that would take the keyboard focus away in the middle of it. */}
+      <button id="transcribe-file" type="button" aria-disabled={busy} onClick={() => (busy ? onError(ONE_AT_WORK) : input.current?.click())} style={style} title={`mp3, m4a, wav or ogg, up to 25 MB. ${where}`.trim()}>
         Transcribe a file
       </button>
       <input
@@ -84,8 +115,9 @@ export function TranscribeFile({ busy, onFile, onError, style, theme }: {
         }}
       />
       {over && (
-        <div style={{ position: 'fixed', inset: 8, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', borderRadius: 12, border: `2px dashed ${theme.accent}`, background: theme.bg, opacity: 0.92, color: theme.text, fontSize: 14, fontWeight: 600 }}>
-          Drop the file to transcribe it
+        <div style={{ position: 'fixed', inset: 8, zIndex: 50, display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'center', padding: 20, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', borderRadius: 12, border: `2px dashed ${theme.accent}`, background: theme.bg, opacity: 0.92, color: theme.text, fontSize: 14, fontWeight: 600 }}>
+          <span>Drop the file to transcribe it</span>
+          {where && <span style={{ fontSize: 12, fontWeight: 400 }}>{where}</span>}
         </div>
       )}
     </>

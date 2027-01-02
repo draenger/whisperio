@@ -5,6 +5,7 @@ import { noteTranscriptionActivity } from './dictation/watchdog'
 import { isLocalHost } from './llm/provider'
 import { expandSnippets } from './snippets'
 import { ensureManagedServerForUrl } from './localServer'
+import { refuseTooBigFile } from './stt/fileLimits'
 import { recordSTT, estimateAudioSeconds } from './usageTracker'
 import { nameByContent } from '../shared/soundFile'
 import { resolveProviderAudio, LOCAL_MODEL_NEEDS_WAV_MESSAGE, type AudioPayload } from './audioFormat'
@@ -82,7 +83,7 @@ export async function transcribeAudio(
   wavAudio: AudioPayload | null = null,
   // Only the live dictation flow has a hotkey watchdog to feed; Reprocess and
   // other callers must not extend it.
-  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void; /** A failure is no news yet: the same audio is sent once more at the end. */ quiet?: boolean; /** How long it is, when that is known and the bytes do not say it. */ seconds?: number } = {}
+  options: { fromDictation?: boolean; /** Where the audio is when this fails: in the history, or waiting on the bar (dictation/unsaved.ts). */ kept?: KeptWhere; /** The user picked this one by name: nobody else gets the audio. */ only?: ProviderId; /** Its place in the history, where it is noted who got the audio. */ recordingId?: string; /** Told before each place gets the audio. */ onAsk?: (place: string) => void; /** A failure is no news yet: the same audio is sent once more at the end. */ quiet?: boolean; /** How long it is, when that is known and the bytes do not say it. */ seconds?: number; /** A file of the user, which can be much larger than a dictation. */ ofTheUser?: boolean } = {}
 ): Promise<string> {
   const filename = nameByContent(storedName, audioBuffer)
   let settings: AppSettings
@@ -128,6 +129,15 @@ export async function transcribeAudio(
     if (provider === 'openai' && isProviderConfigured(settings, provider)) {
       try {
         refuseTooBigForOpenAi(audio.buffer, 'recording')
+      } catch (err) {
+        firstError ??= err as Error
+        failures.push(describeTranscriptionError(err as Error, provider))
+        continue
+      }
+    }
+    if (options.ofTheUser && isProviderConfigured(settings, provider)) {
+      try {
+        refuseTooBigFile(provider, audio.buffer.length)
       } catch (err) {
         firstError ??= err as Error
         failures.push(describeTranscriptionError(err as Error, provider))

@@ -6,23 +6,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const soundSeconds = vi.hoisted(() => vi.fn(async () => 61.5))
 vi.mock('../src/renderer/audio/soundSeconds', () => ({ soundSeconds }))
 import { RecordingsView } from '../src/renderer/components/recordings/RecordingsPanel'
+import { whereFilesGo } from '../src/renderer/components/recordings/TranscribeFile'
 import { MAX_SOUND_FILE } from '../src/shared/soundFile'
 
 const addFile = vi.fn()
 const reprocess = vi.fn()
 const cancelReprocess = vi.fn(async () => {})
+const getAudio = vi.fn()
+const update = vi.fn()
+const OPENAI = { on: true, goesTo: 'OpenAI' as string | null }
+let engines = [OPENAI]
+let providerChain = ['openai']
 const mp3 = (name = 'Wiadomość głosowa – Łódź.mp3'): File => new File([new Uint8Array([0x49, 0x44, 0x33, 4, 0])], name)
 const onWindows = (yes: boolean): void => { Object.defineProperty(navigator, 'platform', { value: yes ? 'Win32' : 'MacIntel', configurable: true }) }
 
 beforeEach(() => {
   vi.clearAllMocks()
   onWindows(true)
+  engines = [OPENAI]
+  providerChain = ['openai']
   addFile.mockResolvedValue({ id: 'rec-file' })
   reprocess.mockResolvedValue({ id: 'rec-file', status: 'completed' })
   // @ts-expect-error only what this view asks for
   window.api = {
-    recordings: { list: vi.fn(async () => []), addFile, reprocess, cancelReprocess, onChanged: () => () => {} },
-    settings: { load: vi.fn(async () => ({ providerChain: ['openai'] })) },
+    recordings: { list: vi.fn(async () => []), addFile, getAudio, update, engines: async () => engines, reprocess, cancelReprocess, onChanged: () => () => {} },
+    settings: { load: vi.fn(async () => ({ providerChain })) },
     conversation: { available: async () => true, state: async () => ({ active: false, startedAt: null }), onState: () => () => {} }
   }
 })
@@ -71,7 +79,7 @@ describe('what does not work is said, and nothing is sent', () => {
   const large = Object.defineProperty(mp3(), 'size', { value: MAX_SOUND_FILE + 1 })
   it.each<[string, File[], RegExp]>([
     ['another kind', [new File(['x'], 'umowa.pdf')], /can transcribe mp3, m4a, wav and ogg/],
-    ['another kind with the right name', [new File(['%PDF-1.7'], 'umowa.mp3')], /can transcribe mp3, m4a, wav and ogg/],
+    ['another kind with the right name', [new File(['%PDF-1.7'], 'umowa.mp3')], /although its name says so/],
     ['too large', [large], /larger than 25 MB/],
     ['empty', [new File([], 'a.mp3')], /is empty/],
     ['deleted in the meantime', [gone], /moved, deleted/],
@@ -97,7 +105,10 @@ it('Cancel ends this transcription, and a second file waits for it', async () =>
   await choose(mp3())
   fireEvent.click(await screen.findByText('Cancel'))
   expect(cancelReprocess).toHaveBeenCalledWith('rec-file')
-  expect(screen.getByText('Transcribe a file')).toHaveProperty('disabled', true)
+  const button = screen.getByText('Transcribe a file')
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(button) // the keyboard does not start again from the top
+  expect(screen.getByText(/^Cancelling Wiadomość/)).toBeTruthy()
   fireEvent.drop(window, { dataTransfer: { types: ['Files'], files: [mp3('b.mp3')] } })
   expect(await said()).toMatch(/Wait until it is done/)
   expect(addFile).toHaveBeenCalledTimes(1)
@@ -110,4 +121,53 @@ it('is not there on another system', async () => {
   render(createElement(RecordingsView))
   await screen.findByText('Notepad')
   expect(screen.queryByText('Transcribe a file')).toBeNull()
+})
+
+it('Cancel while the sound is prepared for a local model: nobody gets it', async () => {
+  providerChain = ['selfhosted']
+  let read = (_: null): void => {}
+  getAudio.mockReturnValue(new Promise<null>((ok) => { read = ok }))
+  update.mockResolvedValue({ id: 'rec-file', status: 'failed', error: 'This transcription was cancelled.' })
+  await choose(mp3())
+  await waitFor(() => expect(getAudio).toHaveBeenCalled())
+  fireEvent.click(await screen.findByText('Cancel'))
+  read(null)
+  await waitFor(() => expect(update).toHaveBeenCalledWith('rec-file', { status: 'failed', error: 'This transcription was cancelled.' }))
+  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Cancelled\. The file is in the list/))
+  expect(reprocess).not.toHaveBeenCalled()
+  expect(screen.queryByTestId('recordings-action-error')).toBeNull()
+})
+
+it('a failure is said at once, with what to do, and success to a screen reader', async () => {
+  reprocess.mockResolvedValueOnce({ id: 'rec-file', status: 'failed', error: 'OpenAI API error 401' })
+  await choose(mp3())
+  expect(await said()).toBe('Wiadomość głosowa – Łódź.mp3: OpenAI did not accept the API key. Check it in Settings, Providers. A copy of the file is in the list, where you can transcribe it again.')
+  reprocess.mockResolvedValueOnce({ id: 'rec-file', status: 'completed', transcription: 'Dzień dobry' })
+  fireEvent.change(screen.getByLabelText('Sound file'), { target: { files: [mp3()] } })
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('The file was transcribed. The text is in the list.'))
+  expect(screen.queryByTestId('recordings-action-error')).toBeNull()
+})
+
+it('another tab in between: the file is still at work, and can still be cancelled', async () => {
+  let end = (): void => {}
+  reprocess.mockReturnValue(new Promise<null>((ok) => { end = () => ok(null) }))
+  await choose(mp3())
+  await screen.findByText('Cancel')
+  cleanup()
+  render(createElement(RecordingsView))
+  fireEvent.click(await screen.findByText('Cancel'))
+  expect(cancelReprocess).toHaveBeenCalledWith('rec-file')
+  end()
+  await waitFor(() => expect(screen.queryByText(/^Cancelling/)).toBeNull())
+})
+
+it('the window says who gets the file', async () => {
+  render(createElement(RecordingsView))
+  expect(await screen.findByText('A sound file goes to OpenAI.')).toBeTruthy()
+  const here = { on: true, goesTo: null }
+  const groq = { on: true, goesTo: 'Groq' }
+  expect(whereFilesGo([here])).toBe('A sound file stays on this computer.')
+  expect(whereFilesGo([here, groq, { on: false, goesTo: 'Mistral' }])).toBe('A sound file stays on this computer. If that fails: Groq.')
+  expect(whereFilesGo([groq, here])).toBe('A sound file goes to Groq. If that fails: this computer.')
+  expect(whereFilesGo([{ on: false, goesTo: 'Mistral' }])).toMatch(/turn on a provider/)
 })

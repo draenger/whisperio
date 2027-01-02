@@ -27,7 +27,7 @@ describe('a file of the user', () => {
   it('its known length goes along, and the copy stays', async () => {
     transcribeAudio.mockResolvedValue('text')
     await reprocessRecording('r1')
-    expect(transcribeAudio.mock.calls[0][4]).toEqual({ recordingId: 'r1', seconds: 61.5 })
+    expect(transcribeAudio.mock.calls[0][4]).toEqual({ recordingId: 'r1', ofTheUser: true, seconds: 61.5 })
     expect(store.deleteAudio).not.toHaveBeenCalled()
   })
 

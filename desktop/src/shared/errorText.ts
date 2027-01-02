@@ -36,6 +36,7 @@ export function friendlyError(raw: string): string {
   const late = text.match(/^(.+?) transcription request timed out/)
   if (late) return `${late[1] === OWN_SERVER ? 'Your server' : late[1]} did not answer in time. Try again.`
   if (/^Failed to parse .*response|response contained no text/.test(text)) return 'The provider sent an answer that Whisperio cannot read. Try again later.'
+  if (/^Replicate prediction did not complete in time/.test(text)) return 'Replicate needs more than a minute for this recording. Choose another provider, or cut it into shorter parts.'
   if (text.startsWith('The local model needs WAV audio')) return 'This recording could not be prepared for the local model. Try Transcribe again, or use a cloud provider.'
   return text
 }

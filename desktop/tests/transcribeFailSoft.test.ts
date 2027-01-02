@@ -611,3 +611,30 @@ describe('a dictation too big for OpenAI', () => {
     expect(mockNetRequest).not.toHaveBeenCalled()
   })
 })
+
+describe('a file of the user that is too big for a provider', () => {
+  const file = (bytes: number): Promise<string> => transcribeAudio(Buffer.alloc(bytes), 'a.webm', null, null, { ofTheUser: true })
+
+  it('OpenAI: 25 MB with the request, so a file of 25 MB is told the reason and not "25 MB is more than 25 MB"', async () => {
+    settings = { providerChain: ['openai'], openaiApiKey: 'o' }
+    await expect(file(25 * 1024 * 1024)).rejects.toThrow('a little too large: OpenAI takes at most 25 MB together with the request')
+    expect(mockNetRequest).not.toHaveBeenCalled()
+  })
+
+  it('Groq: the same, and the next provider gets it', async () => {
+    settings = { providerChain: ['groq'], groqApiKey: 'g' }
+    await expect(file(26_000_001)).rejects.toThrow(/too large for Groq.*at most 25 MB.*Cut it into parts, or choose another provider/)
+    expect(mockGroq).not.toHaveBeenCalled()
+    mockGroq.mockResolvedValue('text')
+    await expect(file(26_000_000)).resolves.toBe('text')
+  })
+
+  it('Replicate: 10 MB, and a dictation is not touched by that', async () => {
+    settings = { providerChain: ['replicate', 'groq'], replicateApiKey: 'r', groqApiKey: 'g' }
+    mockGroq.mockResolvedValue('text')
+    await expect(file(10_000_001)).resolves.toBe('text')
+    settings = { providerChain: ['replicate'], replicateApiKey: 'r' }
+    await expect(file(10_000_001)).rejects.toThrow(/too large for Replicate, which takes at most 10 MB\./)
+    await expect(transcribeAudio(Buffer.alloc(10_000_001), 'a.webm')).rejects.not.toThrow(/too large/)
+  })
+})

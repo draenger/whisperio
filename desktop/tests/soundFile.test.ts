@@ -1,11 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ saveRecording: vi.fn(async (_bytes: Buffer, metadata: object) => ({ id: 'rec-1', ...metadata })) }))
-vi.mock('../src/main/recordingStore', () => ({ saveRecording: h.saveRecording }))
+const h = vi.hoisted(() => ({ entry: null as null | { status: string }, running: false, updateRecording: vi.fn(async () => null), saveRecording: vi.fn(async (_bytes: Buffer, metadata: object) => ({ id: 'rec-1', ...metadata })) }))
+vi.mock('../src/main/recordingStore', () => ({ saveRecording: h.saveRecording, getRecording: () => h.entry, updateRecording: h.updateRecording }))
+vi.mock('../src/main/recordingDrafts', () => ({ INTERRUPTED_MESSAGE: 'Interrupted' }))
+vi.mock('../src/main/reprocess', () => ({ isBeingTranscribed: () => h.running }))
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => ({}) }))
 vi.mock('../src/main/stt/chosen', () => ({ chosenProviders: () => ['groq'] }))
-import { addSoundFile } from '../src/main/addFile'
-import { MAX_SOUND_FILE, nameByContent, refusedByContent, refusedByName, soundKind, TOO_LARGE, WRONG_KIND } from '../src/shared/soundFile'
+import { addSoundFile, leftWaiting } from '../src/main/addFile'
+import { MAX_SOUND_FILE, nameByContent, refusedByContent, refusedByName, soundKind, TOO_LARGE, WRONG_INSIDE, WRONG_KIND } from '../src/shared/soundFile'
 
 const bytes = (...parts: (string | number)[]): Uint8Array => Uint8Array.from(parts.flatMap((p) => (typeof p === 'number' ? [p] : [...p].map((c) => c.charCodeAt(0)))))
 const WAV = bytes('RIFF', 1, 2, 3, 4, 'WAVEfmt ')
@@ -34,11 +36,11 @@ it('refuses by name and size before it is read', () => {
   for (const name of ['Rozmowa z Łucją – żółć.MP3', 'PTT-20270102-WA0001.opus', 'a.b.m4a', 'x.wav', 'x.ogg']) expect(refusedByName(name, MAX_SOUND_FILE)).toBeNull()
   for (const name of ['x.pdf', 'mp3', 'x.mp3.exe', 'x']) expect(refusedByName(name, 1)).toBe(WRONG_KIND)
   expect(refusedByName('x.mp3', MAX_SOUND_FILE + 1)).toBe(TOO_LARGE)
-  expect(refusedByName('x.mp3', 0)).toBe('This file is empty.')
+  expect(refusedByName('x.mp3', 0)).toMatch(/^This file is empty\./)
 })
 
 it('refuses by content what only has the right name', () => {
-  for (const wrong of [bytes('%PDF-1.7 and so on'), files.webm, files.flac]) expect(refusedByContent(wrong)).toBe(WRONG_KIND)
+  for (const wrong of [bytes('%PDF-1.7 and so on'), files.webm, files.flac]) expect(refusedByContent(wrong)).toBe(WRONG_INSIDE)
   expect(refusedByContent(WAV)).toBeNull()
 })
 
@@ -53,7 +55,20 @@ it('the main process checks again, whatever a window sends', async () => {
   const large = new Uint8Array(MAX_SOUND_FILE + 1)
   large.set(WAV)
   await expect(addSoundFile(large, 1)).rejects.toThrow(TOO_LARGE)
-  await expect(addSoundFile(bytes('%PDF'), 1)).rejects.toThrow(WRONG_KIND)
+  await expect(addSoundFile(bytes('%PDF'), 1)).rejects.toThrow(WRONG_INSIDE)
   for (const sent of ['C:/secret.mp3', null, [1], { length: 4 }]) await expect(addSoundFile(sent, 1)).rejects.toThrow(TypeError)
   expect(h.saveRecording).not.toHaveBeenCalled()
+})
+
+it('a window that is closed before it asked for the text leaves no "Processing..." behind', async () => {
+  h.entry = { status: 'pending' }
+  h.running = true
+  expect(await leftWaiting('rec-1')).toBe(false)
+  h.running = false
+  expect(await leftWaiting('rec-1')).toBe(true)
+  expect(h.updateRecording).toHaveBeenCalledExactlyOnceWith('rec-1', { status: 'failed', error: 'Interrupted' })
+  for (const entry of [{ status: 'completed' }, null]) {
+    h.entry = entry
+    expect(await leftWaiting('rec-1')).toBe(false)
+  }
 })
