@@ -984,6 +984,7 @@ describe('hotkeyManager', () => {
   })
 
   it('the bar is away while the text is pasted, then says "Pasted" for a second and a half', async () => {
+    vi.useFakeTimers()
     mod.registerHotkey()
     const press = mockRegister.mock.calls[0][1] as () => Promise<void>
     const handleResult = (mockIpcHandle.mock.calls.find((c) => c[0] === 'dictation:result') as unknown[])[1] as (event: unknown, text: string) => Promise<void>
