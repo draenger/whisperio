@@ -297,13 +297,15 @@ export function HotkeysTab({
     function handleKeyDown(e: KeyboardEvent): void {
       e.preventDefault()
       e.stopPropagation()
+      // A key that is still held repeats after Ctrl was let go, and would leave "F8" of Ctrl+F8.
+      if (e.repeat) return
 
       if (e.key === 'Escape' && pressed.size === 0) {
         stopRef.current()
         return
       }
 
-      if (doubtful && !e.repeat) {
+      if (doubtful) {
         doubtful = false
         for (const [code, name] of pressed) {
           if ((name === 'Control' && !e.ctrlKey) || (name === 'Alt' && !e.altKey) || (name === 'Shift' && !e.shiftKey) || (name === 'Meta' && !e.metaKey)) pressed.delete(code)
