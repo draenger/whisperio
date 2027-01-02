@@ -797,6 +797,23 @@ describe('SettingsForm — settings.load() failure handling', () => {
     expect(window.api.settings.resumeHotkeys).not.toHaveBeenCalled()
   })
 
+  it('a new hotkey is not forgotten when the window changes while it is held down', async () => {
+    mockCoreApi()
+    render(createElement(SettingsForm))
+    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
+    fireEvent.click(screen.getByText('Hotkeys'))
+    const before = screen.queryAllByText('F8').length
+    fireEvent.click(screen.getByLabelText('Change Dictation Hotkey'))
+    fireEvent.keyDown(window, { key: 'Control', code: 'ControlLeft', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'F8', code: 'F8', ctrlKey: true })
+    await act(async () => { tellKeyStates() }) // anything from outside that draws the page again
+    fireEvent.keyUp(window, { key: 'F8', code: 'F8', ctrlKey: true })
+    fireEvent.keyUp(window, { key: 'Control', code: 'ControlLeft' })
+    expect(screen.queryByLabelText('Change Dictation Hotkey')).toBeTruthy()
+    expect(screen.getAllByText('F8').length).toBeGreaterThan(before)
+    expect(window.api.settings.resumeHotkeys).toHaveBeenCalled()
+  })
+
   it('says so when only Ctrl and Alt of a new hotkey arrive, and does not keep them', async () => {
     mockCoreApi()
     render(createElement(SettingsForm))
