@@ -159,12 +159,6 @@ const programs = () => Number(execFileSync('powershell', ['-NoProfile', '-Comman
 const rightsOf = (name) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'process-rights.ps1'), '-Name', name], { encoding: 'utf8' })
   .trim().split(/\r?\n/).filter(Boolean)
 
-/** Takes the desktop away, as on a computer where nobody is signed in. */
-function endDesktop() {
-  execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon', '/v', 'AutoRestartShell', '/t', 'REG_DWORD', '/d', '0', '/f'], { stdio: 'ignore' })
-  execFileSync('taskkill', ['/F', '/IM', 'explorer.exe'], { stdio: 'ignore' })
-}
-
 /**
  * The installer is an administrator. What it starts for the person must not be, so the desktop has to start it: a program gets
  * the rights of what started it. On these machines the desktop is an administrator too, and one without those rights crashes
@@ -589,18 +583,18 @@ async function trialUpdateAllAccounts() {
     question.stop()
     check(`${version}: the silent update for all accounts asks nothing`, code === 0 && (await question.seen) === '', `exit code ${code}`)
     check(`${version} is installed silently in the same folder`, installedVersion() === version && installed() === home, `${installedVersion()} in ${installed()}`)
-    await until('', 20, () => running()).catch(() => {})
-    await sleep(5000)
-    check(`${version} is started once after the silent update`, programs() === 1, String(programs()))
-    startedForThePerson(version)
+    await sleep(15_000)
+    check(`${version}: a silent update starts nothing`, programs() === 0, rightsOf('Whisperio.exe').join('; '))
     if (running()) await endStarted()
     oneInstallation(version)
     await inspect(`${version}, silently`, version, server, '6-silently.png')
 
-    endDesktop()
-    const alone = await run(built, ['/S', '--updated'], 120_000, () => evidence('no-desktop'))
-    await sleep(8000)
-    check(`${version}: where there is no desktop, the silent update starts nothing`, alone.code === 0 && programs() === 0, `exit code ${alone.code}, ${rightsOf('Whisperio.exe').join('; ')}`)
+    const again = await run(built, ['/S', '--updated', '--force-run'], 120_000, () => evidence('silent-and-start'))
+    await until('', 20, () => running()).catch(() => {})
+    await sleep(5000)
+    check(`${version}: with --force-run it is started once`, again.code === 0 && programs() === 1, `exit code ${again.code}, ${programs()}`)
+    startedForThePerson(version)
+    if (running()) await endStarted()
   } finally {
     server.close()
   }
