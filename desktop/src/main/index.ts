@@ -12,7 +12,7 @@ import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
-import { addSoundFile, leftWaiting, transcribeUnsavedFile } from './addFile'
+import { addSoundFile, leftWaiting, transcribeUnsavedFile, UNSAVED_FILE } from './addFile'
 import { cancelAllReprocess, cancelReprocess, reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
@@ -764,7 +764,7 @@ app.whenReady().then(() => {
   }))
   ipcMain.handle('recordings:deleteByDate', guard((_e, date: string, pageToo?: unknown) => {
     if (pageToo === true) deletePage(date)
-    return deleteRecordingsByDate(date)
+    return deleteRecordingsByDate(date, cancelReprocess)
   }))
   ipcMain.handle('recordings:getAudio', guard((_e, id: string) => {
     try {
@@ -800,9 +800,17 @@ app.whenReady().then(() => {
       sendToAllWindows('recordings:changed')
     }
   }))
-  ipcMain.handle('recordings:transcribeUnsaved', guard((_e, bytes: unknown, seconds: unknown, wav: unknown) =>
-    transcribeUnsavedFile(bytes, seconds, wav).finally(() => sendToAllWindows('recordings:changed'))
-  ))
+  ipcMain.handle('recordings:transcribeUnsaved', guard(({ sender }, bytes: unknown, seconds: unknown, wav: unknown) => {
+    // A text that only the closed window would have shown is not worth sending the sound for.
+    const gone = (): void => { if (!loadSettings().keepText) cancelReprocess(UNSAVED_FILE) }
+    sender.once('destroyed', gone)
+    sender.once('render-process-gone', gone)
+    return transcribeUnsavedFile(bytes, seconds, wav).finally(() => {
+      sender.off('destroyed', gone)
+      sender.off('render-process-gone', gone)
+      sendToAllWindows('recordings:changed')
+    })
+  }))
   ipcMain.handle('recordings:cancelReprocess', guard((_e, id: unknown) => cancelReprocess(id)))
   ipcMain.handle('recordings:categories', guard(() => customCategories()))
   ipcMain.handle('recordings:addCategory', guard((_e, label: unknown) => addCategory(label)))

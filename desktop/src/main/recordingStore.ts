@@ -1413,7 +1413,8 @@ export function getEncryptionProgress(): EncryptionProgress {
   return { state: enabled ? 'on' : 'off', done, total }
 }
 
-export function deleteRecordingsByDate(dateStr: string): Promise<void> {
+/** `onDelete` hears of each one first, so that it is not sent any further. */
+export function deleteRecordingsByDate(dateStr: string, onDelete?: (id: string) => void): Promise<void> {
   return enqueue(() => {
     const index = loadIndexForWrite()
     const toDelete: RecordingEntry[] = []
@@ -1430,6 +1431,7 @@ export function deleteRecordingsByDate(dateStr: string): Promise<void> {
       }
     }
 
+    toDelete.forEach((r) => onDelete?.(r.id))
     deleteAudioOf(toDelete)
     saveIndex({ ...index, recordings: toKeep })
     const deleted = new Set(toDelete.map((r) => r.id))

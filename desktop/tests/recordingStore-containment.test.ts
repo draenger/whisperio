@@ -133,7 +133,9 @@ describe('tampered filepath outside the recordings folder', () => {
     const [a] = await seed(1)
     const day = localDate(getRecording(a)!.timestamp)
     tamper(a)
-    await deleteRecordingsByDate(day)
+    const told: string[] = []
+    await deleteRecordingsByDate(day, (id) => told.push(id))
+    expect(told).toHaveLength(1)
 
     expect(getRecordings()).toEqual([])
     expect(victimIntact()).toBe(true)

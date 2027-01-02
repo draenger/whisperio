@@ -9,6 +9,7 @@ vi.mock('../src/main/conversationRecording', () => ({ NOTHING_RECOGNISED: 'No sp
 vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => h.settings }))
 vi.mock('../src/main/stt/chosen', () => ({ chosenProviders: () => ['groq'] }))
 import { addSoundFile, leftWaiting, transcribeUnsavedFile } from '../src/main/addFile'
+import { withSignal } from '../src/main/stt/cancel'
 import { MAX_SOUND_FILE, nameByContent, refusedByContent, refusedByName, soundKind, TOO_LARGE, WRONG_INSIDE, WRONG_KIND } from '../src/shared/soundFile'
 
 const bytes = (...parts: (string | number)[]): Uint8Array => Uint8Array.from(parts.flatMap((p) => (typeof p === 'number' ? [p] : [...p].map((c) => c.charCodeAt(0)))))
@@ -95,6 +96,13 @@ it('who keeps only the text gets only that into the history, with who heard it',
   vi.spyOn(console, 'error').mockImplementationOnce(() => {})
   h.saveTextOnly.mockRejectedValueOnce(new Error('disk full'))
   expect(await transcribeUnsavedFile(WAV, 1, null)).toEqual({ text: 'Dzień dobry.', inHistory: false })
+})
+
+it('deleted while the AI cleans the text up: it does not come into the history afterwards', async () => {
+  h.settings = { keepText: true }
+  h.transcribeAudio.mockImplementation(async () => 'Raw text.')
+  await expect(withSignal(AbortSignal.abort(), () => transcribeUnsavedFile(WAV, 1, null))).rejects.toThrow('cancelled')
+  expect(h.saveTextOnly).not.toHaveBeenCalled()
 })
 
 it('without words, or refused, there is nothing in the history either', async () => {

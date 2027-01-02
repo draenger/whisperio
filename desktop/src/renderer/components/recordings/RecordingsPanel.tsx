@@ -44,7 +44,7 @@ let reprocessError: string | null = null
 /** The file that is being transcribed. Without an id it is still being read. `cancelled` = the person does not want it any more. */
 interface FileAtWork { name: string; id?: string; cancelled?: true }
 let fileAtWork: FileAtWork | null = null
-/** A text that is in no history. It is here until the person closes it, and nowhere else. */
+/** A text that is in no history. It is here until the person closes it or another one takes its place, and nowhere else. */
 let fileText: { name: string; text: string } | null = null
 /** What main calls the file that is not saved. */
 const UNSAVED_FILE = 'file'
@@ -501,6 +501,8 @@ export function RecordingsView(): ReactElement {
       await loadRecordings()
       return entry
     } catch (err) {
+      // It was deleted meanwhile: a recording with a text is cancelled for no other reason.
+      if (err instanceof Error && err.message.includes('This transcription was cancelled.')) return null
       console.error('[Whisperio] Failed to reprocess recording:', err)
       setReprocessError(`Failed to reprocess recording, nothing was changed. ${friendlyError(err instanceof Error ? err.message : '')}`.trim())
       return null
@@ -532,7 +534,6 @@ export function RecordingsView(): ReactElement {
   const handleFile = async (file: File): Promise<void> => {
     if (fileAtWork) return
     setActionError(null)
-    setFileText(null)
     setFileAtWork({ name: file.name }, 'Transcribing the file.')
     let said = ''
     try {
@@ -887,7 +888,7 @@ export function RecordingsView(): ReactElement {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <button onClick={() => void handleCopy('file-text', textShown.text)} style={s.toolbarButton}>{copiedId === 'file-text' ? 'Copied' : 'Copy'}</button>
             <button onClick={() => { setFileText(null); document.getElementById('transcribe-file')?.focus() }} style={s.toolbarButton}>Close</button>
-            <span style={{ fontSize: 12, color: theme.textMuted }}>{textShown.name}. You save no recordings, so this text is only here until you close it.</span>
+            <span style={{ fontSize: 12, color: theme.textMuted }}>{textShown.name}. You save no recordings, so this text is only here until you close it or transcribe another file.</span>
           </div>
         </section>
       )}

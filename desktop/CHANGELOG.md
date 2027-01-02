@@ -4,10 +4,14 @@
 
 - Windows: "Transcribe a file" in the recordings window turns an mp3, m4a, wav or ogg file of up to 25 MB into text. You can
   also drop the file on the window. The result is in the history, and the file goes to the provider that you dictate with.
-  The window says which one that is. Groq takes a little less than 25 MB, and Replicate 10 MB: then Whisperio says so and sends nothing.
+  The window says which one that is. Groq takes a little less than 25 MB, and Replicate 10 MB. A larger
+  file is not sent to them: Whisperio says so, or uses the next provider that you turned on.
   If you save no recordings, no copy of the file is made. The text goes into the history only with "Keep the text without the
-  audio"; otherwise it stays on the screen until you close it.
+  audio"; otherwise it stays on the screen until you close it or transcribe another file. If you close the window first, the sending ends.
   For a model on your own computer or server a file may be an hour long; a longer wav file goes there as it is.
+- A new hotkey is saved whole also when you let go of Ctrl, Alt or Shift before the other key. Before, only the rest of it could be saved.
+- "Pasted" with the number of words stays on the bar a little longer, for one and a half seconds. The next dictation does not wait for it.
+- "Update ready" next to the version number is easier to read in the light theme.
 
 ## v1.9.0 (not released yet)
 
@@ -40,10 +44,7 @@
 - Windows: an update that you start in Whisperio no longer asks again whether to update and for whom. This works from 1.9.0 on,
   whichever version you come from. A silent install (/S) over an older version works; before, it waited for an answer.
   It does not start Whisperio afterwards.
-- A new hotkey is saved also when something else in Settings changes while you hold it down. It is saved whole also when you
-  let go of Ctrl, Alt or Shift before the other key; before, only the rest of it could be saved.
-- "Pasted" with the number of words stays on the bar a little longer, for one and a half seconds. The next dictation does not wait for it.
-- "Update ready" next to the version number is easier to read in the light theme.
+- A new hotkey is saved also when something else in Settings changes while you hold it down.
 - "Check server" takes the first click also when the address is completed at that moment.
 - When your server answers with a web page instead of a transcription, the bar says so.
 - "Offline, private" stands next to Local Model only when the address is on this computer.

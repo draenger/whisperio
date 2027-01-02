@@ -5,6 +5,7 @@ import { INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { getRecording, saveRecording, saveTextOnly, updateRecording, type RecordingEntry } from './recordingStore'
 import { cancellable, isBeingTranscribed } from './reprocess'
 import { loadSettings } from './settingsManager'
+import { throwIfCancelled } from './stt/cancel'
 import { chosenProviders } from './stt/chosen'
 import { transcribeAudio } from './transcribe'
 
@@ -35,9 +36,13 @@ export async function transcribeUnsavedFile(sent: unknown, seconds: unknown, wav
   const { bytes, duration } = received(sent, seconds)
   const wav = coerceWavArg(wavArg)
   const wentTo: string[] = []
-  const text = (await cancellable(UNSAVED_FILE, () => transcribeAudio(bytes, 'file.webm', null, wav && { buffer: wav, filename: 'audio.wav' }, {
-    ofTheUser: true, seconds: duration, onAsk: (place) => { if (!wentTo.includes(place)) wentTo.push(place) }
-  }))).trim()
+  const text = (await cancellable(UNSAVED_FILE, async () => {
+    const all = await transcribeAudio(bytes, 'file.webm', null, wav && { buffer: wav, filename: 'audio.wav' }, {
+      ofTheUser: true, seconds: duration, onAsk: (place) => { if (!wentTo.includes(place)) wentTo.push(place) }
+    })
+    throwIfCancelled() // the cleanup gives the raw text when it is cancelled, and "Delete all" cancels too
+    return all
+  })).trim()
   if (!text) throw new Error(NOTHING_RECOGNISED)
   const settings = loadSettings()
   if (!settings.keepText) return { text, inHistory: false }

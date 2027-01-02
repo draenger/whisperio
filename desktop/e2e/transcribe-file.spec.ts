@@ -91,6 +91,21 @@ test('with "Save recordings" off nothing of the file stays in the app', async ()
   expect(await page.evaluate(async () => (await window.api.recordings.list())[0].filename)).toBe('')
 })
 
+test('a file that is not saved is not sent any further when its window is closed', async () => {
+  const page = await recordingsPage()
+  await page.evaluate(() => window.api.settings.save({ saveRecordings: false, keepText: false }))
+  answer = 'hold'
+  await choose(page, join(__dirname, 'sounds', 'tone.mp3'))
+  await expect.poll(() => held.length).toBe(1)
+  await page.close()
+  await expect.poll(() => held[0].destroyed || held[0].socket?.destroyed === true).toBe(true)
+  // Another one can be sent at once.
+  answer = 200
+  const again = await recordingsPage()
+  await choose(again, join(__dirname, 'sounds', 'tone.mp3'))
+  await expect(again.getByText('Treść pliku.')).toBeVisible()
+})
+
 test('what goes wrong is said, and the sound can be transcribed again', async () => {
   const page = await recordingsPage()
   const alert = page.getByTestId('recordings-action-error')

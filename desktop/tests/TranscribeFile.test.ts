@@ -212,6 +212,24 @@ describe('who saves no recordings', () => {
     expect(screen.queryByText('Dzień dobry.')).toBeNull()
   })
 
+  it('keeps the text, the only copy, when the next file is refused or fails', async () => {
+    transcribeUnsaved.mockResolvedValueOnce({ text: 'Dzień dobry.', inHistory: false })
+    await choose(mp3())
+    await screen.findByText('Dzień dobry.')
+    fireEvent.change(screen.getByLabelText('Sound file'), { target: { files: [new File(['x'], 'umowa.pdf')] } })
+    expect(await said()).toMatch(/can transcribe mp3/)
+    expect(screen.getByText('Dzień dobry.')).toBeTruthy()
+    transcribeUnsaved.mockRejectedValueOnce(new Error('OpenAI API error 401'))
+    fireEvent.change(screen.getByLabelText('Sound file'), { target: { files: [mp3()] } })
+    await waitFor(() => expect(screen.getByTestId('recordings-action-error').textContent).toMatch(/did not accept/))
+    expect(screen.getByText('Dzień dobry.')).toBeTruthy()
+    transcribeUnsaved.mockResolvedValueOnce({ text: 'Do widzenia.', inHistory: false })
+    fireEvent.change(screen.getByLabelText('Sound file'), { target: { files: [mp3()] } })
+    await screen.findByText('Do widzenia.')
+    expect(screen.queryByText('Dzień dobry.')).toBeNull()
+    fireEvent.click(screen.getByText('Close'))
+  })
+
   it('finds it in the list when the text is kept', async () => {
     transcribeUnsaved.mockResolvedValue({ text: 'Dzień dobry.', inHistory: true })
     await choose(mp3())
