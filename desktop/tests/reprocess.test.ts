@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const store = vi.hoisted(() => ({ getRecording: vi.fn(), getRecordingAudio: vi.fn(), updateRecording: vi.fn(async (_id: string, u: object) => u), deleteAudio: vi.fn(async () => true) }))
-const settings = vi.hoisted(() => ({ saveRecordings: true }))
-vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => settings }))
+const store = vi.hoisted(() => ({ getRecording: vi.fn(), getRecordingAudio: vi.fn(), updateRecording: vi.fn(async (_id: string, u: object) => u) }))
 const transcribeAudio = vi.hoisted(() => vi.fn())
 const transcribeStoredConversation = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/recordingStore', () => store)
@@ -22,35 +20,12 @@ beforeEach(() => {
 
 describe('a file of the user', () => {
   const file = { id: 'r1', filename: 'r1.webm', provider: 'openai', status: 'pending', duration: 61.5, fromFile: true }
-  beforeEach(() => { store.getRecording.mockReturnValue(file); settings.saveRecordings = true })
+  beforeEach(() => { store.getRecording.mockReturnValue(file) })
 
   it('its known length goes along, and the copy stays', async () => {
     transcribeAudio.mockResolvedValue('text')
     await reprocessRecording('r1')
     expect(transcribeAudio.mock.calls[0][4]).toEqual({ recordingId: 'r1', ofTheUser: true, seconds: 61.5 })
-    expect(store.deleteAudio).not.toHaveBeenCalled()
-  })
-
-  it('who keeps no recordings keeps no copy, but only once there is a text', async () => {
-    settings.saveRecordings = false
-    transcribeAudio.mockRejectedValueOnce(new Error('net::ERR_INTERNET_DISCONNECTED')).mockResolvedValueOnce('text')
-    expect(await reprocessRecording('r1')).toMatchObject({ status: 'failed' })
-    expect(store.deleteAudio).not.toHaveBeenCalled()
-    expect(await reprocessRecording('r1')).toMatchObject({ status: 'completed', transcription: 'text' })
-    expect(store.deleteAudio).toHaveBeenCalledWith('r1')
-    store.getRecording.mockReturnValue({ ...file, fromFile: undefined })
-    transcribeAudio.mockResolvedValueOnce('text')
-    await reprocessRecording('r1')
-    expect(store.deleteAudio).toHaveBeenCalledTimes(1)
-  })
-
-  it('a copy that another program holds does not turn the text into a failure', async () => {
-    settings.saveRecordings = false
-    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
-    transcribeAudio.mockResolvedValueOnce('text')
-    store.deleteAudio.mockRejectedValueOnce(Object.assign(new Error("EBUSY: unlink 'C:/x'"), { code: 'EBUSY' }))
-    expect(await reprocessRecording('r1')).toMatchObject({ status: 'completed', transcription: 'text' })
-    expect(store.updateRecording).toHaveBeenCalledTimes(1)
   })
 
   it('"Delete All" ends every request', async () => {

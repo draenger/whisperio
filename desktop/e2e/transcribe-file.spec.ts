@@ -76,6 +76,21 @@ test('every kind of file becomes one recording, and the original stays as it was
   expect(Object.values(usage['selfhosted'])[0]).toMatchObject({ requests: 4, audioSeconds: 6 })
 })
 
+test('with "Save recordings" off nothing of the file stays in the app', async () => {
+  const page = await recordingsPage()
+  await page.evaluate(() => window.api.settings.save({ saveRecordings: false, keepText: false }))
+  await choose(page, join(__dirname, 'sounds', 'tone.mp3'))
+  await expect(page.getByText('Treść pliku.')).toBeVisible()
+  expect(await list(page)).toEqual([])
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(page.getByText('Treść pliku.')).toHaveCount(0)
+
+  await page.evaluate(() => window.api.settings.save({ keepText: true }))
+  await choose(page, join(__dirname, 'sounds', 'tone.mp3'))
+  await expect.poll(() => list(page)).toEqual([['completed', 'Treść pliku.', 1.5]])
+  expect(await page.evaluate(async () => (await window.api.recordings.list())[0].filename)).toBe('')
+})
+
 test('what goes wrong is said, and the sound can be transcribed again', async () => {
   const page = await recordingsPage()
   const alert = page.getByTestId('recordings-action-error')

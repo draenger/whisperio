@@ -12,7 +12,7 @@ import { checkOwnServer } from './serverCheck'
 import { keyStates, noteKeyAnswer, rememberKnownKeys, setKeyStateListener, uncheckedKeys } from './keyStates'
 import { appendDraft, deleteLeftoverDrafts, draftId, dropDictationDrafts, dropDraft, recoverLeftoverDrafts, rekeyOpenDrafts, releaseDraft, sealDrafts, INTERRUPTED_MESSAGE } from './recordingDrafts'
 import { transcribeStoredConversation } from './conversationRecording'
-import { addSoundFile, leftWaiting } from './addFile'
+import { addSoundFile, leftWaiting, transcribeUnsavedFile } from './addFile'
 import { cancelAllReprocess, cancelReprocess, reprocessRecording } from './reprocess'
 import { saveNotes } from './noteFiles'
 import { addCategory, customCategories, removeCategory } from './categories'
@@ -800,6 +800,9 @@ app.whenReady().then(() => {
       sendToAllWindows('recordings:changed')
     }
   }))
+  ipcMain.handle('recordings:transcribeUnsaved', guard((_e, bytes: unknown, seconds: unknown, wav: unknown) =>
+    transcribeUnsavedFile(bytes, seconds, wav).finally(() => sendToAllWindows('recordings:changed'))
+  ))
   ipcMain.handle('recordings:cancelReprocess', guard((_e, id: unknown) => cancelReprocess(id)))
   ipcMain.handle('recordings:categories', guard(() => customCategories()))
   ipcMain.handle('recordings:addCategory', guard((_e, label: unknown) => addCategory(label)))

@@ -11,6 +11,8 @@ import { MAX_SOUND_FILE } from '../src/shared/soundFile'
 
 const addFile = vi.fn()
 const reprocess = vi.fn()
+const transcribeUnsaved = vi.fn()
+let saveRecordings = true
 const cancelReprocess = vi.fn(async () => {})
 const getAudio = vi.fn()
 const update = vi.fn(async (_id: string, _what: object): Promise<object | null> => null)
@@ -26,12 +28,13 @@ beforeEach(() => {
   onWindows(true)
   engines = [OPENAI]
   providerChain = ['openai']
+  saveRecordings = true
   addFile.mockResolvedValue({ id: 'rec-file' })
   reprocess.mockResolvedValue({ id: 'rec-file', status: 'completed' })
   // @ts-expect-error only what this view asks for
   window.api = {
-    recordings: { list: vi.fn(async () => []), addFile, getAudio, get, update, engines: async () => engines, reprocess, cancelReprocess, onChanged: () => () => {} },
-    settings: { load: vi.fn(async () => ({ providerChain })) },
+    recordings: { list: vi.fn(async () => []), addFile, transcribeUnsaved, getAudio, get, update, engines: async () => engines, reprocess, cancelReprocess, onChanged: () => () => {} },
+    settings: { load: vi.fn(async () => ({ providerChain, saveRecordings })) },
     conversation: { available: async () => true, state: async () => ({ active: false, startedAt: null }), onState: () => () => {} }
   }
 })
@@ -187,4 +190,50 @@ it('when it cannot even be asked for, the entry does not say "Processing..." for
   await choose(mp3())
   await waitFor(() => expect(update).toHaveBeenCalledWith('rec-file', expect.objectContaining({ status: 'failed' })))
   expect(await said()).toMatch(/^Failed to reprocess recording/)
+})
+
+describe('who saves no recordings', () => {
+  beforeEach(() => { saveRecordings = false })
+
+  it('gets the text on the screen until it is closed, also after another tab', async () => {
+    transcribeUnsaved.mockResolvedValue({ text: 'Dzień dobry.', inHistory: false })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true })
+    await choose(mp3())
+    expect(await screen.findByText('Dzień dobry.')).toBeTruthy()
+    expect(transcribeUnsaved).toHaveBeenCalledWith(expect.any(ArrayBuffer), 61.5, null)
+    expect(addFile).not.toHaveBeenCalled()
+    expect(reprocess).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toBe('The file was transcribed. The text is above the list.')
+    cleanup()
+    render(createElement(RecordingsView))
+    fireEvent.click(await screen.findByText('Copy'))
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Dzień dobry.')
+    fireEvent.click(screen.getByText('Close'))
+    expect(screen.queryByText('Dzień dobry.')).toBeNull()
+  })
+
+  it('finds it in the list when the text is kept', async () => {
+    transcribeUnsaved.mockResolvedValue({ text: 'Dzień dobry.', inHistory: true })
+    await choose(mp3())
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('The file was transcribed. The text is in the list.'))
+    expect(screen.queryByText('Copy')).toBeNull()
+  })
+
+  it('hears about a failure, without a word about a copy', async () => {
+    transcribeUnsaved.mockRejectedValue(new Error('OpenAI API error 401'))
+    await choose(mp3('a.mp3'))
+    expect(await said()).toBe('a.mp3: OpenAI did not accept the API key. Check it in Settings, Providers.')
+  })
+
+  it('can cancel', async () => {
+    let fail = (_: Error): void => {}
+    transcribeUnsaved.mockReturnValue(new Promise((_ok, no) => { fail = no }))
+    await choose(mp3())
+    await waitFor(() => expect(transcribeUnsaved).toHaveBeenCalled())
+    fireEvent.click(screen.getByText('Cancel'))
+    expect(cancelReprocess).toHaveBeenCalledWith('file')
+    fail(new Error('This transcription was cancelled.'))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Cancelled.'))
+    expect(screen.queryByTestId('recordings-action-error')).toBeNull()
+  })
 })

@@ -410,6 +410,8 @@ export interface RecordingsAPI {
   cancelReprocess: (id: string) => Promise<void>
   /** A sound file of the user, as a recording that waits for reprocess. */
   addFile: (bytes: ArrayBuffer, seconds: number) => Promise<RecordingEntry>
+  /** The same for who saves no recordings: the sound is not written anywhere. cancelReprocess('file') ends it. */
+  transcribeUnsaved: (bytes: ArrayBuffer, seconds: number, wav: ArrayBuffer | null) => Promise<{ text: string; inHistory: boolean }>
   /** The engines this recording could be transcribed with now. `on` = turned on in Providers, `goesTo` null = stays here. */
   engines: (id: string) => Promise<{ id: string; label: string; on: boolean; goesTo: string | null }[]>
   // ROUGH-FIRST on-demand cleanup (v1.4 PR2). See transcribe.ts's

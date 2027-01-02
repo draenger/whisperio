@@ -7,8 +7,8 @@ import type { Theme } from '../../theme'
 /** So far only tried there. */
 export const takesFiles = (): boolean => /Win/i.test(navigator.platform)
 
-/** Reads the file, which can be gone by now, and gives the id of the new recording. Throws a sentence for the person. */
-export async function addFile(file: File): Promise<string> {
+/** Reads the file, which can be gone by now. Throws a sentence for the person. */
+export async function readFile(file: File): Promise<{ bytes: ArrayBuffer; seconds: number }> {
   const refused = refusedByName(file.name, file.size)
   if (refused) throw new Error(refused)
   let bytes: ArrayBuffer
@@ -21,7 +21,11 @@ export async function addFile(file: File): Promise<string> {
   const wrong = refusedByContent(head)
   if (wrong) throw new Error(wrong)
   const kind = soundKind(head)
-  const seconds = await soundSeconds(bytes, kind ? mimeOf(kind) : '')
+  return { bytes, seconds: await soundSeconds(bytes, kind ? mimeOf(kind) : '') }
+}
+
+/** Gives the id of the new recording. */
+export async function addFile({ bytes, seconds }: { bytes: ArrayBuffer; seconds: number }): Promise<string> {
   try {
     return (await window.api.recordings.addFile(bytes, seconds)).id
   } catch (err) {

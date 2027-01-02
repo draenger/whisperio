@@ -5,6 +5,8 @@
 - Windows: "Transcribe a file" in the recordings window turns an mp3, m4a, wav or ogg file of up to 25 MB into text. You can
   also drop the file on the window. The result is in the history, and the file goes to the provider that you dictate with.
   The window says which one that is. Groq takes a little less than 25 MB, and Replicate 10 MB: then Whisperio says so and sends nothing.
+  If you save no recordings, no copy of the file is made. The text goes into the history only with "Keep the text without the
+  audio"; otherwise it stays on the screen until you close it.
   For a model on your own computer or server a file may be an hour long; a longer wav file goes there as it is.
 
 ## v1.9.0 (not released yet)

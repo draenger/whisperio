@@ -1,12 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ entry: null as null | { status: string }, running: false, updateRecording: vi.fn(async () => null), saveRecording: vi.fn(async (_bytes: Buffer, metadata: object) => ({ id: 'rec-1', ...metadata })) }))
-vi.mock('../src/main/recordingStore', () => ({ saveRecording: h.saveRecording, getRecording: () => h.entry, updateRecording: h.updateRecording }))
+const h = vi.hoisted(() => ({ entry: null as null | { status: string }, running: false, settings: {} as { keepText?: boolean }, transcribeAudio: vi.fn(), saveTextOnly: vi.fn(async () => ({})), updateRecording: vi.fn(async () => null), saveRecording: vi.fn(async (_bytes: Buffer, metadata: object) => ({ id: 'rec-1', ...metadata })) }))
+vi.mock('../src/main/recordingStore', () => ({ saveRecording: h.saveRecording, saveTextOnly: h.saveTextOnly, getRecording: () => h.entry, updateRecording: h.updateRecording }))
 vi.mock('../src/main/recordingDrafts', () => ({ INTERRUPTED_MESSAGE: 'Interrupted' }))
-vi.mock('../src/main/reprocess', () => ({ isBeingTranscribed: () => h.running }))
-vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => ({}) }))
+vi.mock('../src/main/reprocess', () => ({ isBeingTranscribed: () => h.running, cancellable: (_id: string, work: () => unknown) => work() }))
+vi.mock('../src/main/transcribe', () => ({ transcribeAudio: h.transcribeAudio }))
+vi.mock('../src/main/conversationRecording', () => ({ NOTHING_RECOGNISED: 'No speech was recognised' }))
+vi.mock('../src/main/settingsManager', () => ({ loadSettings: () => h.settings }))
 vi.mock('../src/main/stt/chosen', () => ({ chosenProviders: () => ['groq'] }))
-import { addSoundFile, leftWaiting } from '../src/main/addFile'
+import { addSoundFile, leftWaiting, transcribeUnsavedFile } from '../src/main/addFile'
 import { MAX_SOUND_FILE, nameByContent, refusedByContent, refusedByName, soundKind, TOO_LARGE, WRONG_INSIDE, WRONG_KIND } from '../src/shared/soundFile'
 
 const bytes = (...parts: (string | number)[]): Uint8Array => Uint8Array.from(parts.flatMap((p) => (typeof p === 'number' ? [p] : [...p].map((c) => c.charCodeAt(0)))))
@@ -14,7 +16,7 @@ const WAV = bytes('RIFF', 1, 2, 3, 4, 'WAVEfmt ')
 const files = {
   wav: WAV, ogg: bytes('OggS', 0, 2), flac: bytes('fLaC'), webm: bytes(0x1a, 0x45, 0xdf, 0xa3), m4a: bytes(0, 0, 0, 0x20, 'ftypM4A ')
 }
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); h.settings = {} })
 
 it('knows a file by its bytes', () => {
   for (const [kind, file] of Object.entries(files)) expect(soundKind(file)).toBe(kind)
@@ -72,4 +74,34 @@ it('a window that is closed before it asked for the text leaves no "Processing..
     h.entry = entry
     expect(await leftWaiting('rec-1')).toBe(false)
   }
+})
+
+it('who saves no recordings gets the text, and nothing is written', async () => {
+  h.transcribeAudio.mockResolvedValue(' Dzień dobry. ')
+  expect(await transcribeUnsavedFile(WAV, 61.5, null)).toEqual({ text: 'Dzień dobry.', inHistory: false })
+  expect(h.transcribeAudio).toHaveBeenCalledWith(Buffer.from(WAV), 'file.webm', null, null, { ofTheUser: true, seconds: 61.5, onAsk: expect.any(Function) })
+  for (const write of [h.saveRecording, h.saveTextOnly, h.updateRecording]) expect(write).not.toHaveBeenCalled()
+})
+
+it('who keeps only the text gets only that into the history, with who heard it', async () => {
+  h.settings = { keepText: true }
+  h.transcribeAudio.mockImplementation(async (...args: [unknown, unknown, unknown, unknown, { onAsk: (place: string) => void }]) => {
+    for (const place of ['Groq', 'Groq', 'OpenAI']) args[4].onAsk(place)
+    return 'Dzień dobry.'
+  })
+  expect(await transcribeUnsavedFile(WAV, 61.5, new Uint8Array([1]))).toEqual({ text: 'Dzień dobry.', inHistory: true })
+  expect(h.saveTextOnly).toHaveBeenCalledWith({ text: 'Dzień dobry.', duration: 61.5, provider: 'groq', audioWentTo: ['Groq', 'OpenAI'] })
+  expect(h.transcribeAudio.mock.calls[0][3]).toEqual({ buffer: Buffer.from([1]), filename: 'audio.wav' })
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+  h.saveTextOnly.mockRejectedValueOnce(new Error('disk full'))
+  expect(await transcribeUnsavedFile(WAV, 1, null)).toEqual({ text: 'Dzień dobry.', inHistory: false })
+})
+
+it('without words, or refused, there is nothing in the history either', async () => {
+  h.settings = { keepText: true }
+  h.transcribeAudio.mockResolvedValue(' ')
+  await expect(transcribeUnsavedFile(WAV, 1, null)).rejects.toThrow('No speech')
+  await expect(transcribeUnsavedFile(bytes('%PDF'), 1, null)).rejects.toThrow(WRONG_INSIDE)
+  expect(h.transcribeAudio).toHaveBeenCalledTimes(1)
+  expect(h.saveTextOnly).not.toHaveBeenCalled()
 })

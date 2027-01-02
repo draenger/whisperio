@@ -1,8 +1,8 @@
 import { coerceWavArg } from './audioFormat'
 import type { DictationContext } from './context'
 import { AUDIO_GONE_MESSAGE, NOTHING_RECOGNISED, transcribeStoredConversation } from './conversationRecording'
-import { deleteAudio, getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
-import { loadSettings, type ProviderId } from './settingsManager'
+import { getRecording, getRecordingAudio, updateRecording, type RecordingEntry } from './recordingStore'
+import type { ProviderId } from './settingsManager'
 import { withSignal } from './stt/cancel'
 import { pickedEngine } from './stt/chosen'
 import { transcribeAudio } from './transcribe'
@@ -23,12 +23,17 @@ export const cancelReprocess = (id: unknown): void => running.get(String(id))?.a
  */
 export async function reprocessRecording(id: string, wavArg?: unknown, only?: unknown): Promise<RecordingEntry | null> {
   const engine = pickedEngine(only)
+  return cancellable(id, () => reprocess(id, wavArg, engine))
+}
+
+/** Work that cancelReprocess ends by this id. */
+export async function cancellable<T>(id: string, work: () => Promise<T>): Promise<T> {
   // Settings and the recordings window each have a button for it.
   if (running.has(id)) throw new Error('This recording is already being transcribed.')
   const controller = new AbortController()
   running.set(id, controller)
   try {
-    return await withSignal(controller.signal, () => reprocess(id, wavArg, engine))
+    return await withSignal(controller.signal, work)
   } finally {
     running.delete(id)
   }
@@ -68,13 +73,7 @@ async function reprocess(id: string, wavArg: unknown, only: ProviderId | undefin
       if (entry.transcription) throw new Error(NOTHING_RECOGNISED)
       return updateRecording(id, { status: 'completed', transcription: '', error: NOTHING_RECOGNISED })
     }
-    const done = await updateRecording(id, { status: 'completed', transcription: text, originalText: undefined, error: undefined, ...(only ? { provider: only } : {}) })
-    // Who keeps no recordings keeps no copy of a file either. It was needed until there was a text.
-    if (entry.fromFile && !loadSettings().saveRecordings) {
-      // The text is there: a file that another program holds must not turn it into a failure.
-      await deleteAudio(id).catch((err) => console.error('[Whisperio] The copy of a file was not deleted:', (err as NodeJS.ErrnoException).code))
-    }
-    return done
+    return updateRecording(id, { status: 'completed', transcription: text, originalText: undefined, error: undefined, ...(only ? { provider: only } : {}) })
   } catch (err) {
     // A text from an earlier attempt is worth more than the news that this one failed.
     if (entry.transcription) throw err

@@ -23,7 +23,7 @@ import { DeleteQuestion } from './DeleteQuestion'
 import { Notepad } from './Notepad'
 import { dropPages } from './pageSaver'
 import { WeekRecap } from './WeekRecap'
-import { addFile, takesFiles, TranscribeFile, useWhereFilesGo } from './TranscribeFile'
+import { addFile, readFile, takesFiles, TranscribeFile, useWhereFilesGo } from './TranscribeFile'
 import { canUnpack } from '../../../shared/soundFile'
 import { mondayOf, weekKey } from '../../../shared/week'
 import { makeStyles } from './styles'
@@ -44,6 +44,10 @@ let reprocessError: string | null = null
 /** The file that is being transcribed. Without an id it is still being read. `cancelled` = the person does not want it any more. */
 interface FileAtWork { name: string; id?: string; cancelled?: true }
 let fileAtWork: FileAtWork | null = null
+/** A text that is in no history. It is here until the person closes it, and nowhere else. */
+let fileText: { name: string; text: string } | null = null
+/** What main calls the file that is not saved. */
+const UNSAVED_FILE = 'file'
 /** What became of it, for a screen reader. */
 let fileSaid = ''
 
@@ -61,6 +65,10 @@ function setReprocessError(message: string | null): void {
 function setFileAtWork(file: FileAtWork | null, said: string): void {
   fileAtWork = file
   fileSaid = said
+  workingListeners.forEach((tell) => tell())
+}
+function setFileText(text: typeof fileText): void {
+  fileText = text
   workingListeners.forEach((tell) => tell())
 }
 function onWorkingChange(tell: () => void): () => void {
@@ -503,14 +511,38 @@ export function RecordingsView(): ReactElement {
 
   const fileShown = useSyncExternalStore(onWorkingChange, () => fileAtWork)
   const fileNews = useSyncExternalStore(onWorkingChange, () => fileSaid)
+  const textShown = useSyncExternalStore(onWorkingChange, () => fileText)
   const whereFiles = useWhereFilesGo()
+  /** For who saves no recordings. Gives what to say about it. */
+  const transcribeUnsaved = async (name: string, { bytes, seconds }: { bytes: ArrayBuffer; seconds: number }, needsWav: boolean): Promise<string> => {
+    const cancelled = (): boolean => (fileAtWork as FileAtWork | null)?.cancelled === true
+    setFileAtWork({ name, id: UNSAVED_FILE }, fileSaid)
+    try {
+      const wav = needsWav && canUnpack({ fromFile: true, duration: seconds }) ? await webmToWav(bytes.slice(0)).catch(() => null) : null
+      if (cancelled()) return 'Cancelled.'
+      const { text, inHistory } = await window.api.recordings.transcribeUnsaved(bytes, seconds, wav)
+      if (inHistory) return 'The file was transcribed. The text is in the list.'
+      setFileText({ name, text })
+      return 'The file was transcribed. The text is above the list.'
+    } catch (err) {
+      if (cancelled()) return 'Cancelled.'
+      throw new Error(`${name}: ${friendlyError(err instanceof Error ? err.message : '').replace(/([^.!?)])$/, '$1.')}`)
+    }
+  }
   const handleFile = async (file: File): Promise<void> => {
     if (fileAtWork) return
     setActionError(null)
+    setFileText(null)
     setFileAtWork({ name: file.name }, 'Transcribing the file.')
     let said = ''
     try {
-      const id = await addFile(file)
+      const read = await readFile(file)
+      const settings = await window.api.settings.load()
+      if (settings.saveRecordings === false) {
+        said = await transcribeUnsaved(file.name, read, planAudioFormats(settings.providerChain, settings.experimentalParakeet === true).needsWav)
+        return
+      }
+      const id = await addFile(read)
       setFileAtWork({ name: file.name, id }, fileSaid)
       const entry = await handleReprocess(id)
       // It was not even asked for. "Processing..." would stand there for nothing.
@@ -847,6 +879,17 @@ export function RecordingsView(): ReactElement {
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileShown.cancelled ? 'Cancelling' : 'Transcribing'} {fileShown.name}…</span>
           {fileShown.id && !fileShown.cancelled && <button onClick={cancelFile} style={s.toolbarButton}>Cancel</button>}
         </div>
+      )}
+
+      {textShown && (
+        <section aria-label={`Text of ${textShown.name}`} style={{ margin: '10px 14px', padding: '10px 12px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bgSecondary, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: theme.text }}>
+          <div style={{ maxHeight: 240, overflowY: 'auto', whiteSpace: 'pre-wrap', userSelect: 'text' }} tabIndex={0}>{textShown.text}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <button onClick={() => void handleCopy('file-text', textShown.text)} style={s.toolbarButton}>{copiedId === 'file-text' ? 'Copied' : 'Copy'}</button>
+            <button onClick={() => { setFileText(null); document.getElementById('transcribe-file')?.focus() }} style={s.toolbarButton}>Close</button>
+            <span style={{ fontSize: 12, color: theme.textMuted }}>{textShown.name}. You save no recordings, so this text is only here until you close it.</span>
+          </div>
+        </section>
       )}
 
       {asking === 'all' && (
