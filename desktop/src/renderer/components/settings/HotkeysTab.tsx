@@ -228,6 +228,9 @@ export function HotkeysTab({
     window.api.settings.resumeHotkeys()
   }, [recordingField, setDictationHotkey, setDictateAndSendHotkey, setCommandHotkey, setOutputRecordingHotkey])
 
+  // Not one that listens anew whenever the page is drawn: it would forget the keys that are held down.
+  const stopRef = useRef(stopRecording)
+  stopRef.current = stopRecording
   useEffect(() => {
     if (!recordingField) return
 
@@ -296,7 +299,7 @@ export function HotkeysTab({
       e.stopPropagation()
 
       if (e.key === 'Escape' && pressed.size === 0) {
-        stopRecording()
+        stopRef.current()
         return
       }
 
@@ -331,7 +334,7 @@ export function HotkeysTab({
         clearTimeout(waiting)
         // All keys released — finalize
         const problem = hotkeyProblem(bestCombo, othersRef.current(recordingField!))
-        if (!problem) stopRecording(bestCombo)
+        if (!problem) stopRef.current(bestCombo)
         else {
           // Most people let go before the hint could come, and it must not be replaced once it is there.
           setRefused(onlyModifiers(bestCombo) ? onlyArrived(bestCombo) : problem)
@@ -346,7 +349,7 @@ export function HotkeysTab({
     const stopMedia = window.api.settings.onMediaKey?.((key) => {
       const problem = hotkeyProblem(key, othersRef.current(recordingField))
       if (problem) setRefused(problem)
-      else stopRecording(key)
+      else stopRef.current(key)
     })
     window.addEventListener('blur', forget)
     window.addEventListener('keydown', handleKeyDown, true)
@@ -358,7 +361,7 @@ export function HotkeysTab({
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
     }
-  }, [recordingField, stopRecording])
+  }, [recordingField])
 
   return (
     <>
