@@ -1,7 +1,4 @@
 !macro customInit
-  ; R9 = "1" if updating, "0" if fresh install
-  StrCpy $R9 "0"
-
   ; Detect existing installation and offer update instead of fresh install
   ReadRegStr $R0 SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "UninstallString"
   ${If} $R0 != ""
@@ -15,7 +12,6 @@
       Abort
     ${EndIf}
     doUpdate:
-      StrCpy $R9 "1"
   ${EndIf}
 !macroend
 
@@ -30,21 +26,9 @@
   !endif
 !macroend
 
-!macro customInstall
-  ; After an update the app starts again, as the person and not as the installer: one for all accounts runs as an
-  ; administrator, and whatever it starts with Exec does too. So the desktop is asked to start it, and where there is none
-  ; nothing is started, because without it the plugin would start the app as an administrator after all.
-  ; With /S and --force-run electron-builder starts it, in the same way.
-  ${If} $R9 == "1"
-    ${IfNot} ${Silent}
-    ${OrIfNot} ${isForceRun}
-      FindWindow $0 "Shell_TrayWnd"
-      ${If} $0 <> 0
-        ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
-      ${EndIf}
-    ${EndIf}
-  ${EndIf}
-!macroend
+; There is no customInstall on purpose. The last page starts the app for the person (electron-builder's StartApp), and
+; after a silent install nothing starts, unless --force-run asks for it. Code of ours that should have started it here
+; never ran: it looked at $R9, and every check like ${isUpdated} writes over $R9.
 
 !macro customUnInstall
   ; Clean up autostart registry entry that Electron may have created
