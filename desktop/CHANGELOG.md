@@ -40,7 +40,8 @@
 - Windows: an update that you start in Whisperio no longer asks again whether to update and for whom. This works from 1.9.0 on,
   whichever version you come from. A silent install (/S) over an older version works; before, it waited for an answer.
   It does not start Whisperio afterwards.
-- A new hotkey is saved also when something else in Settings changes while you hold it down.
+- A new hotkey is saved also when something else in Settings changes while you hold it down. It is saved whole also when you
+  let go of Ctrl, Alt or Shift before the other key; before, only the rest of it could be saved.
 - "Check server" takes the first click also when the address is completed at that moment.
 - When your server answers with a web page instead of a transcription, the bar says so.
 - "Offline, private" stands next to Local Model only when the address is on this computer.
