@@ -65,8 +65,8 @@ test('every kind of file becomes one recording, and the original stays as it was
     copyFileSync(join(__dirname, 'sounds', `tone.${kind}`), file)
     const before = { bytes: readFileSync(file), changed: statSync(file).mtimeMs }
     await choose(page, file)
-    await expect.poll(async () => (await list(page))[0]).toEqual(['completed', 'Treść pliku.', 1.5])
-    expect(await list(page)).toHaveLength(++count)
+    count++
+    await expect.poll(() => list(page)).toEqual(Array(count).fill(['completed', 'Treść pliku.', 1.5]))
     expect(got).toHaveLength(count)
     expect({ bytes: readFileSync(file), changed: statSync(file).mtimeMs }).toEqual(before)
     await expect(page.getByText(/^Transcribing /)).toHaveCount(0)

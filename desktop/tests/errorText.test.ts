@@ -15,7 +15,7 @@ describe('friendlyError', () => {
     ['Self-hosted API error 404', 'Your server has no speech to text at this address. Most servers need /v1 at the end; whisper-server needs the address without it. Check it in Settings, Providers.'],
     ['Blocked redirect: redirect to a different server (http://a:1 -> http://a:2) refused', 'The server sent the request on to another address. Whisperio did not follow, so your key and your voice stayed with the server you chose. Check its address in Settings, Providers.'],
     ['Failed to parse transcription response (HTTP 200)', 'The provider sent an answer that Whisperio cannot read. Try again later.'],
-    ['The local model needs WAV audio, which is not available for this clip', 'This recording could not be prepared for the local model. Try Transcribe again, or use a cloud provider.'],
+    ['The local model needs WAV audio, which is not available for this clip', 'This recording could not be prepared for the local model. Try Transcribe again. If it is very long, cut it into parts, or use a cloud provider.'],
     ['Groq API error 429', 'Too many requests to Groq at once. Wait a moment and try again.'],
     ['Deepgram API error 413', 'The recording is too long for Deepgram.'],
     ['Mistral API error 400', 'Mistral could not process this recording. (error 400)'],
